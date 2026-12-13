@@ -33,13 +33,21 @@
   [hidden] { display: none !important }
   nav, .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 }
   nav button { flex: 1 1 auto }
-  @media (max-width: 540px) { nav { display:grid; grid-template-columns: 1fr 1fr; gap: 6px } nav button:first-child { grid-column: 1 / -1 } nav button { font-size: .94rem; padding: 10px 4px } }
+  @media (max-width: 540px) { nav { display:grid; grid-template-columns: 1fr 1fr; gap: 6px } nav button { font-size: .94rem; padding: 10px 4px } }
   .eyebrow { color: #f4bf78; letter-spacing: .12em; font-size: .8rem }
   #noteTitle { font-size: 1.4rem; margin: 18px 0 6px }
   input { width: 100%; color: inherit; background: #0e211f; font: inherit; padding: 10px; border: 1px solid #81a198; border-radius: 8px }
   input:focus { outline: 3px solid #f4bf78; outline-offset: 3px }
   .hint { color: #b6d1c5; margin-top: 0 }
   .actions button:first-child { background: #f4bf78; color: #232b24 }
+  #previous { margin: 24px 0 }
+  #loadStatus { color: #f4bf78 }
+  #loadStatus:empty { display: none }
+  input::file-selector-button { font: inherit; background: #f7e8c8; color: #232b24; border: 0; padding: 5px 10px; border-radius: 4px }
+  fieldset { padding: 0; border: 0; margin: 16px 0 }
+  legend { padding: 0 }
+  .choices { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 }
+  .choices button { padding: 8px 12px }
   #feedback { border-top: 1px solid #537069; padding-top: 10px }
   #record:empty { display: none }
   #share { color: #f4bf78; min-height: 1.7em; margin: 0 }
@@ -50,12 +58,23 @@
   @media (max-width: 700px) { section { grid-template-columns: 1fr } .options { gap: 8px } button { padding: 10px } }
 </style>
 <main>
-  <header><span>DoL 创作手记</span><small>Gold Experience · 离线版</small></header>
+  <header><span>DoL 创作手记</span><small>Gold Experience · Alpha.2</small></header>
   <nav aria-label="选择起点">
     <button data-mode="demo" aria-pressed="true">试玩咖啡店</button>
     <button data-mode="idea" aria-pressed="false">我有自己的想法</button>
     <button data-mode="game" aria-pressed="false">反馈游戏里的 Mod</button>
+    <button data-mode="review" aria-pressed="false">接着上次改</button>
   </nav>
+  <div id="previous" hidden>
+    <h2>还记得上次想改哪里吗？</h2>
+    <p class="hint">打开之前保存的手记，或粘贴几句原话。可以从想法接到第一版，也可以比较两次试玩。</p>
+    <label for="importNote">打开本地文本（.txt）</label>
+    <input type="file" id="importNote" accept=".txt,text/plain">
+    <p id="loadStatus" role="status"></p>
+    <label for="before">上次的记录</label>
+    <textarea id="before" rows="5" autocomplete="off" placeholder="也可以直接写，例如：打烊了还得进店才知道。"></textarea>
+    <small>只在本页读取。原文件不会改动。想换作品或再评一版，保存后重新打开本页。</small>
+  </div>
   <div id="sample">
   <header><span class="eyebrow">雨夜咖啡店 · 网页草稿</span><time datetime="20:50">20:50 · 周五</time></header>
   <section>
@@ -87,16 +106,26 @@
     <h2 id="noteTitle">这一晚，你想改哪里？</h2>
     <p class="hint" id="prompt">比如，少赚六枚硬币听完这个故事，你觉得值吗？</p>
     <div id="project" hidden>
-      <label for="work">作品名和版本（不知道版本也可以）</label>
+      <label id="workLabel" for="work">作品名和版本（不知道版本也可以）</label>
       <input id="work" autocomplete="off" placeholder="例如，雨夜咖啡店 0.1.0">
-      <label for="scene">在哪里，做了什么，结果怎样？</label>
+      <label id="sceneLabel" for="scene">在哪里，做了什么，结果怎样？</label>
       <textarea id="scene" rows="2" autocomplete="off" placeholder="可以说一下设备或游戏版本。如果试过修改版，也说说哪里变好了。"></textarea>
     </div>
+    <fieldset id="decision" hidden>
+      <legend>这次的改动，你打算怎么处理？</legend>
+      <div class="choices">
+        <button type="button" aria-pressed="false">保留这版</button>
+        <button type="button" aria-pressed="false">再改一处</button>
+        <button type="button" aria-pressed="false">先放一放</button>
+        <button type="button" aria-pressed="false">撤回这次改动</button>
+      </div>
+      <small>可以不选，再点一次可取消。这里只记下你的意见，不会改动游戏。</small>
+    </fieldset>
     <label id="keepLabel" for="keep">想保留什么？</label>
     <textarea id="keep" rows="2" autocomplete="off"></textarea>
     <label id="ideaLabel" for="idea">只改一件事，你希望下次有什么不同？</label>
     <textarea id="idea" rows="2" autocomplete="off"></textarea>
-    <small>写一处就可以。下方预览只包含当前页签的内容。关闭前请自行保存，页面不会上传记录。</small>
+    <small id="saveHint"></small>
     <output id="record" for="work scene keep idea"></output>
     <div class="actions">
       <button id="save">保存为文本</button>
@@ -139,42 +168,105 @@
       prompt: '可以说哪里顺手、哪里卡住，或新版有没有解决上次的问题。',
       keep: '这次想保留什么？', idea: '还想改哪里？怎样才算改好了？',
       example: '比如，结账后我想在门口看到下次接单时间。', source: 'DoL Mod · 游戏试玩自述'
+    },
+    review: {
+      title: '这一版，哪里不一样了？',
+      prompt: '对照上次的记录，试一次同样的场景。还没玩到新版，也可以先记下想法的变化。',
+      keep: '为什么这么选？有什么别改动？', idea: '下次最想试什么？',
+      example: '比如，打烊的提示保留，下一版想看看第二天的回信。',
+      source: 'DoL Mod · 这次的意见'
     }
   };
   const drafts = new Map();
+  const previous = byId('before');
+  const picker = byId('importNote');
+  const decisions = [...byId('decision').querySelectorAll('button')];
+  let reading = false;
+  previous.addEventListener('input', () => { byId('loadStatus').textContent = ''; });
+  picker.addEventListener('change', async () => {
+    const file = picker.files[0];
+    picker.value = '';
+    if (!file || picker.disabled) return;
+    const message = byId('loadStatus');
+    if (!/\.txt$/i.test(file.name) || file.size > 4 * 1024 * 1024) {
+      message.textContent = '请选择 4 MB 以内的 .txt 手记，或只粘贴需要的几句。';
+      return;
+    }
+    reading = true;
+    previous.readOnly = picker.disabled = true;
+    message.textContent = '正在读取…';
+    updateRecord();
+    try {
+      const text = new TextDecoder('utf-8', { fatal:true }).decode(await file.arrayBuffer());
+      if (!text.trim() || text.includes('\0')) throw Error('invalid note');
+      previous.value = text;
+      message.textContent = '已读入上次的文字。核对后再补充这一版的体验。';
+    } catch {
+      message.textContent = '没有读到可用的 UTF-8 文本。请打开原文件，复制想保留的部分。';
+    } finally {
+      reading = previous.readOnly = false;
+      updateRecord();
+    }
+  });
+  for (const choice of decisions) {
+    choice.addEventListener('click', () => {
+      const selected = choice.getAttribute('aria-pressed') === 'true';
+      for (const item of decisions) item.setAttribute('aria-pressed', String(item === choice && !selected));
+      updateRecord();
+    });
+  }
   let mode = 'demo';
+  const draftKeys = ['work','scene','keep','idea'];
   function updateRecord() {
     const view = modes[mode];
     const lines = [view.source];
     if (mode === 'demo') {
       lines.push('网页试过的路线（不表示偏好）　' + ([...tried].join('、') || '尚未选择'));
     }
-    const fields = mode === 'game' ? [['work','作品与版本'],['scene','试玩情况']] : [];
-    fields.push(['keep',view.keep],['idea',view.idea]);
-    for (const [key, label] of fields) {
-      const value = byId(key).value.trim();
-      if (value) lines.push(label + '\n' + value);
+    const review = mode === 'review';
+    const selected = review && decisions.find(b => b.getAttribute('aria-pressed') === 'true');
+    if (mode === 'game' || review) {
+      for (const id of ['work','scene']) {
+        const value = byId(id).value.trim();
+        if (value) lines.push((id === 'work' ? '作品与版本' : review ? '这次的变化' : '试玩情况') + '\n' + value);
+      }
     }
-    const empty = !fields.some(([key]) => byId(key).value.trim());
-    byId('save').disabled = byId('select').disabled = empty;
-    byId('share').textContent = empty ? '写下想法后就能保存。' : '';
-    byId('record').textContent = empty ? '' : lines.join('\n\n');
+    if (selected) lines.push('我的打算\n' + selected.textContent);
+    for (const id of ['keep','idea']) {
+      const value = byId(id).value.trim();
+      if (value) lines.push(view[id] + '\n' + value);
+    }
+    const empty = !selected && !draftKeys.some(id => byId(id).value.trim());
+    if (review) picker.disabled = reading || !!previous.value.trim() || !empty;
+    const waiting = review && (reading || !previous.value.trim());
+    byId('save').disabled = byId('select').disabled = empty || waiting;
+    byId('share').textContent = waiting ? (empty ? '先打开旧手记或写下上次的想法。' : '已有本轮意见，请把上次的想法粘贴到上方。') :
+      empty ? (review ? '补充这次的意见后就能保存。' : '写下想法后就能保存。') : '';
+    const prefix = review ? previous.value.trimEnd() + '\n\n────────────\n\n' : '';
+    byId('record').textContent = empty || waiting ? '' : prefix + lines.join('\n\n');
   }
   function switchTo(next) {
-    drafts.set(mode,[byId('keep').value,byId('idea').value]);
+    drafts.set(mode, draftKeys.map(id => byId(id).value));
     mode = next;
     for (const b of document.querySelectorAll('[data-mode]')) {
       b.setAttribute('aria-pressed',String(b.dataset.mode === mode));
     }
     const view = modes[mode];
     byId('sample').hidden = mode !== 'demo';
-    byId('project').hidden = mode !== 'game';
+    const review = mode === 'review';
+    byId('previous').hidden = byId('decision').hidden = !review;
+    byId('project').hidden = mode !== 'game' && !review;
+    byId('workLabel').textContent = review ? '这次试的是哪个作品、哪一版？（可留空）' : '作品名和版本（不知道版本也可以）';
+    byId('sceneLabel').textContent = review ? '和上次相比，有什么变化？' : '在哪里，做了什么，结果怎样？';
+    byId('work').placeholder = review ? '例如，雨夜咖啡店 0.1.1' : '例如，雨夜咖啡店 0.1.0';
+    byId('scene').placeholder = review ? '例如，现在路过店门就知道打烊了。' : '可以说一下设备或游戏版本。如果试过修改版，也说说哪里变好了。';
+    byId('saveHint').textContent = (review ? '保存的新文件包括上次的记录和这次的意见，分享前请检查全文。' : '写一处就可以。只保存当前页签的内容。') + '关闭或刷新前记得保存，页面不会上传记录。';
     byId('noteTitle').textContent = view.title;
     byId('prompt').textContent = view.prompt;
     byId('keepLabel').textContent = view.keep;
     byId('ideaLabel').textContent = view.idea;
     byId('idea').placeholder = view.example;
-    [byId('keep').value,byId('idea').value] = drafts.get(mode) || ['', ''];
+    draftKeys.forEach((id,index) => { byId(id).value = drafts.get(mode)?.[index] ?? ''; });
     updateRecord();
   }
   for (const button of document.querySelectorAll('[data-mode]')) {
@@ -194,6 +286,7 @@
       updateRecord();
     });
   }
+  previous.addEventListener('input', updateRecord);
   byId('feedback').addEventListener('input', updateRecord);
   byId('save').addEventListener('click', () => {
     const blob = new Blob(['\uFEFF',byId('record').textContent], {type:'text/plain;charset=utf-8'});

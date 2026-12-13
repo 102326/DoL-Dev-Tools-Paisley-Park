@@ -2,7 +2,7 @@
 
 Tools保存采集器、CLI和格式；Skill选择诊断/复现/开发路径，调用同一份Tools与目标项目自己的构建部署命令。仓库内Skill可直接使用，也可装入本机Codex Skill目录，不复制Runtime或第三方项目。
 
-**创作预览版 8.0.0-alpha.1**　只想记录想法或体验咖啡店时，请直接打开[创作手记](../examples/creator/cafe.html)，无需安装 Skill。要让 Codex 调用工具，请将 `DoL-Dev-Tools-8.0.0-alpha.1.zip` 解压到新目录。在解压根目录执行 `node scripts/dol-dev.cjs --version`，应显示 `8.0.0-alpha.1`。需要正式版时仍可下载 [7.2.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v7.2.0)。[当前范围](CURRENT_STATUS.md) · [工具链](TOOLCHAIN.md)
+**创作预览版 8.0.0-alpha.2**　只想记录想法或体验咖啡店时，请直接打开[创作手记](../examples/creator/cafe.html)，无需安装 Skill。要让 Codex 调用工具，请将 `DoL-Dev-Tools-8.0.0-alpha.2.zip` 解压到新目录。在解压根目录执行 `node scripts/dol-dev.cjs --version`，应显示 `8.0.0-alpha.2`。需要正式版时仍可下载 [7.2.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v7.2.0)。[当前范围](CURRENT_STATUS.md) · [工具链](TOOLCHAIN.md)
 
 ```powershell
 $skill = Join-Path $HOME '.codex/skills/dol-dev-tools-paisley-park'
@@ -17,7 +17,7 @@ node "$skill/scripts/resolve.cjs"
 
 保留旧 Tools 和原有 Store/执行记录。将旧 Skill 备份到宿主不会扫描的位置，使原安装目标为空，再从预览包运行上方安装命令。安装器不会覆盖、删除或迁移旧安装；本次发布也不自动替换本机全局 Skill。
 
-不要只改旧 resolver 的 tool-location.json 来升级。部分旧 resolver 不识别新的英文显示名；使用本版完整安装器生成 Skill、resolver 和位置记录，再确认解析版本为 8.0.0-alpha.1、root 为新包目录。若仍指向旧包，请先检查当前进程的 `DOL_DEV_TOOLS_HOME`，它优先于安装记录。旧名称、Skill 标识及 Paisley-Park.cmd 仍兼容，名称变化不要求更换账本。
+不要只改旧 resolver 的 tool-location.json 来升级。部分旧 resolver 不识别新的英文显示名；使用本版完整安装器生成 Skill、resolver 和位置记录，再确认解析版本为 8.0.0-alpha.2、root 为新包目录。若仍指向旧包，请先检查当前进程的 `DOL_DEV_TOOLS_HOME`，它优先于安装记录。旧名称、Skill 标识及 Paisley-Park.cmd 仍兼容，名称变化不要求更换账本。
 
 Windows 也可用 `node scripts/dol-dev.cjs`；macOS/Linux 使用同一入口，但本轮没有新增这些平台的安装实测。宿主发现新 Skill 后再开始新任务；保留旧 Tools/Skill 可供选择回退。已有 Store 的数据兼容条件见本页后文，不能用降级写入试探恢复。
 

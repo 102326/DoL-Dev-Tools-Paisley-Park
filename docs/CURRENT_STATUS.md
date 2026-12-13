@@ -1,6 +1,6 @@
-# Gold Experience 8.0.0-alpha.1 · Wonder of U
+# Gold Experience 8.0.0-alpha.2 · Wonder of U
 
-这是给创作者和开发者试用的预览版。[正式版 7.2.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v7.2.0) 仍可单独使用。两者请解压到不同目录。网页不依赖命令行，本版 CLI 和 Skill 解析器的版本都应为 `8.0.0-alpha.1`。
+这是给创作者和开发者试用的预览版。[正式版 7.2.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v7.2.0) 仍可单独使用。两者请解压到不同目录。网页不依赖命令行，本版 CLI 和 Skill 解析器的版本都应为 `8.0.0-alpha.2`。
 
 ## 从哪里开始
 
@@ -8,7 +8,7 @@
 - **开发者接手**　用[研发回执](DEV_RECEIPT.md)核对输入变化、制品和现场证据。比较时注意采集缺项。子命令可用 `--help` 查看用法。安装位置不对时见[安装诊断](SKILL_INSTALL.md#resolver-maintenance)。
 - **游戏里的咖啡店**　Mod ZIP 与开发工具分开提供。Windows 独立测试验证了 0.1.1 新装、从 0.1.0 读回已结算的测试进度、次日回访和营业提示。平板实际导入 0.1.0 并进入两项选择可用的店内，未验证平板升级。[作品记录](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/b17a7e64313bd8c3fbf437c2bf75a22d967e85a9/experiments/wonder-of-u/cafe/mod/HANDOFF.md)
 
-创作手记已在 Windows 独立 Chrome 测过两种选择、三种起点、页签切换、手动选中和文本下载。360 像素窄屏检查用浏览器模拟。测试使用示例文字，不记录真实作者意见。
+创作手记新增「接着上次改」。Windows 独立 Chrome 已核对四个入口、两种试玩选择、页签草稿、手动选中和文本下载。用实际下载的旧记录追加意见后，在另一个空白浏览器配置中重新打开了新文本。旧记录里的选择不会自动套用到这一轮。360 像素窄屏检查用浏览器模拟。测试使用示例文字，不记录真实作者意见。
 
 作者给过首版整体评价，门牌改进由开发者提出。尚未完成一次由新人提出具体修改、收到改版并评价的完整实测。创作手记不接入任何模型，不会自动写代码、安装 Mod 或上传反馈。
 

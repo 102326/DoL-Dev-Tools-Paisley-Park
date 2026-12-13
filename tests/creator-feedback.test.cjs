@@ -16,13 +16,14 @@ test('creator notes preserve drafts and export only the selected context', {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'creator notes '));
   const downloads = path.join(dir, 'notes');
   fs.mkdirSync(downloads);
-  const owned = await start({
+  const launch = name => start({
     chrome, file: path.resolve(__dirname,'../examples/creator/cafe.html'),
-    port: '19343', mode: 'headless', out: path.join(dir,'owned')
+    port: '19343', mode: 'headless', out: path.join(dir,name)
   });
-  const { target } = owned.record;
+  let owned = await launch('owned');
   let page, fixture;
   try {
+    const { target } = owned.record;
     page = await new ChromeHost(target).open();
     // Only this disposable browser. Keep the actual TXT out of the user's Downloads.
     fixture = await connect(target.endpoint, 10000, undefined, target.targetId);
@@ -83,12 +84,84 @@ test('creator notes preserve drafts and export only the selected context', {
     assert.match(await text(),/送出第一封信/);
     await mode('game');
     assert.equal(await text(),game);
+    // Use the browser's file input and actual downloads. Never extract decisions from old text.
+    const openNote = async file => {
+      const { root } = await fixture.send('DOM.getDocument');
+      const { nodeId } = await fixture.send('DOM.querySelector',{nodeId:root.nodeId,selector:'#importNote'});
+      await fixture.send('DOM.setFileInputFiles',{nodeId,files:[file]});
+      for (let i=0;i<60;i++) {
+        if (await read('!document.getElementById("before").readOnly && !!document.getElementById("loadStatus").textContent')) break;
+        await delay(50);
+      }
+    };
+    await mode('review');
+    assert.equal(await read('document.getElementById("work").value'),'');
+    const invalid = path.join(dir,'invalid.txt');
+    fs.writeFileSync(invalid,Buffer.from([0xff,0x00]));
+    await openNote(invalid);
+    assert.match(await read('document.getElementById("loadStatus").textContent'),/没有读到/);
+    assert.equal(await text(),'');
+    await openNote(path.join(downloads,saved[0]));
+    assert.equal(await read('document.getElementById("before").value'),game);
+    assert.equal(await read('document.getElementById("importNote").disabled'),true);
+    assert.equal(await read('document.getElementById("save").disabled'),true);
+    await type('work','测试作品 0.1.2');
+    await type('scene','门口能看到打烊时间');
+    assert.doesNotMatch(await text(),/我的打算/);
+    await click('.choices button:nth-child(4)');
+    assert.match(await text(),/撤回这次改动/);
+    await click('.choices button:nth-child(4)');
+    assert.doesNotMatch(await text(),/撤回这次改动/);
+    await click('.choices button:nth-child(3)');
+    await click('.choices button:nth-child(2)');
+    await type('idea','来信再明显一点');
+    const review = await text();
+    assert.ok(review.startsWith(game+'\n\n'));
+    assert.match(review,/测试作品 0\.1\.2[\s\S]*门口能看到打烊时间[\s\S]*我的打算\n再改一处[\s\S]*来信再明显一点/);
+    assert.doesNotMatch(review,/先放一放|保留这版|第一封信/);
+    assert.equal(await read('document.querySelector("#record strong")===null'),true);
+    await mode('game');
+    assert.equal(await text(),game);
+    await mode('review');
+    assert.equal(await text(),review);
+    await click('#save');
+    let next;
+    for(let i=0;i<60&&!next;i++) {
+      await delay(50);
+      next=fs.readdirSync(downloads).find(f=>/^DoL-review-\d+\.txt$/.test(f));
+    }
+    assert.ok(next);
+    assert.equal(fs.readFileSync(path.join(downloads,next),'utf8'),'\uFEFF'+review);
+    assert.equal(fs.readFileSync(path.join(downloads,saved[0]),'utf8'),'\uFEFF'+game);
+    await type('before','');
+    assert.equal(await text(),'');
+    assert.equal(await read('document.getElementById("save").disabled'),true);
+    await type('before','原话：暂时别改收益');
+    assert.match(await text(),/^原话：暂时别改收益/);
+    await type('before','');
+    assert.equal(await read('document.getElementById("importNote").disabled'),true);
     await fixture.send('Emulation.clearDeviceMetricsOverride');
+    fixture.close();
+    page.close();
+    await owned.stop();
+    owned = null;
+    owned = await launch('reopen');
+    const reopened = owned.record.target;
+    page = await new ChromeHost(reopened).open();
+    fixture = await connect(reopened.endpoint, 10000, undefined, reopened.targetId);
+    await mode('review');
+    assert.equal(await read('document.getElementById("before").value'),'');
+    await openNote(path.join(downloads,next));
+    assert.equal(await read('document.getElementById("before").value'),review);
+    assert.equal(await text(),'');
+    await type('scene','终版复核');
+    assert.equal((await text()).split('我的打算').length,2);
+    assert.ok((await text()).startsWith(review+'\n\n'));
     assert.equal(await read('document.documentElement.scrollWidth <= innerWidth'),true);
   } finally {
     fixture?.close();
     page?.close();
-    await owned.stop();
+    await owned?.stop();
   }
   fs.rmSync(dir,{recursive:true});
 });
