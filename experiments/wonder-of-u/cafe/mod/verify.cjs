@@ -1,4 +1,4 @@
-// Explicit opt-in only. Launch two isolated browser processes on one fresh profile.
+// Explicit opt-in only. Fresh Chrome profile, optionally upgraded from the reviewed 0.1.0 package.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -7,21 +7,35 @@ const { createHash } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 const pc = require('../../../../scripts/lib/pc-session.cjs');
 const { ChromeHost } = require('../../../../scripts/lib/chrome-host.cjs');
+const { snapshot: sourceSnapshot, targetIdentity } = require('../../../../scripts/lib/dev-receipt-store.cjs');
+const root = fs.realpathSync(path.resolve(__dirname,'../../../..'));
+const files = ['boot.json','cafe.css','cafe.twee','street.js'];
+const inputs = () => sourceSnapshot(root, [...files,'build.py','verify.cjs'].map(name =>
+  path.relative(root,path.join(__dirname,name)).split(path.sep).join('/')));
+const legacyHash = 'd0b98a38c1fbd76e41a4a1fb87fb37108a2aa1a2d1a63d5f838ee0d235caabf7';
 const boot = require('./boot.json');
 const { GE_CAFE_GAME: file, GE_CAFE_CHROME: chrome } = process.env;
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const expectedGame = '0e804505ee6829170936922efce86669387ea17522cd1a3c89c9058edde4e6f8';
 const sha = name => digest(fs.readFileSync(path.join(__dirname, name),'utf8').replaceAll('\r\n','\n'));
-async function main() {
-  assert.equal(digest(fs.readFileSync(file)), expectedGame);
-  const zip = fs.readFileSync(process.argv[2]);
-  // Refuse unrelated ZIPs before running any code from them.
+function artifact(filename, legacy=false) {
+  const zip = fs.readFileSync(filename);
+  if (legacy) assert.equal(digest(zip),legacyHash,'Use the original 0.1.0 ZIP');
   const manifest = require('node:child_process').execFileSync('python', [
-    path.resolve(__dirname,'../../../../scripts/lib/dev-receipt-zip.py'), 'street.js'
+    path.resolve(root,'scripts/lib/dev-receipt-zip.py'), 'street.js'
   ], {input:zip,encoding:'utf8'});
-  const files = ['boot.json','cafe.css','cafe.twee','street.js'];
-  assert.deepEqual(JSON.parse(manifest).members.map(row=>[row.name,row.sha256]),
-    files.map(name=>[name,sha(name)]));
+  const { members } = JSON.parse(manifest);
+  assert.deepEqual(members.map(row=>row.name),files);
+  if (!legacy) assert.deepEqual(members.map(row=>row.sha256),files.map(sha));
+  const member = name => members.find(row=>row.name===name).sha256;
+  return {zip,version:legacy?'0.1.0':boot.version,js:member('street.js'),css:member('cafe.css')};
+}
+
+async function main() {
+  const source = inputs();
+  const candidate = artifact(process.argv[2]);
+  const legacy = process.argv[3] ? artifact(process.argv[3],true) : null;
+  assert.equal(digest(fs.readFileSync(file)), expectedGame);
   const base = path.resolve(__dirname,'../../../../artifacts');
   fs.mkdirSync(base,{recursive:true});
   const out = fs.mkdtempSync(path.join(base,'rain-cafe-'));
@@ -59,6 +73,7 @@ async function main() {
     passage:SugarCube.State.passage, location:V.location, time:Time.date.timeStamp,
     hour:Time.hour, minute:Time.minute, money:V.money, cafe:V.geRainCafe??null,
     routes:[...document.querySelectorAll('.ge-rain-choice a')].map(a=>a.parentNode.dataset.route),
+    sign:document.querySelector('#ge-rain-door small:last-child')?.innerText,
     door:document.querySelectorAll('#ge-rain-door a').length,
     text:document.querySelector('.ge-rain')?.innerText,errors:[...document.querySelectorAll('#passages .error')].map(e=>e.textContent.slice(0,120))
   })`);
@@ -68,51 +83,79 @@ async function main() {
     assert.equal(ok,true,'Expected one visible control: '+selector+' '+(text??'')+' got '+ok);
     await delay(500);
   }
-  try {
-    await start('install');
+  async function install(pkg, upgrade=false) {
+    const {zip,version,js,css} = pkg;
+    const label = upgrade?'upgrade':'initial';
+    assert.equal(inputs().sha256,source.sha256);
+    record(label+'-intent',{game:expectedGame,zip:digest(zip),version,target:targetIdentity(host.record.target)});
     const installed = await read(`(async()=>{
       const c=modUtils.getModLoadController(), bytes='${zip.toString('base64')}';
-      if((await c.listModIndexDB()).length || (await c.loadHiddenModList()).length || (await idb.getSaveDetails()).length) return false;
+      const names=await c.listModIndexDB(), saves=await idb.getSaveDetails();
+      if((await c.loadHiddenModList()).length) return false;
+      if(${upgrade}){
+        if(names.length!==1 || names[0]!=='GERainCafe' ||
+           modUtils.getModAndFromInfo('GERainCafe')?.mod?.version!=='0.1.0' ||
+           !saves.some(s=>s.slot===1))return false;
+      }else if(names.length || saves.length)return false;
       const info=await c.checkModZipFileIndexDB(bytes);
-      if(info?.name!=='GERainCafe'||info.version!==${JSON.stringify(boot.version)})return String(info);
+      if(info?.name!=='GERainCafe'||info.version!==${JSON.stringify(version)})return String(info);
       await c.addModIndexDB(info.name,bytes);
       return await c.listModIndexDB();
     })()`);
-    record('input',{game:expectedGame,zip:digest(zip),installed});
+    record(label+'-list',{installed});
     assert.deepEqual(installed,[boot.name]);
     const first=host;
     await stop();
-    await start('play',first);
+    await start(upgrade?'upgraded':'play',first);
     const loaded=await read(`(async()=>{
       const info=modUtils.getModAndFromInfo('GERainCafe'),c=info?.mod?.cache;
       const hash=async items=>{if(items?.length!==1)return null;return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(items[0].content))),v=>v.toString(16).padStart(2,'0')).join('')};
       return {from:info?.from,version:info?.mod?.version,js:await hash(c?.scriptFileItems?.items),css:await hash(c?.styleFileItems?.items),
         shop:SugarCube.Story.has('GE Rain Cafe'),widget:SugarCube.Macro.has('geRainClose')};
     })()`);
-    record('loaded',loaded);
-    assert.deepEqual(loaded,{from:'IndexDB',version:boot.version,js:sha('street.js'),css:sha('cafe.css'),shop:true,widget:true});
+    record(label+'-loaded',{...loaded,target:targetIdentity(host.record.target)});
+    assert.deepEqual(loaded,{from:'IndexDB',version,js,css,shop:true,widget:true});
     await click('a,button','进入游戏');
+  }
+  async function restore() {
+    // DoL caches slot details per document. Refresh just like opening the load menu.
+    const slot = await read(`(async()=>{
+      const details=(await idb.getSaveDetails()).filter(s=>s.slot===1);
+      return details.length===1 && details[0].data.title==='Rain Cafe QA';
+    })()`);
+    assert.equal(slot,true,'Expected the isolated playtest slot');
+    await read('idb.loadState(1)');
+    await wait("SugarCube.State.passage==='GE Rain Cafe' && V.geRainCafe?.route==='stay'");
+    await delay(500);
+    return snapshot();
+  }
+  try {
+    record('source',source);
+    await start('install');
+    await install(legacy??candidate);
     await click('#passages a,#passages button','开始游戏！');
     await wait("SugarCube.State.passage==='Start2'");
     await click('a[data-passage="Orphanage Intro"]');
     await click('a[data-passage="Bedroom"]');
     await wait("SugarCube.State.passage==='Bedroom'");
     // Stage each visit with the game clock and explicit travel. No player save or existing profile is used.
-    async function visit(minutes) {
+    async function visit(minutes, expectedSign) {
       assert.equal(await read(`(()=>{if(${minutes}<0)return false;Time.pass(${minutes}*60);V.eventskip=1;SugarCube.Engine.play('High Street');return true})()`),true);
       await delay(500);
       const street=await snapshot();
       assert.equal(street.passage,'High Street');
       assert.equal(street.door,1);
-      if(!street.cafe) console.log('street',await read("document.querySelector('#passages .passage').innerText.trim().slice(0,48)"));
+      assert.match(street.sign,expectedSign);
+      signs.push({hour:street.hour,minute:street.minute,sign:street.sign});
       await click('#ge-rain-door a');
       const scene=await snapshot();
       assert.equal(scene.passage,'GE Rain Cafe');
       assert.deepEqual(scene.errors,[]);
       return scene;
     }
+    const signs=[];
     const now=await snapshot();
-    const startScene=await visit(18*60+30-now.hour*60-now.minute);
+    const startScene=await visit(18*60+30-now.hour*60-now.minute,legacy?/^接单 18:00–20:50$/:/现在可接单/);
     record('opening',startScene);
     assert.deepEqual(startScene.routes,['rush','stay']);
     await click('[data-route="stay"] a');
@@ -134,44 +177,49 @@ async function main() {
     checkSale(startScene,stay,'stay',1);
     assert.equal(await read("(async()=>!(await idb.getItem(1)))()"),true);
     assert.equal(await read("idb.saveState(1,'Rain Cafe QA')"),true);
+    if(legacy) {
+      await install(candidate,true);
+      const migrated=await restore();
+      record('upgraded-save',migrated);
+      assert.deepEqual(migrated,stay);
+    }
     await click('.ge-rain footer a');
     const back=await snapshot();
     assert.equal(back.passage,'High Street');
     assert.equal(back.money,stay.money);
-    const same=await visit(0);
+    const same=await visit(0,/今晚已打烊/);
     assert.deepEqual(same.cafe,stay.cafe);
     assert.equal(same.money,stay.money);
     assert.deepEqual(same.routes,[]);
-    const beforeDawn=await visit((24+6)*60-1-same.hour*60-same.minute);
+    const beforeDawn=await visit((24+6)*60-1-same.hour*60-same.minute,/早上 06:00 可看回信/);
     assert.doesNotMatch(beforeDawn.text,/木框|蓝笔/);
-    const morning=await visit(1);
+    const morning=await visit(1,/可进店看回信/);
     record('morning',morning);
     assert.equal(morning.hour,6);
     assert.deepEqual(morning.routes,[]);
     assert.match(morning.text,/木框/);
     assert.doesNotMatch(morning.text,/蓝笔/);
-    const next=await visit(14*60+50);
+    const next=await visit(14*60+50,/现在可接单/);
     assert.deepEqual(next.routes,['rush','stay']);
     await click('[data-route="rush"] a');
     const rush=await snapshot();
     record('rush',rush);
     checkSale(next,rush,'rush',3);
-    const timetable=await visit(9*60);
+    const timetable=await visit(9*60,/可进店看回信/);
     record('timetable',timetable);
     assert.match(timetable.text,/蓝笔/);
     assert.doesNotMatch(timetable.text,/木框/);
-    await read("idb.loadState(1)");
-    await wait("SugarCube.State.passage==='GE Rain Cafe'");
-    await delay(500);
-    const restored=await snapshot();
+    const restored=await restore();
     record('restored',restored);
     assert.deepEqual(restored,stay);
-    const late=await visit(24*60+131);
+    const late=await visit(24*60+131,/已错过末单/);
     assert.equal(late.hour,20);
     assert.equal(late.minute,51);
     assert.deepEqual(late.routes,[]);
     assert.match(late.text,/18:00/);
-    record('summary',{sameNightGuard:true,dawn:true,twoRoutes:true,slotRestored:true});
+    assert.equal(inputs().sha256,source.sha256);
+    record('signs',signs);
+    record('summary',{upgrade:!!legacy,version:boot.version,zip:digest(candidate.zip),sameNightGuard:true,dawn:true,twoRoutes:true,slotRestored:true});
   } catch(e) {
     if(browser && host) record('failure',await snapshot().catch(()=>null));
     throw e;

@@ -1,7 +1,7 @@
 {
   "name": "GERainCafe",
   "nickName": { "cn": "雨夜咖啡店", "en": "Rainy Night Cafe" },
-  "version": "0.1.0",
+  "version": "0.1.1",
   "scriptFileList": ["street.js"],
   "imgFileList": [],
   "styleFileList": ["cafe.css"],

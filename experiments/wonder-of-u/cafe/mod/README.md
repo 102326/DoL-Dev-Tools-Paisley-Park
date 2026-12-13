@@ -1,15 +1,19 @@
-# 雨夜咖啡店 0.1.0
+# 雨夜咖啡店 0.1.1
 
 末班车快到了，门口的两位客人想点外带。常客阿梨刚把一个旧纸袋放在桌上。打烊前的十分钟，你会留给谁？
+
+0.1.1 在商业街门口加了营业提示。今晚还能不能接单、几点能看回信，经过店门就能知道。打烊后仍然能进店。剧情、收益、营业时段和存档结构都沿用 0.1.0。
 
 ## 安装与试玩
 
 1. 使用带原有 ModLoader 的 DoL 0.5.12.13。首轮验证用的是 Lyra 1.0.1a / goose-ucb-1004.1 中文版。请先留好原存档，建议用新进度试玩。
-2. 在 ModLoader 的本地 Mod 管理中导入 **GERainCafe-0.1.0.mod.zip**，保持 ZIP 原样，启用后重新加载游戏。在清单中确认「雨夜咖啡店」或 `GERainCafe`。无需另外安装 UI、框架或开发包。
+2. 在 ModLoader 的本地 Mod 管理中导入 **GERainCafe-0.1.1.mod.zip**，保持 ZIP 原样，启用后重新加载游戏。在清单中确认「雨夜咖啡店」或 `GERainCafe`。无需另外安装 UI、框架或开发包。
 3. 去**商业街**（购物中心所在的 High Street），在普通街道页面末尾找「☕ 雨夜咖啡店」。街道事件中没有正常出行选项时，先处理完事件。游戏内不用等下雨。
 4. 每天 **18:00–20:50** 可接一次单。接外带得 £9，陪阿梨得 £3，两者都花 10 分钟。第二天 **06:00** 起回来看看吧台或门口。再次营业后，店里改为记录最新一晚的故事，累计账目会保留。
 
 游戏会像平时一样推进时间、结算收入。店铺账本跟着该份游戏进度保存。想体验另一条路线，可以在营业前留一个单独的存档。要停用 Mod，请先回到原游戏地点并另存，不要移除 Mod 后直接读取停在店里的存档。
+
+**从 0.1.0 升级**　先留好原包和存档。用同一加载器更新 `GERainCafe`，重新启动后核对版本为 0.1.1。读回已经打烊的进度，走回商业街就能看到明早的提示。无需清空 Mod 列表或重开游戏进度。
 
 作者试玩时最值得留意的是，看到第二天的变化后，你还会做同一个选择吗？
 
@@ -19,17 +23,23 @@
 
 ```powershell
 $mod = 'experiments/wonder-of-u/cafe/mod'
-python "$mod/build.py" artifacts/creator/rain-cafe-0.1.0
+python "$mod/build.py" artifacts/creator/rain-cafe-0.1.1
 ```
 
-只打包 [boot.json](boot.json)、[街道入口](street.js)、[剧情与结算](cafe.twee) 和 [样式](cafe.css)。首版 ZIP 的 SHA-256 为 `d0b98a38c1fbd76e41a4a1fb87fb37108a2aa1a2d1a63d5f838ee0d235caabf7`。
+只打包 [boot.json](boot.json)、[街道入口](street.js)、[剧情与结算](cafe.twee) 和 [样式](cafe.css)。0.1.1 ZIP 的 SHA-256 为 `6cc5c3ac72bb95cb38020323865a2339a26fe0cd54d6f2b45e114274edb30df7`。首版 0.1.0 ZIP 的 SHA-256 为 `d0b98a38c1fbd76e41a4a1fb87fb37108a2aa1a2d1a63d5f838ee0d235caabf7`。
 
 ## Windows 实测与复验
 
 [验证脚本](verify.cjs)需要本地固定游戏 HTML、Chrome、Node 和 Python。指定环境变量 `GE_CAFE_GAME` 与 `GE_CAFE_CHROME` 为对应文件的绝对路径。仅在已授权的独立测试环境运行。它会在新的本地 Chrome 配置中导入 Mod、重启该浏览器、创建新角色和一个测试存档。原始记录与测试配置留在仓库的 `artifacts/rain-cafe-*` 下。
 
 ```powershell
-node "$mod/verify.cjs" artifacts/creator/rain-cafe-0.1.0/GERainCafe-0.1.0.mod.zip
+$new = 'artifacts/creator/rain-cafe-0.1.1/GERainCafe-0.1.1.mod.zip'
+node "$mod/verify.cjs" $new
+if ($LASTEXITCODE) { throw '新装复验未通过' }
+
+# 有已核对的首版包时，可单独验证升级和读档
+node "$mod/verify.cjs" $new artifacts/creator/rain-cafe-0.1.0/GERainCafe-0.1.0.mod.zip
+if ($LASTEXITCODE) { throw '升级复验未通过' }
 ```
 
 2026-12-14 使用 Windows Chrome 158 和固定游戏 HTML（SHA-256 `0e804505ee6829170936922efce86669387ea17522cd1a3c89c9058edde4e6f8`）。最初的 ZIP 缺少原加载器要求的空图片清单，导入未通过。补上后从成品逐项核对文件，调用加载器公开接口安装。重启后确认来自 IndexDB 的版本、脚本与样式摘要、游戏段落和结算控件。通过游戏自带的开始界面新建进度。脚本用游戏时钟和指定地点准备每次到访，避开随机街道事件。进店、选单和返回用真实页面链接。
@@ -41,4 +51,6 @@ node "$mod/verify.cjs" artifacts/creator/rain-cafe-0.1.0/GERainCafe-0.1.0.mod.zi
 | 次晚 20:50 接外带 | 21:00，余额 £17。两晚累计 4 杯、净收入 £12，次晨出现时刻表。 |
 | 用原生 IndexedDB 读回第一晚的测试存档 | 回到 18:40、余额 £8，账本、选项和当晚文字与存档时一致。下一晚 20:51 已停止接单。 |
 
-未验证手动导入菜单的各个版本、自然走完全程、旧存档迁移、Android、Sticky Fingers 或第三方 UI 组合。这里的存读档结果只属于新测试进度。[早期 GER 试玩记录](../README.md)使用另一个附加脚本和临时状态，仍按原范围解读。
+**升级复验。** 先在 0.1.0 听完故事并存档。同一独立配置内导入 0.1.1，重新启动后读回首晚进度，仍然是 18:40、£8、1 杯。回到商业街门牌提示今晚打烊，进店不能再收钱。05:59 预告回信，06:00 提示进店。次晚 20:50 能接单，另一轮从首晚进度推进到次晚 20:51 则提示错过末单。第一次换包时脚本在新页面直接读档报错。检查固定游戏源码后，按原加载菜单顺序先读回存档目录、核对测试槽再加载，完整复验通过。
+
+[交接记录](HANDOFF.md)列有 0.1.0 的平板范围。未验证平板升级、旧玩家私有存档、不同游戏版本、手动导入菜单、自然走完全程或 Sticky Fingers 组合。[早期 GER 试玩记录](../README.md)使用另一个附加脚本和临时状态，仍按原范围解读。
