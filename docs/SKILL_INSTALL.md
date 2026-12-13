@@ -2,20 +2,22 @@
 
 Tools保存采集器、CLI和格式；Skill选择诊断/复现/开发路径，调用同一份Tools与目标项目自己的构建部署命令。仓库内Skill可直接使用，也可装入本机Codex Skill目录，不复制Runtime或第三方项目。
 
-当前版本为 **7.2.0**，状态见[当前版本说明](CURRENT_STATUS.md)。从 [7.2.0 Release](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v7.2.0) 下载 `DoL-Dev-Tools-7.2.0.zip`，核对 SHA-256 后解压到新的稳定目录。在包根运行 `DoL-Dev.cmd --version`，应返回 `7.2.0`；安装后的 resolver 也应指向这份包。Android CLI、官方 Android Skills 与本项目 Skill 分别维护，见[工具链指南](TOOLCHAIN.md)。
+**创作预览版 8.0.0-alpha.1**　只想记录想法或体验咖啡店时，请直接打开[创作手记](../examples/creator/cafe.html)，无需安装 Skill。要让 Codex 调用工具，请将 `DoL-Dev-Tools-8.0.0-alpha.1.zip` 解压到新目录。在解压根目录执行 `node scripts/dol-dev.cjs --version`，应显示 `8.0.0-alpha.1`。需要正式版时仍可下载 [7.2.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v7.2.0)。[当前范围](CURRENT_STATUS.md) · [工具链](TOOLCHAIN.md)
 
 ```powershell
-node scripts/dol-dev.cjs install-skill --out C:/Users/YOUR_USER/.codex/skills/dol-dev-tools-paisley-park
-node C:/Users/YOUR_USER/.codex/skills/dol-dev-tools-paisley-park/scripts/resolve.cjs
+$skill = Join-Path $HOME '.codex/skills/dol-dev-tools-paisley-park'
+node scripts/dol-dev.cjs install-skill --out $skill
+if ($LASTEXITCODE) { throw '请检查安装目标，已有安装不会被覆盖' }
+node "$skill/scripts/resolve.cjs"
 ```
 
-安装目标必须是尚不存在的`dol-dev-tools-paisley-park`目录。已有安装会拒绝覆盖；本命令不下载、删除或自动更新。安装内容为SKILL.md、位置解析器、显示名元数据agents/openai.yaml和本地tool-location.json；说明链接指向同一份Tools文档。工具包本体需要留在原位置；源码包不包含机器专属位置记录。
+安装目标必须是尚不存在的`dol-dev-tools-paisley-park`目录。已有安装会拒绝覆盖；本命令不下载、删除或自动更新。安装内容为SKILL.md、位置解析器、显示名元数据agents/openai.yaml和本地位置记录、校验清单 `install-manifest.json`；说明链接指向同一份Tools文档。工具包本体需要留在原位置；源码包不包含机器专属位置记录。
 
 ## 从旧版升级
 
-保留旧 Tools 和原有 Store/执行记录。将旧 Skill 备份到宿主不会扫描的位置，使原安装目标为空，再从 7.2 包运行上方安装命令。安装器不会覆盖、删除或迁移旧安装；本次发布也不自动替换本机全局 Skill。
+保留旧 Tools 和原有 Store/执行记录。将旧 Skill 备份到宿主不会扫描的位置，使原安装目标为空，再从预览包运行上方安装命令。安装器不会覆盖、删除或迁移旧安装；本次发布也不自动替换本机全局 Skill。
 
-不要只改旧 resolver 的 tool-location.json 来升级。部分旧 resolver 不识别新的英文显示名；使用 7.2 的完整安装器生成 Skill、resolver 和位置记录，再确认解析版本为 7.2.0、root 为新包目录。旧名称、Skill 标识及 Paisley-Park.cmd 仍兼容，名称变化不要求更换账本。
+不要只改旧 resolver 的 tool-location.json 来升级。部分旧 resolver 不识别新的英文显示名；使用本版完整安装器生成 Skill、resolver 和位置记录，再确认解析版本为 8.0.0-alpha.1、root 为新包目录。若仍指向旧包，请先检查当前进程的 `DOL_DEV_TOOLS_HOME`，它优先于安装记录。旧名称、Skill 标识及 Paisley-Park.cmd 仍兼容，名称变化不要求更换账本。
 
 Windows 也可用 `node scripts/dol-dev.cjs`；macOS/Linux 使用同一入口，但本轮没有新增这些平台的安装实测。宿主发现新 Skill 后再开始新任务；保留旧 Tools/Skill 可供选择回退。已有 Store 的数据兼容条件见本页后文，不能用降级写入试探恢复。
 
@@ -25,14 +27,14 @@ Windows 也可用 `node scripts/dol-dev.cjs`；macOS/Linux 使用同一入口，
 
 ## 当前 resolver 诊断与维护
 
-**检查旧安装（研究分支新增）**。在已核对的新版工具根目录运行。第一条检查项目自带入口，第二条把指定安装当作文件读取，不执行旧安装的代码。
+**检查旧安装（8.0 预览）**。在已核对的新版工具根目录运行。第一条检查项目自带入口，第二条把指定安装当作文件读取，不执行旧安装的代码。
 
 ```powershell
 node .agents/skills/dol-dev-tools-paisley-park/scripts/resolve.cjs --diagnose
 node .agents/skills/dol-dev-tools-paisley-park/scripts/resolve.cjs --diagnose --skill "$HOME/.codex/skills/dol-dev-tools-paisley-park"
 ```
 
-查看 `source` 确认选择的是环境变量、位置记录还是项目入口。成功时 `version` 来自工具包，非标准版本显示为 `null`。失败时查看 `code` 和 `hint`。例如 `SKILL.md` 出现 `checksum-mismatch` 表示正文与清单不符，原因仍需核对。保留原目录，按上方升级步骤向空位置重新安装。位置不可用时先核对目录是否移动。
+查看 `source` 确认选择的是环境变量、位置记录还是项目入口。成功时 `version` 来自工具包，识别正式版本号和带 `-alpha.1`、`-beta.1`、`-rc.1` 这类数字后缀的预览版本号。其他自定义文本显示为 `null`。失败时查看 `code` 和 `hint`。例如 `SKILL.md` 出现 `checksum-mismatch` 表示正文与清单不符，原因仍需核对。保留原目录，按上方升级步骤向空位置重新安装。位置不可用时先核对目录是否移动。
 
 指定 `--skill` 时需要安装清单。诊断不扫描其他安装、不执行工具包命令，也无法证明宿主已加载该 Skill。正式 7.2 及更早的解析器可能忽略此参数并输出本机路径，分享前请核对。
 
@@ -62,7 +64,7 @@ node tools/typescript/build.cjs --write-production
 
 ## 运行前提
 
-7.2 工具包与维护源码最低 Node.js 26.0.0，Windows 本轮使用26.13.0；已发布6.1.0工具包保持原Node22.12.0要求，不能用新分支要求改写旧包验收。普通诊断、help/version、Skill 安装和 resolver 不需要 XState/SQLite。Gameplay 另需在实际 Tools 根目录执行 `npm ci --ignore-scripts --no-audit --no-fund`，安装锁定 XState 5.33.2。Node26提供内置SQLite；直接运行Gameplay CLI的现有示例仍使用 `node --experimental-sqlite scripts/dol-dev.cjs ...`，两个Windows launcher也保留该参数，不需修改系统配置。最低版本声明不是新的设备授权、Store迁移或自动环境安装。
+本预览工具包与维护源码最低 Node.js 26.0.0，Windows 本轮使用26.13.0；已发布6.1.0工具包保持原Node22.12.0要求，不能用新分支要求改写旧包验收。普通诊断、help/version、Skill 安装和 resolver 不需要 XState/SQLite。Gameplay 另需在实际 Tools 根目录执行 `npm ci --ignore-scripts --no-audit --no-fund`，安装锁定 XState 5.33.2。Node26提供内置SQLite；直接运行Gameplay CLI的现有示例仍使用 `node --experimental-sqlite scripts/dol-dev.cjs ...`，两个Windows launcher也保留该参数，不需修改系统配置。最低版本声明不是新的设备授权、Store迁移或自动环境安装。
 
 缺依赖拒绝不表示设备故障。只使用自有临时库做环境 smoke，不打开旧 Store 来测试是否加载成功。
 

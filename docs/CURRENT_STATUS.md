@@ -1,6 +1,20 @@
-# 当前版本与验证范围
+# Gold Experience 8.0.0-alpha.1 · Wonder of U
 
-本源码对应 **7.2.0 — Gold Experience**，收口自 7.1 维护分支。下载与正式发布状态见 [v7.2.0 Release](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v7.2.0)，来源提交与 ZIP 内容以随附 manifest 和 SHA-256 为准。7.0 资产及 7.1 各轮原始版本、失败和记录保留，不追改为 7.2 实测。
+这是给创作者和开发者试用的预览版。[正式版 7.2.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v7.2.0) 仍可单独使用。两者请解压到不同目录。网页不依赖命令行，本版 CLI 和 Skill 解析器的版本都应为 `8.0.0-alpha.1`。
+
+## 从哪里开始
+
+- **新想法或试玩反馈**　打开[创作手记](../examples/creator/cafe.html)填写一两句，手动把记录交给开发者或 Agent。[创作者指南](CREATOR.md)说明怎样从想法走到第一段试玩。
+- **开发者接手**　用[研发回执](DEV_RECEIPT.md)核对输入变化、制品和现场证据。比较时注意采集缺项。子命令可用 `--help` 查看用法。安装位置不对时见[安装诊断](SKILL_INSTALL.md#resolver-maintenance)。
+- **游戏里的咖啡店**　Mod ZIP 与开发工具分开提供。Windows 独立测试验证了 0.1.1 新装、从 0.1.0 读回已结算的测试进度、次日回访和营业提示。平板实际导入 0.1.0 并进入两项选择可用的店内，未验证平板升级。[作品记录](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/b17a7e64313bd8c3fbf437c2bf75a22d967e85a9/experiments/wonder-of-u/cafe/mod/HANDOFF.md)
+
+创作手记已在 Windows 独立 Chrome 测过两种选择、三种起点、页签切换、手动选中和文本下载。360 像素窄屏检查用浏览器模拟。测试使用示例文字，不记录真实作者意见。
+
+作者给过首版整体评价，门牌改进由开发者提出。尚未完成一次由新人提出具体修改、收到改版并评价的完整实测。创作手记不接入任何模型，不会自动写代码、安装 Mod 或上传反馈。
+
+## 正式版基线与历史证据
+
+以下保留 7.2.0 及更早版本各自的验证范围。旧结果按当时的输入解读。
 
 ## 7.2 改了什么
 
@@ -10,7 +24,7 @@
 
 PC Chrome、通用诊断、源码查询、GER 与 Optional Integration 的合同继续沿用；没有重构 Runtime 或改变历史 Unknown 语义。Node 要求 26.0.0+，XState 锁定 5.33.2，SQLite 由 Node 提供。
 
-## 证据来自哪里
+### 7.2 证据来源
 
 | 证据 | 实际范围与来源 |
 | --- | --- |
@@ -24,7 +38,7 @@ PC Chrome、通用诊断、源码查询、GER 与 Optional Integration 的合同
 
 7.1 的固定输入、失败与细分结果在[源码交接](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/3532f9d4de8be7564c60742961dfa3be93f2cefb/docs/handoff/7.1-windows)和[源码实验记录](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/3532f9d4de8be7564c60742961dfa3be93f2cefb/experiments/skill-intelligence-7.1)保留，不随 ZIP 分发。它们说明各轮实际输入，不代表对所有项目和设备的保证。
 
-## 当前限制
+## 沿用的限制与未覆盖范围
 
 本轮没有新增 Mac/Linux、最低 Windows Node 26.0、Android CLI 输入/截图/性能采集或全局 Skill 热重载验证。安装/resolver 通过只说明位置与文件完整，宿主仍需发现正确 Skill。
 

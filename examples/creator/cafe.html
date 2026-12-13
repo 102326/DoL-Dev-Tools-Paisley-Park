@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
-<title>雨夜咖啡店 · 打烊前十分钟</title>
+<title>从想法到试玩 · Gold Experience</title>
 <style>
   * { box-sizing: border-box }
   body { margin: 0; color: #f9f0d9; background: #112826; font: 16px/1.7 system-ui, sans-serif }
@@ -18,6 +18,7 @@
   p { margin: 12px 0; text-wrap: pretty }
   button, textarea { font: inherit; border: 1px solid #81a198; border-radius: 8px; color: inherit }
   button { padding: 11px 16px; background: #21433e; cursor: pointer; font-weight: 600 }
+  button:disabled { opacity: .58; cursor: default }
   button:hover { background: #325a50 }
   button[aria-pressed="true"] { color: #232b24; background: #f4bf78; border-color: #f4bf78 }
   button:focus-visible, textarea:focus { outline: 3px solid #f4bf78; outline-offset: 4px }
@@ -29,8 +30,19 @@
   aside svg { position: absolute; width: 46px; right: 16px; top: 15px; color: #8e4626 }
   #bill { font-size: .92rem; text-wrap: balance }
   aside strong { font-size: 1.2em }
-  details { border-top: 1px solid #537069; padding: 16px 0 }
-  summary { cursor: pointer; color: #f4bf78; font-weight: 600 }
+  [hidden] { display: none !important }
+  nav, .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 }
+  nav button { flex: 1 1 auto }
+  @media (max-width: 540px) { nav { display:grid; grid-template-columns: 1fr 1fr; gap: 6px } nav button:first-child { grid-column: 1 / -1 } nav button { font-size: .94rem; padding: 10px 4px } }
+  .eyebrow { color: #f4bf78; letter-spacing: .12em; font-size: .8rem }
+  #noteTitle { font-size: 1.4rem; margin: 18px 0 6px }
+  input { width: 100%; color: inherit; background: #0e211f; font: inherit; padding: 10px; border: 1px solid #81a198; border-radius: 8px }
+  input:focus { outline: 3px solid #f4bf78; outline-offset: 3px }
+  .hint { color: #b6d1c5; margin-top: 0 }
+  .actions button:first-child { background: #f4bf78; color: #232b24 }
+  #feedback { border-top: 1px solid #537069; padding-top: 10px }
+  #record:empty { display: none }
+  #share { color: #f4bf78; min-height: 1.7em; margin: 0 }
   textarea { width: 100%; padding: 12px; margin: 8px 0; background: #0e211f; resize: vertical }
   textarea::placeholder { color: #a9bcb4 }
   label { display: block; margin-top: 15px }
@@ -38,7 +50,14 @@
   @media (max-width: 700px) { section { grid-template-columns: 1fr } .options { gap: 8px } button { padding: 10px } }
 </style>
 <main>
-  <header><span>雨夜咖啡店</span><time datetime="20:50">20:50 · 周五</time></header>
+  <header><span>DoL 创作手记</span><small>Gold Experience · 离线版</small></header>
+  <nav aria-label="选择起点">
+    <button data-mode="demo" aria-pressed="true">试玩咖啡店</button>
+    <button data-mode="idea" aria-pressed="false">我有自己的想法</button>
+    <button data-mode="game" aria-pressed="false">反馈游戏里的 Mod</button>
+  </nav>
+  <div id="sample">
+  <header><span class="eyebrow">雨夜咖啡店 · 网页草稿</span><time datetime="20:50">20:50 · 周五</time></header>
   <section>
     <div>
       <h1>打烊前十分钟</h1>
@@ -49,7 +68,7 @@
         <button id="rush" aria-pressed="false">接下外带单</button>
         <button id="stay" aria-pressed="false">坐下听她说</button>
       </div>
-      <p><small>换个选择可以重试同一晚，收入不会累加。</small></p>
+      <p><small>点一个选择看结果，再试另一条路。这里只是网页试玩，收入不会累加。</small></p>
     </div>
     <aside aria-live="polite" aria-atomic="true">
       <svg viewBox="0 0 80 62" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true">
@@ -63,15 +82,29 @@
       <div id="morning" hidden><hr><b>第二天早上</b><p id="tomorrow"></p></div>
     </aside>
   </section>
-  <details id="notes">
-    <summary>想改哪里？给下一版留句话</summary>
-    <label for="idea">你想保留什么？下次再遇到这一晚，你希望有什么不同？</label>
-    <textarea id="idea" rows="3" autocomplete="off" placeholder="比如，我想让那张照片在下一次开店时派上用场。"></textarea>
-    <small>把下方文字复制给 Agent。内容只留在本页，关闭前请自行保留。</small>
-    <output id="record" for="idea"></output>
-    <button id="select">选中整段记录</button>
-  </details>
-  <small>Gold Experience · 独立网页草稿 1 · 不连接游戏，不读写存档</small>
+  </div>
+  <div id="feedback">
+    <h2 id="noteTitle">这一晚，你想改哪里？</h2>
+    <p class="hint" id="prompt">比如，少赚六枚硬币听完这个故事，你觉得值吗？</p>
+    <div id="project" hidden>
+      <label for="work">作品名和版本（不知道版本也可以）</label>
+      <input id="work" autocomplete="off" placeholder="例如，雨夜咖啡店 0.1.0">
+      <label for="scene">在哪里，做了什么，结果怎样？</label>
+      <textarea id="scene" rows="2" autocomplete="off" placeholder="可以说一下设备或游戏版本。如果试过修改版，也说说哪里变好了。"></textarea>
+    </div>
+    <label id="keepLabel" for="keep">想保留什么？</label>
+    <textarea id="keep" rows="2" autocomplete="off"></textarea>
+    <label id="ideaLabel" for="idea">只改一件事，你希望下次有什么不同？</label>
+    <textarea id="idea" rows="2" autocomplete="off"></textarea>
+    <small>写一处就可以。下方预览只包含当前页签的内容。关闭前请自行保存，页面不会上传记录。</small>
+    <output id="record" for="work scene keep idea"></output>
+    <div class="actions">
+      <button id="save">保存为文本</button>
+      <button id="select">选中整段记录</button>
+    </div>
+    <p id="share" role="status"></p>
+    <small>把文本或文件发给帮你做 Mod 的人或 Agent。不要附上账号、存档或私人路径。你也可以直接聊天，不用填表。</small>
+  </div>
 </main>
 <script>
   const byId = id => document.getElementById(id);
@@ -88,13 +121,64 @@
     }
   };
   const tried = new Set();
+  const modes = {
+    demo: {
+      title: '这一晚，你想改哪里？',
+      prompt: '少赚六枚硬币听完这个故事，你觉得值吗？',
+      keep: '想保留什么？', idea: '只改一件事，你希望下次有什么不同？',
+      example: '比如，我希望那张照片在下次开店时派上用场。', source: '雨夜咖啡店 · 独立网页草稿 2'
+    },
+    idea: {
+      title: '你希望玩家记住哪个瞬间？',
+      prompt: '一个场景、一个两难的选择，或者一件你一直想在游戏里做的事，都可以。',
+      keep: '我想做什么？', idea: '第一版，最想先玩到哪一步？',
+      example: '比如，先让我试着送出第一封信，看看对方回不回。', source: 'DoL Mod · 新想法'
+    },
+    game: {
+      title: '这次玩起来怎么样？',
+      prompt: '可以说哪里顺手、哪里卡住，或新版有没有解决上次的问题。',
+      keep: '这次想保留什么？', idea: '还想改哪里？怎样才算改好了？',
+      example: '比如，结账后我想在门口看到下次接单时间。', source: 'DoL Mod · 游戏试玩自述'
+    }
+  };
+  const drafts = new Map();
+  let mode = 'demo';
   function updateRecord() {
-    const feedback = byId('idea').value.trim();
-    byId('record').textContent = [
-      '雨夜咖啡店 · 独立网页草稿 1',
-      '试过的路线（不表示偏好）' + (tried.size ? '：' + [...tried].join('、') : '：尚未选择'),
-      feedback ? '我对下一版的想法：' + feedback : '还没有填写修改意见。'
-    ].join('\n');
+    const view = modes[mode];
+    const lines = [view.source];
+    if (mode === 'demo') {
+      lines.push('网页试过的路线（不表示偏好）　' + ([...tried].join('、') || '尚未选择'));
+    }
+    const fields = mode === 'game' ? [['work','作品与版本'],['scene','试玩情况']] : [];
+    fields.push(['keep',view.keep],['idea',view.idea]);
+    for (const [key, label] of fields) {
+      const value = byId(key).value.trim();
+      if (value) lines.push(label + '\n' + value);
+    }
+    const empty = !fields.some(([key]) => byId(key).value.trim());
+    byId('save').disabled = byId('select').disabled = empty;
+    byId('share').textContent = empty ? '写下想法后就能保存。' : '';
+    byId('record').textContent = empty ? '' : lines.join('\n\n');
+  }
+  function switchTo(next) {
+    drafts.set(mode,[byId('keep').value,byId('idea').value]);
+    mode = next;
+    for (const b of document.querySelectorAll('[data-mode]')) {
+      b.setAttribute('aria-pressed',String(b.dataset.mode === mode));
+    }
+    const view = modes[mode];
+    byId('sample').hidden = mode !== 'demo';
+    byId('project').hidden = mode !== 'game';
+    byId('noteTitle').textContent = view.title;
+    byId('prompt').textContent = view.prompt;
+    byId('keepLabel').textContent = view.keep;
+    byId('ideaLabel').textContent = view.idea;
+    byId('idea').placeholder = view.example;
+    [byId('keep').value,byId('idea').value] = drafts.get(mode) || ['', ''];
+    updateRecord();
+  }
+  for (const button of document.querySelectorAll('[data-mode]')) {
+    button.addEventListener('click', () => switchTo(button.dataset.mode));
   }
   for (const [id, ending] of Object.entries(endings)) {
     const button = byId(id);
@@ -110,14 +194,26 @@
       updateRecord();
     });
   }
-  byId('idea').addEventListener('input', updateRecord);
+  byId('feedback').addEventListener('input', updateRecord);
+  byId('save').addEventListener('click', () => {
+    const blob = new Blob(['\uFEFF',byId('record').textContent], {type:'text/plain;charset=utf-8'});
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'DoL-' + mode + '-' + Date.now() + '.txt';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    byId('share').textContent = '已请求下载。若浏览器未保存，请用“选中整段记录”手动复制。';
+  });
   byId('select').addEventListener('click', () => {
     const selection = window.getSelection();
     const range = document.createRange();
     range.selectNodeContents(byId('record'));
     selection.removeAllRanges();
     selection.addRange(range);
+    byId('share').textContent = '已选中。请复制后发给对方。';
   });
-  updateRecord();
+  switchTo('demo');
 </script>
 </html>

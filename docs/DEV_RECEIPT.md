@@ -1,6 +1,6 @@
 # 研发回执
 
-Wonder of U 研究分支在构建生成的 `scripts/dol-dev.cjs` 中提供 `dev-receipt`。用于在本地负责源码、制品和独立 Chrome 的开发者或 Codex，将构建、派发、实载和行为留在同一个回执目录。
+Wonder of U 预览版在构建生成的 `scripts/dol-dev.cjs` 中提供 `dev-receipt`。用于在本地负责源码、制品和独立 Chrome 的开发者或 Codex，将构建、派发、实载和行为留在同一个回执目录。
 
 ```sh
 node scripts/dol-dev.cjs --help
@@ -17,7 +17,7 @@ node scripts/dol-dev.cjs dev-receipt --help
 node "$CLI" dev-receipt prepare-handoff --receipt "$DIR" --recipe "$RECIPE" --host "$HOST" --probe "$PROBE" --expect "$EXPECTED"
 ```
 
-接班方先看回执目录中 `handoff.json` 的 `start`，其中有本次构建所用 CLI 的本机路径和参数。交接研究工作树时，注明其分支、提交和项目 resolver。从这棵工作树的根目录运行 `node .agents/skills/dol-dev-tools-paisley-park/scripts/resolve.cjs`，核对返回的 root、cli 和封存入口。研发树与正式安装可以显示相同版本号。如果解析失败，记录实际调用的 resolver 路径，先确认交接指定的是哪一份。定位后进入回执目录执行以下命令。
+接班方先看回执目录中 `handoff.json` 的 `start`，其中有本次构建所用 CLI 的本机路径和参数。交接研究工作树时，注明其分支、提交和项目 resolver。从实际工具根目录运行 `node .agents/skills/dol-dev-tools-paisley-park/scripts/resolve.cjs`，核对返回的 root、cli 和封存入口。同版本的不同目录可能有不同内容。如果解析失败，记录实际调用的 resolver 路径，先确认交接指定的是哪一份。定位后进入回执目录执行以下命令。
 
 ```sh
 node "$CLI" dev-receipt resume --receipt . --format text

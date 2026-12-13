@@ -2,7 +2,7 @@
 
 先用 Tools 观察问题，再用项目自己的源码和命令修改、构建、部署，最后回到原场景复验。第一次试用可直接跳到[按钮尺寸示例](#可运行的独立夹具)。
 
-**接手已有工作时**，先从原项目记录查下面三件事。Wonder of U 研究分支已有[研发回执](DEV_RECEIPT.md)，封存过的任务可在回执目录运行 `node "$CLI" dev-receipt resume --receipt . --format text`。正式 7.2 包没有这个命令，沿用项目记录即可。
+**接手已有工作时**，先从原项目记录查下面三件事。Wonder of U 预览版已提供[研发回执](DEV_RECEIPT.md)，封存过的任务可在回执目录运行 `node "$CLI" dev-receipt resume --receipt . --format text`。正式 7.2 包没有这个命令，沿用项目记录即可。
 
 | 要确认什么 | 证据和下一步 |
 | --- | --- |

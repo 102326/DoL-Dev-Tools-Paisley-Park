@@ -1,20 +1,16 @@
 # DoL Dev Tools — Gold Experience
 
-创造能力，赋予行动。
+**8.0.0-alpha.1 · Wonder of U 创作预览版**　[当前范围](docs/CURRENT_STATUS.md) · [安装与升级](docs/SKILL_INSTALL.md) · [稳定版 7.2.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v7.2.0)
 
-Gold Experience 是面向 DoL Mod 作者和 Agent 的本地开发工具。你可以查看真实 Android / WebView 现场，也可以在独立 Chrome 中调查获准的本地页面，再接到源码、构建和复验。它可以独立使用，也可以由宿主 Agent 调用。
+想做一个 DoL Mod，可以从一个选择开始。比如，打烊前最后十分钟，你会接下外带单，还是坐下来听一位熟客讲故事？
 
-**版本：7.2.0** · [当前状态](docs/CURRENT_STATUS.md) · [安装与升级](docs/SKILL_INSTALL.md) · [工具链指南](docs/TOOLCHAIN.md)
+**先玩一分钟。** 解压后双击 [examples/creator/cafe.html](examples/creator/cafe.html)，试试两个选择，看看第二天有什么不同。只用浏览器就够了。已有点子可以直接选「我有自己的想法」。已经在游戏里试过某个 Mod，可以选「反馈游戏里的 Mod」，写下遇到的情况和希望保留的部分。
 
-**想做 Mod，还不会写代码？** 先说一个你希望玩家记住的瞬间。也可以下载本研究分支的[雨夜咖啡店](examples/creator/cafe.html)，用浏览器打开，试试打烊前的两种选择。把你想保留和想改的地方告诉 Agent。[从一个想法开始](docs/CREATOR.md)
+**把想法交给开发者或 Agent。** 保存为文本，或直接告诉对方最想改哪一处。网页不会发送内容，也不会自行生成安装包。可以请对方先做一小段能玩的内容，试过再决定下一步。[第一次做 Mod](docs/CREATOR.md)
 
-**接手已有工程？** 在原回执目录运行 `dev-receipt resume --receipt . --format text`，核对源码、制品、实际加载的脚本和下一步。见[研发回执指南](docs/DEV_RECEIPT.md)。创作示例和研发回执均属于 Wonder of U 研究分支，下面的 7.2.0 正式包不含这两个入口。
+**接手已有工程。** Gold Experience 可以对照 Android 和 WebView 现场、独立 Chrome、源码和构建结果。已有研发回执时，在回执目录运行 `node "$CLI" dev-receipt resume --receipt . --format text`，其中 `$CLI` 指向本版解压目录的 `scripts/dol-dev.cjs`。[接手方法](docs/DEV_RECEIPT.md)
 
-从 [7.2.0 Release](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v7.2.0) 下载工具 ZIP；校验文件和来源清单在同一页面。原 [7.0.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v7.0.0) 保留。
-
-这是此前的 Paisley Park。旧 Skill 标识、启动命令和数据路径继续兼容，不需要改名或迁移已有账本。它不承诺自动修复所有 Mod、全平台兼容或完整自主游戏 Agent。
-
-7.2 整理了 Android 工具选路、安装识别和开发接续：按问题选择官方 CLI、ADB 或 CDP；复用仍有效的测试授权；只重验变化的边界。普通启动和只读诊断按实际风险判断，完整备份不是一概前提。清数据、重建或写存档仍需对应授权和恢复条件。
+7.2.0 正式版不含上述创作页和研发回执。旧 Skill 标识、启动命令和数据路径继续兼容。工具可以独立使用，也可交给 Agent 调用。实际玩法和兼容性要在目标游戏中核对。
 
 ## 它能帮你做什么
 
@@ -34,16 +30,16 @@ Gold Experience 是面向 DoL Mod 作者和 Agent 的本地开发工具。你可
 
 ### 1. 解压并确认版本
 
-下载 `DoL-Dev-Tools-7.2.0.zip`，用 `SHA256SUMS.txt` 核对 SHA-256 后解压到新的长期保留目录。`artifact-manifest.json` 记录源码提交和包内文件，供需要追溯时查阅。保留现用 Tools、Skill 和执行记录，确认新包可用后再切换。
+拿到 `DoL-Dev-Tools-8.0.0-alpha.1.zip` 后，用随包的 `SHA256SUMS.txt` 核对 SHA-256，解压到新目录。`artifact-manifest.json` 记录源码提交和包内文件，供需要追溯时查阅。保留现用 Tools、Skill 和执行记录，确认新包可用后再切换。
 
-7.2 要求 **Node.js 26.0.0+**。在实际 Tools 根目录运行：
+命令行要求 **Node.js 26.0.0+**。在实际 Tools 根目录运行：
 
 ```powershell
 .\DoL-Dev.cmd --version
 .\DoL-Dev.cmd --help
 ```
 
-版本输出应为 `7.2.0`，help 首行以 `DoL Dev Tools — Gold Experience 7.2.0` 开头。`Paisley-Park.cmd` 仍可使用；其它平台使用 `node scripts/dol-dev.cjs`。
+版本输出应为 `8.0.0-alpha.1`，帮助首行应包含 `Wonder of U`。`Paisley-Park.cmd` 仍可使用；其它平台使用 `node scripts/dol-dev.cjs`。
 
 ### 2. 选一个起点
 
@@ -76,10 +72,11 @@ New-Item -ItemType Directory -Path artifacts -Force
 
 ### 3. 让 Agent 使用 Skill
 
-需要Agent工作流时，在Tools根目录安装Skill；普通诊断、源码调查、Skill安装和resolver无需先装npm依赖：
+需要 Agent 工作流时，在工具根目录安装 Skill。目标目录必须尚不存在。已经装过的用户先看[升级步骤](docs/SKILL_INSTALL.md#从旧版升级)。普通诊断、源码调查和 Skill 安装无需先装 npm 依赖。
 
 ```powershell
 .\DoL-Dev.cmd install-skill --out "$env:USERPROFILE/.codex/skills/dol-dev-tools-paisley-park"
+if ($LASTEXITCODE) { throw '安装没有完成，请检查已有 Skill' }
 node "$env:USERPROFILE/.codex/skills/dol-dev-tools-paisley-park/scripts/resolve.cjs"
 ```
 
@@ -89,9 +86,11 @@ node "$env:USERPROFILE/.codex/skills/dol-dev-tools-paisley-park/scripts/resolve.
 npm ci --ignore-scripts --no-audit --no-fund
 ```
 
-安装器拒绝覆盖已有 Skill。从旧版升级时，保留旧 Tools，将旧 Skill 备份到宿主扫描范围外，再用新包向空的原目标安装；不要只改旧版的位置记录。Tools 必须留在稳定位置。7.x 使用 Node26 内置 SQLite，Gameplay 示例及 Windows launcher 保留显式 `--experimental-sqlite` 参数。详细步骤见 [安装指南](docs/SKILL_INSTALL.md)。
+安装器拒绝覆盖已有 Skill。从旧版升级时，保留旧 Tools，将旧 Skill 备份到宿主扫描范围外，再用新包向空的原目标安装；不要只改旧版的位置记录。Tools 必须留在稳定位置。本版使用 Node 26 内置 SQLite，Gameplay 示例及 Windows launcher 保留显式 `--experimental-sqlite` 参数。详细步骤见 [安装指南](docs/SKILL_INSTALL.md)。
 
-安装后按宿主支持的方法刷新或开启新会话，确认 Skill 确实被发现；文件安装和 resolver 成功不保证下一回合自动可用。发现后显式使用 `$dol-dev-tools-paisley-park`，告诉 Agent 工作区、设备、App、问题或目标，以及获准操作的数据范围。例如：
+安装后按宿主支持的方法刷新或开启新会话，确认 Skill 确实被发现；文件安装和 resolver 成功不保证下一回合自动可用。发现后显式使用 `$dol-dev-tools-paisley-park`，告诉 Agent 工作区、设备、App、问题或目标，以及获准操作的数据范围。可以直接这样说。
+
+> 我写了一份试玩感受。先告诉我你理解的玩法，哪些内容我想保留，下一版最小可以改哪里，以及我该怎样再试一次。
 
 > 检查已授权测试 App 中这个界面的布局问题，先确认实际加载的 Mod，再找到相关源码。只修改有证据指向的部分，使用项目已有方式构建和复验。
 
@@ -113,7 +112,7 @@ Chrome Inspect/CDP 是 Agent 进入真实 WebView 的桥梁。通用诊断不要
 
 Component Lab 由目标 UI 工程维护，不在 Tools ZIP 中。它用于组件开发与预览，不代表游戏内热替换、自动部署或业务验证。
 
-## 7.2 更新
+## 从 7.2 沿用的能力
 
 - Android 工具指南补齐 input、profiler 与 device hub 的选择；原生控件用原生能力，WebView 内部继续用 CDP。工具不会在普通采集中自动升级。
 - 安装解析器识别新的英文显示名，同时保留旧名称；发布包只有一份项目 Skill，历史公告和多余收口流水留在源码历史。
@@ -132,9 +131,7 @@ Android 继续使用 Android CLI、ADB 和 CDP。Kotlin 设备探针只保留为
 
 ## 当前验证范围
 
-7.2 的范围与证据来源见[当前状态](docs/CURRENT_STATUS.md)。本轮在 Windows 核对工具链、独立解压包安装及文件副本重建/清理；真实平板完成 Doctor 和现有 App 的生产 WebView 只读绑定、DOM/环境观察。App 由用户打开，本轮未派发启动命令，也未执行重载、App 重建或存档/Mod 写入。7.0 的 Chrome、游戏业务及独立 Android 副本结果保留在[原验证基线](docs/CLOSEOUT_7_0.md)，不改称 7.2 新实测。
-
-Windows 使用 Node 26.13.0，未在 Windows 重跑最低 26.0.0；Mac/Linux 本轮没有新增本机验证。Android CLI 输入、截图、性能采集不因帮助可用而视为本轮已通过。没有穷举全部游戏、存档、Mod、WebView 或设备，也未完成无人接管的完整 Android Mod 修复闭环。
+[当前状态](docs/CURRENT_STATUS.md)列出了网页版、游戏内作品、设备和安装的验证边界。咖啡店的游戏 Mod 单独交付，网页不能直接导入游戏。尚未验证从零开始的作者独立走完创作、安装、改版和评价的全过程。
 
 ## 已知限制
 

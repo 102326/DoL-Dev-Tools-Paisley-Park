@@ -99,7 +99,7 @@ function diagnose(args:string[]) {
   try{
     const {version}=locate(target,process.env,external);
     // Metadata in an explicit Tools root is user input. Only print plain release numbers.
-    console.log(JSON.stringify({status:'resolved',source,version:/^\d+\.\d+\.\d+$/.test(version)?version:null,
+    console.log(JSON.stringify({status:'resolved',source,version:/^\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?$/.test(version)?version:null,
       validation:'Location only. Host discovery and command execution not checked.'}));
   }catch(error){
     const detail=describeError(error);
