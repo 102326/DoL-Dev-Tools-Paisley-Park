@@ -7,7 +7,7 @@ const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
 const cli = path.resolve(__dirname, '../scripts/dol-dev.cjs');
 
-test('the built CLI compares current source separately from historical receipt proof', t => {
+test('the built CLI compares current source separately from historical receipt proof', async t => {
   const python = process.env.WONDER_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
   if (spawnSync(python, ['--version'], { stdio: 'ignore' }).status !== 0) { t.skip('Python is required by the opt-in ZIP reader'); return; }
   const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'wonder-source-'));
@@ -63,6 +63,68 @@ console.log(JSON.stringify({inputs:['entry.js']}));`);
   const original = JSON.parse(fromDirectory.stdout);
   assert.equal(original.current.source, 'matched');
   assert.equal(original.reason, 'cdp-unavailable');
+  const head = execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
+  assert.equal(original.current.sourceIdentity.buildHead, head);
+  assert.equal(original.current.sourceIdentity.currentHead, head);
+  assert.equal(original.current.sourceIdentity.currentDirty, true);
+  assert.equal(original.current.archives.status, 'matched');
+  assert.equal(original.current.archives.files[0].currentSha256, build.data.artifactSha256);
+  assert.equal(original.current.scripts[0].status,'unknown');
+  assert.equal(original.current.scripts[0].observedTextSha256,null);
+  assert.match(original.current.binding.documentSha256,/^[a-f0-9]{64}$/);
+  const cliText=()=>spawnSync(process.execPath,[...seal.start.argv,'--format','text'],{cwd:receipt,encoding:'utf8'});
+  const preview=cliText();
+  assert.equal(preview.status,0,preview.stderr);
+  assert.ok(preview.stdout.includes(head) && !preview.stdout.includes(workspace));
+  const candidate=fs.readFileSync(artifact);
+  await t.test('missing and changed archives remain separate from source and CDP failures', () => {
+    const filesBefore=fs.readdirSync(receipt);
+    fs.appendFileSync(artifact, 'added zip bytes');
+    const replaced=run('resume').data;
+    assert.equal(replaced.current.archives.status,'mismatch');
+    assert.equal(replaced.current.source,'matched');
+    assert.equal(replaced.current.load,'unknown');
+    assert.equal(replaced.history.artifactSha256,build.data.artifactSha256);
+    assert.equal(replaced.history.automaticReplay,false);
+    fs.unlinkSync(artifact);
+    const absent=run('resume').data;
+    assert.equal(absent.current.archives.status,'unknown');
+    assert.equal(absent.current.archives.files[0].currentSha256,null);
+    assert.deepEqual(fs.readdirSync(receipt),filesBefore);
+    fs.writeFileSync(artifact,candidate,{flag:'wx'});
+    assert.equal(run('resume').data.current.archives.status,'matched');
+    assert.equal(JSON.parse(run('resume','--format','other').error).field,'format');
+  });
+  // Exercise the real CLI with a controlled observation in the CDP wait window.
+  const shim=path.join(workspace,'observe.cjs');
+  fs.writeFileSync(shim,`require(${JSON.stringify(require.resolve('../scripts/lib/dev-receipt-load.cjs'))}).inspect=async(_host,_url,hash)=>{
+    if(process.env.CHANGE_TEST_ARCHIVE){
+      require('node:fs').appendFileSync(process.env.CHANGE_TEST_ARCHIVE,'changed during observation');
+      return {status:'mismatch'};
+    }
+    return {status:'matched',comparableTextSha256:hash};
+  };`);
+  const controlled=(args,extra={})=>spawnSync(process.execPath,['-r',shim,cli,'dev-receipt',...args],
+    {env:{...process.env,...extra},encoding:'utf8',windowsHide:true});
+  await t.test('archive replacement during observation stops dispatch and cannot pass verification', () => {
+    const race=controlled(['deploy-begin','--receipt',receipt,'--recipe',recipe,'--host',binding,'--script-path','/release.js'],
+      {CHANGE_TEST_ARCHIVE:artifact});
+    assert.equal(race.status,1);
+    assert.equal(JSON.parse(race.stderr).code,'DEPLOY_ARTIFACT_CHANGED');
+    assert.ok(!fs.existsSync(path.join(receipt,'deployment-intent.json')));
+    const verify=['verify-current','--receipt',receipt,'--recipe',recipe,'--host',binding,'--script-path','/release.js'];
+    const replacedOnDisk=controlled(verify);
+    assert.equal(replacedOnDisk.status,2);
+    const result=JSON.parse(replacedOnDisk.stdout);
+    assert.equal(result.currentLoad,'matched');
+    assert.equal(result.archives.status,'mismatch');
+    assert.equal(result.next,'inspect-local-archives');
+    fs.writeFileSync(artifact,candidate);
+    assert.equal(controlled(verify).status,0);
+    const otherRecipe=controlled(verify.map(arg=>arg===recipe?different:arg));
+    assert.equal(otherRecipe.status,2);
+    assert.deepEqual(JSON.parse(otherRecipe.stdout).archives,{status:'unknown',reason:'original-recipe-required',files:[]});
+  });
   assert.equal(JSON.parse(run('continue', '--step', 'check-load').error).code, 'HANDOFF_STEP_BLOCKED');
   const history = fs.readFileSync(path.join(receipt, 'build.json'));
   fs.writeFileSync(readme, 'edited but not in the build graph');
@@ -72,9 +134,45 @@ console.log(JSON.stringify({inputs:['entry.js']}));`);
   const drift = run('verify-source', '--recipe', recipe);
   assert.equal(drift.code, 2);
   assert.equal(drift.data.source, 'needs-rebuild');
+  assert.equal(drift.data.sourceIdentity.currentHead,head);
+  assert.notEqual(drift.data.sourceIdentity.buildInputsSha256,drift.data.sourceIdentity.currentInputsSha256);
   assert.equal(drift.data.artifactSha256, build.data.artifactSha256);
   assert.deepEqual(fs.readFileSync(path.join(receipt, 'build.json')), history);
   assert.equal(run('resume').data.next, 'build-current-source-in-new-receipt');
+  // The two roles must not share a verdict when only one ZIP changes.
+  await t.test('one replaced archive in a pair blocks attribution even with both script probes matched', () => {
+    const pair=path.join(workspace,'pair.json'), pairReceipt=path.join(workspace,'pair');
+    const files=['host','ui'].map(role=>({role,artifact:path.join(workspace,role+'.zip'),
+      scriptMember:'release.js',scriptPath:'/'+role+'.js',transformation:'utf8'}));
+    const pairDriver=path.join(workspace,'pair-driver.cjs');
+    fs.writeFileSync(pairDriver,`const {execFileSync}=require('node:child_process');
+      for(const file of process.argv.slice(2))execFileSync(process.execPath,[${JSON.stringify(driver)},${JSON.stringify(python)},file]);
+      console.log(JSON.stringify({inputs:['entry.js']}));`);
+    fs.writeFileSync(pair,JSON.stringify({schemaVersion:2,root,driver:pairDriver,args:files.map(f=>f.artifact),
+      inputs:['entry.js'],python,artifacts:files}));
+    const pairArgs=['--receipt',pairReceipt,'--recipe',pair];
+    const pairBuild=controlled(['build',...pairArgs]);
+    assert.equal(pairBuild.status,0,pairBuild.stderr);
+    const pairVerify=['verify-current',...pairArgs,'--host',binding];
+    assert.equal(controlled(pairVerify).status,0);
+    fs.appendFileSync(files[1].artifact,'replacement');
+    const pairResult=controlled(pairVerify);
+    assert.equal(pairResult.status,2);
+    const {archives,scripts}=JSON.parse(pairResult.stdout);
+    assert.deepEqual(archives.files.map(v=>[v.role,v.status]),[['host','matched'],['ui','mismatch']]);
+    assert.deepEqual(scripts.map(v=>v.status),['matched','matched']);
+    const prepared=controlled(['prepare-handoff',...pairArgs,'--host',binding,'--probe',file,'--expect',different]);
+    assert.equal(prepared.status,0,prepared.stderr);
+    const pairCommand=(op,...args)=>controlled([op,'--receipt',pairReceipt,...args]);
+    const loaded=pairCommand('continue','--step','check-load');
+    assert.equal(loaded.status,0,loaded.stderr);
+    const blocked=JSON.parse(pairCommand('resume').stdout);
+    assert.equal(blocked.next,'inspect-local-archives');
+    assert.equal(blocked.current.load,'matched');
+    assert.equal(blocked.current.archives.status,'mismatch');
+    assert.equal(JSON.parse(pairCommand('continue','--step','check-behavior').stderr).code,'HANDOFF_STEP_BLOCKED');
+    assert.ok(!fs.existsSync(path.join(pairReceipt,'behavior.json')));
+  });
   const sealedProbe = path.join(receipt, seal.slot, 'probe.js');
   const otherBehavior = path.join(receipt, 'behavior.json');
   fs.writeFileSync(otherBehavior, JSON.stringify({ status: 'passed', probeSha256: seal.hashes.probe, expectationSha256: '0'.repeat(64) }));

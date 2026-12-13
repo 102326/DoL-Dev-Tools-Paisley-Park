@@ -1,4 +1,4 @@
-// Generated from evidence-tools.cts by TypeScript 6.0.2; source-lf-sha256=e3c7f1c88fdba4439586b7a8e17ccbba8ddfbb0a6e8d4f7afc5ac5a2da8419e5
+// Generated from evidence-tools.cts by TypeScript 6.0.2; source-lf-sha256=e059a3eb2ff57764b79f50c325e97777ef7f51c2dfe512c93907ec3b23d9add9
 "use strict";
 const fs = require('node:fs');
 const path = require('node:path');
@@ -20,6 +20,7 @@ const reason = (value) => ['timeout', 'collector-error', 'device-check-failed', 
     'cdp-unavailable', 'no-scope-requested', 'deadline-or-command-timeout', 'step-failed', 'restore-failed-or-conflict',
     'unavailable', 'unsupported', 'failed', 'ENOENT', 'EACCES', 'ENOSPC', 'EEXIST'].includes(value) ? value : 'generic';
 const snapshotNames = ['dom-contract', 'css-contract', 'environment', 'storage'];
+const referenceClaim = 'caller-selected reference; business acceptance unverified';
 function projectSnapshot(kind, value) {
     const data = value?.data ?? value;
     if (!data || typeof data !== 'object' || Array.isArray(data))
@@ -265,6 +266,9 @@ function compare(beforeDir, afterDir, outDir) {
         result.reasons.push(...before.reasons.map(item => ({ side: 'before', ...item })), ...after.reasons.map(item => ({ side: 'after', ...item })));
         const old = new Map(before.manifest.steps.map((step, i) => [(before.journey ? `${i}:${step.type}` : step.name), { step, i }]));
         const current = new Map(after.manifest.steps.map((step, i) => [(after.journey ? `${i}:${step.type}` : step.name), { step, i }]));
+        const leftRef = before.manifest.claim === referenceClaim, rightRef = after.manifest.claim === referenceClaim;
+        if (before.journey !== after.journey)
+            result.reasons.push({ code: 'incompatible-manifest-kinds' });
         for (const key of new Set([...old.keys(), ...current.keys()])) {
             const left = old.get(key), right = current.get(key);
             const label = left ? (before.journey ? left.step.type : left.step.name) : (after.journey ? right.step.type : right.step.name);
@@ -291,24 +295,35 @@ function compare(beforeDir, afterDir, outDir) {
                     result.comparisons.push(compareLifecycle(snapshot(before, left), snapshot(after, right), { stepIndex: left?.i ?? right.i }));
                 }
             }
+            // Keep all artifact differences above, but compare only the selected reference scope.
+            if (leftRef !== rightRef && !(leftRef ? left : right))
+                continue;
             if (!before.journey && !after.journey && key === 'app-lifecycle') {
                 result.comparisons.push(compareLifecycle(left?.step.status === 'completed' ? envelope(before, left.i) : null, right?.step.status === 'completed' ? envelope(after, right.i) : null));
                 continue;
             }
-            if (before.journey || after.journey || !left || !right || left.step.status !== 'completed' || right.step.status !== 'completed')
+            if (before.journey || after.journey)
                 continue;
+            if (!left || !right || statusBefore !== 'completed' || statusAfter !== 'completed') {
+                if ((snapshotNames.includes(key) || key === 'gfxinfo' || key === 'meminfo') &&
+                    (leftRef || rightRef || statusBefore === 'completed' || statusAfter === 'completed' || left?.step.required || right?.step.required)) {
+                    const reason = !left ? 'missing-before' : !right ? 'missing-after' :
+                        statusBefore === 'completed' ? 'incomplete-after' : statusAfter === 'completed' ? 'incomplete-before' : 'incomplete-both';
+                    result.comparisons.push({ step: key, status: 'unknown', reason });
+                }
+                continue;
+            }
             if (snapshotNames.includes(key)) {
                 const x = envelope(before, left.i), y = envelope(after, right.i);
-                let comparison = { step: key, status: 'unknown' };
+                let comparison = { step: key, status: 'unknown', reason: !x || !y ? 'snapshot-unavailable' : 'incompatible-or-incomplete' };
                 if (x && y)
                     try {
                         const source = { 'dom-contract': dom.diff, 'css-contract': css.diff,
                             environment: environment.diff, storage: storageDiff }[key];
                         let first = x, second = y;
-                        const reference = 'caller-selected reference; business acceptance unverified';
-                        if (before.manifest.claim === reference && x.projection === 'known-good-hashed' && after.manifest.claim !== reference)
+                        if (leftRef && x.projection === 'known-good-hashed' && !rightRef)
                             second = { data: projectSnapshot(key, y) };
-                        if (after.manifest.claim === reference && y.projection === 'known-good-hashed' && before.manifest.claim !== reference)
+                        if (rightRef && y.projection === 'known-good-hashed' && !leftRef)
                             first = { data: projectSnapshot(key, x) };
                         const diff = source(first, second);
                         if (!diff.incomplete) {
@@ -486,7 +501,7 @@ function knownGood(fromDir, outDir, options = {}) {
     if (loaded.journey || loaded.status !== 'complete' || !timestamp(origin.captureEnd) ||
         origin.steps.some(step => step.required !== false && step.status !== 'completed'))
         throw new Error('Incomplete reference incident');
-    if (origin.claim === 'caller-selected reference; business acceptance unverified')
+    if (origin.claim === referenceClaim)
         throw Error('Source is already a reference');
     const selected = [];
     for (const [index, step] of origin.steps.entries()) {
@@ -508,16 +523,18 @@ function knownGood(fromDir, outDir, options = {}) {
             captureStart: step.captureStart || origin.captureStart,
             captureEnd: step.captureEnd || origin.captureEnd });
     }
+    const selectedNames = selected.map(item => item.name);
     if (options.snapshots && selected.length !== options.snapshots.length)
-        throw Error('Requested reference snapshot missing');
+        throw Object.assign(Error('Requested reference snapshot missing'), { code: 'REFERENCE_SNAPSHOT_MISSING',
+            missing: options.snapshots.filter(name => !selectedNames.includes(name)) });
     if (!selected.length)
         throw new Error('Reference needs a complete snapshot');
     const incidentId = randomUUID(), manifest = { schemaVersion: 1, incidentId,
         originIncidentId: origin.incidentId, toolVersion: require('../../package.json').version,
         profile: 'evidence', status: 'partial', captureStart: origin.captureStart, captureEnd: origin.captureEnd,
         integrations: [], privacy: { projection: 'hashed identifiers and style strings; local reference', requiresManualReview: true },
-        createdAt: new Date().toISOString(), claim: 'caller-selected reference; business acceptance unverified',
-        selectedSnapshots: selected.map(item => item.name),
+        createdAt: new Date().toISOString(), claim: referenceClaim,
+        selectedSnapshots: selectedNames,
         ...(options.label ? { label: options.label } : {}), steps: [] };
     fs.mkdirSync(path.resolve(outDir));
     try {

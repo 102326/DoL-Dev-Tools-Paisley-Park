@@ -83,8 +83,62 @@ A completed execution phase is retained when a subsequent state read fails, but 
 
 `project-experiment` 是状态 Goal：初始谓词已经成立时，零动作完成是有效结果。它不证明本 Session 执行过保存。要求“这次保存已完成”的工作流应采用 development Goal 与既有 required checkpoint，在写入该 checkpoint 前核对本 Session 的 settled Effect：action.kind 为 save，原 Recipe 操作为 save-slot，独立 Outcome 为 occurred，executionCompleted 为 true，slot/metadata/原状态读回与本次输入一致。
 
-核对来源是既有 `Runtime.outcomeContext(session)` 的持久 Effect 与对应动作证据；不得只看 actions 数、ACK 或当前状态为真。checkpoint 本身是状态断言，不会自动替你补足操作 witness。不要为状态已经满足的普通 Goal 强制重复动作。
+正式 7.2 中，核对来源是 `Runtime.outcomeContext(session)` 的持久 Effect 与对应动作证据。`goal-satisfied` 和 `scene-passage` 都只检查状态。不要为状态已经满足的普通 Goal 强制重复动作。
 
+### 本次操作证明
+
+Wonder of U 研究分支增加 `operation-occurred`。仅用于 `mode: "development"` 的 `project-experiment`。例如，要验收一次指定保存，在启动时声明 `requiredCheckpoints: ["save-witness"]`，让初始状态已经满足的目标仍能等待验证。沿用当前授权的保存流程，无需为检查再次保存。
+
+1. 在原会话的 `decision.outcomes` 中找到这次尝试。核对 `kind`、`evidence.operation` 和本次审查过的 Recipe 文件摘要。多个结果同名时按实际动作和准确的 `attemptId` 区分。不能确定对应关系就保留未知。
+2. 将下面两处占位符替换为真实值，保存为本地检查文件。授权范围和输入来自原会话，不能在检查文件里改槽位、传入 `passed` 或补造结果。
+
+```json
+{
+  "name": "save-witness",
+  "predicate": "operation-occurred",
+  "attemptId": "ATTEMPT_UUID",
+  "intent": "save",
+  "operation": "save-slot",
+  "recipeSha256": "REVIEWED_RECIPE_SHA256"
+}
+```
+
+3. 用 `node scripts/dol-dev.cjs game-session --goal GOAL_DIR --operation checkpoint --file CHECK_JSON --test-environment yes` 提交。成功后核对 `checkpoints` 中的名称、`attemptId`、`source` 和 `passed`。仅有检查点名称或进程退出成功不足以证明指定操作。
+
+检查使用原账本里的结算结果。它核对同一会话、目标、资源代次、操作、原绑定与独立终态。符合条件才进行新观察、复核目标并按当前修订写入检查点。若返回 `CHECKPOINT_WITNESS_UNAVAILABLE`，此次请求没有补记成功，也没有触发动作或恢复读取。先核对原尝试和未决状态，不能据此重放。
+
+该证明只覆盖这一次操作及原 Recipe 的判定。操作发生不等于当前状态仍然满足、首次获得某物或下一天已经显示。要验证两次执行，需要两个不同的尝试。首次获得还要检查前后状态，后续展示需到对应场景另验。
+
+
+## 从同一起点试玩两条路线
+
+Wonder of U 研究分支支持在同一个 development Session 里比较项目分支。例如咖啡店打烊前，先接外带单，回到同一晚，再坐下听阿梨说话。作者只需告诉 Agent 想比较什么。
+
+项目 Recipe 可以给操作加一段可选的 `playtest` 说明。地点、角色和预期由作品定义。沿用原来的 `id`、`label`、`intent` 和报价。旧 Recipe 无需修改。
+
+```js
+playtest: {
+  role: 'choice', location: '雨夜咖啡店', actor: '阿梨',
+  expectedConsequence: '少接两单，和阿梨找到老照片'
+}
+```
+
+1. 让同一情境的选择共用一个自包含的 `read`，按稳定顺序读出会影响比较的状态，包括场景、时点、资源、已有进度和可用控件。缺失的事实不能靠标签补齐。Agent 从 `decision.scene.choices[].playtest` 读取说明和操作名。预期后果只供选路，实际结果要查原状态与界面。
+2. 第一条路线结算后保留 `attemptId`。如果要恢复，让项目单独实现已授权的 `role: 'restore'` 操作，用独立 Outcome 核实恢复范围。该标记不会授权读档、写档或回滚外部服务。遇到未决操作先核对原回执，恢复场景不会清除账本。
+3. 重新观察。沿用当前 Decision 的全套字段，在第二条路线的 `propose` 文件中额外填写 `"sameStartAs": "第一条路线的 attemptId"`。只能引用本 Session、同目标和资源代次中已结算且确实发生的选择。两次要用同一份 Recipe、同一读取函数、相同地点与角色，且读取的起点数据逐项一致。恢复动作本身不能充当基线。
+4. 提案接受时核对 `matchedStartAttemptId`，保留这次输出。它只证明所选候选的起点对得上。派发前和页面执行前还会重新读现场。若返回 `PLAYTEST_START_MISMATCH`，先查起点差异，不要去掉字段重发。每个操作仍按[本次操作证明](#本次操作证明)单独验收。检查点后若进入 `observing`，用 `request` 获取新选择。
+
+比较只覆盖 Recipe 显式读到的事实。不同版本、随机源、云端状态或未列出的游戏字段不会自动获得等价证明。没有指定 `sameStartAs` 时保持普通操作语义。
+
+### 按作者关心的问题选路
+
+创作者可以说“先看能不能听到阿梨的故事，再算少赚了多少”。Agent 把这两个问题排好顺序，核实哪些分支受本次改动影响，再用当前场景提供的操作试玩。无需让作者提供按钮名或编写测试。
+
+研究分支的 `role: 'choice'` 可以带公开的 `forecast`，例如 `{net: 3, backstory: 1}`。作品自行定义这些指标。本例的 `backstory` 用 1 表示预计能听到故事，0 表示预计听不到。最多 8 项，键用小写英文字母开头，限 32 位小写字母、数字或连字符，值用安全整数。别把私有状态写进预测。没有此字段的操作仍可按原合同使用。
+
+在研究源码中，`experiments/wonder-of-u/playtest.cjs` 的 `suggest(brief, opening, current)` 接收初次和最新的 CLI 结果。它只建议下一步。优先检查每个目标的预期最高项，再补查受影响的其他选项。改动涉及哪些指标由 Agent 根据源码差异和作者问题指定。预测不能代替实际回读，也不能给故事趣味打分。
+
+只要优先问题已经有证据，就可以停止。剩余预算如果只够恢复起点、无法再试另一条路线，保留当前结果并列出未试分支。遇到未决结果先查原回执。给作者说明亲眼看到的变化、可能影响、可选调整和未体验部分，不替作者选定下一版。
 
 ## Agent task notes
 

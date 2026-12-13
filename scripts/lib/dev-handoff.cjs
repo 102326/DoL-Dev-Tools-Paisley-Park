@@ -100,7 +100,8 @@ function inputs(dir, handoff, built) {
 async function assess(dir, ctx, built, api) {
   const { host, files } = ctx;
   const history = state(dir);
-  const current = await api.inspectBuild(host, api.mappings(built.artifact, files['script-path']));
+  const selection = api.mappings(built.artifact, files['script-path']);
+  const current = await api.inspectBuild(host, selection);
   const comparison = api.compareSource(built, files.recipe);
   const intent = readStage(dir, 'deployment-intent');
   const locked = readStage(dir, 'load') || readStage(dir, 'deployment-ack');
@@ -108,6 +109,7 @@ async function assess(dir, ctx, built, api) {
   const loadReason = causes.size === 1 ? [...causes][0] : current.reason;
   const stale = current.reason === 'document-changed' || current.observations?.some(item => item.reason === 'document-changed');
   const beforeDispatch = intent?.documentSha256 === host.documentSha256;
+  const proof = api.inspectProof(built, files.recipe, host, selection, stale || beforeDispatch ? { status: 'unknown' } : current);
   let advice;
   const unresolved = intent && !readStage(dir, 'load');
   if (comparison.source === 'needs-rebuild' && !unresolved) advice = decision('build-current-source-in-new-receipt', 'build-inputs-changed', 'inputs', 'Build the reviewed current inputs with new output paths and a new receipt.');
@@ -123,10 +125,14 @@ async function assess(dir, ctx, built, api) {
   else if (current.status === 'mismatch') advice = decision('inspect-loaded-artifact', 'loaded-script-mismatch', 'artifact', 'Inspect the sealed ZIP and project deployment. A fresh dispatch requires a separate explicit decision.');
   else if (history.load !== 'matched') advice = decision('record-loaded-artifact', 'matching-live-script', 'load', 'Record independent load evidence on this document.', 'check-load');
   else if (history.behavior === 'failed') advice = decision('inspect-behavior-failure', 'recorded-behavior-failure', 'behavior', 'Inspect the preserved observation and expected value.');
+  else if (proof.archives.status !== 'matched')
+    advice = decision('inspect-local-archives', proof.archives.status === 'mismatch' ? 'archive-bytes-changed' : 'archive-unavailable',
+      'artifact', 'Compare the original ZIP set with the build record. The historical page result does not verify a replacement archive. Do not replay deployment.');
   else if (history.behavior === 'passed') advice = decision('complete', 'original-document-and-source-match', 'behavior', 'Historical behavior passed on this document. The current check compared source and loaded script.');
   else advice = decision('verify-behavior', 'behavior-evidence-required', 'behavior', 'After any authorized project interaction, collect the reviewed observation or supply fresh Evidence with --evidence.', 'check-behavior');
-  return { history, current: { ...comparison, load: stale || beforeDispatch ? 'unknown' : current.status,
-    ...(current.observations ? { artifacts: current.observations.map(({ role, status, reason }) => ({ role, status, ...(reason ? { reason } : {}) })) } : {}) }, ...advice };
+  return { history, current: { ...comparison, ...proof, load: stale || beforeDispatch ? 'unknown' : current.status,
+    ...(current.observations ? { artifacts: current.observations.map(({ role, status, reason }) =>
+      ({ role, status: stale || beforeDispatch ? 'unknown' : status, ...(reason ? { reason } : {}) })) } : {}) }, ...advice };
 }
 
 async function handoff(command, args, api) {
@@ -174,4 +180,51 @@ async function handoff(command, args, api) {
   return api.advance(args.step, local);
 }
 
-module.exports = { handoff };
+// A projection of the same assessment. Never fetch, run the probe, or advance the receipt here.
+function summary({ history, current, next, reason, argv }) {
+  const lines = [`构建记录：${history.build}　部署回执：${history.deployment}　历史行为：${history.behavior}`];
+  if (history.deployment === 'unknown') lines.push('部署结果未确认。保留原回执，不自动重发。');
+  if (current) {
+    const identity = current.sourceIdentity;
+    lines.push(`当前源码：${current.source}（按声明的输入与构建驱动核对）`);
+    if (identity) {
+      lines.push(`构建时 HEAD：${identity.buildHead}　工作区有改动：${identity.buildDirty ? '是' : '否'}`,
+        `当前源 HEAD：${identity.currentHead}　工作区有改动：${identity.currentDirty ? '是' : '否'}`);
+      if (identity.buildInputsSha256 !== identity.currentInputsSha256) lines.push('构建输入内容已变化。');
+      if (!identity.driverMatched) lines.push('构建驱动已变化。');
+    }
+    lines.push(`本地 ZIP：${current.archives.status}`);
+    for (const item of current.archives.files) {
+      lines.push(`  ${item.role}：${item.status}　构建 SHA-256：${item.buildSha256}`);
+      if (item.status !== 'matched') lines.push(`  当前 SHA-256：${item.currentSha256 ?? '无法核对'}`);
+    }
+    lines.push(`绑定文档的代表脚本：${current.load}（只核对脚本文本）`);
+    lines.push(`绑定记录：目标 ${current.binding.targetSha256.slice(0,12)}，文档 ${current.binding.documentSha256.slice(0,12)}（摘要前缀）`);
+    for (const item of current.scripts) lines.push(`  ${item.role}：${item.status}　观测文本 SHA-256：${item.observedTextSha256 ?? '无法核对'}`);
+    if (history.behavior === 'passed') lines.push(next === 'complete'
+      ? '原行为记录与这次核对的输入和文档对应。本次没有重跑行为。'
+      : '旧行为通过仅供追溯，不能据此判定当前版本通过。');
+  }
+  const guidance = {
+    'fix-build-and-start-new-receipt': '检查构建失败原因，修复后用新路径构建。',
+    'inspect-build-interruption': '核对构建中断时留下的文件，保留原回执。',
+    'prepare-handoff': '请用原构建配方、绑定、探针和预期封存交接材料。',
+    'build-current-source-in-new-receipt': '输入已变，使用新目录为当前源码构建。',
+    'inspect-replacement-document': '原文档已结束，单独验证新文档。',
+    'rebind-original-target': '确认原标签页和地址，重新绑定文档。',
+    'inspect-original-target': '核对原浏览器、文档和脚本来源。当前实载无法证明。',
+    'inspect-pending-deployment': '核对原部署与原页面，等待独立实载证据。',
+    'inspect-source-comparison': '核对原配方、源码和构建驱动。',
+    'inspect-loaded-artifact': '页面脚本与预期不符，核对加载来源。',
+    'inspect-local-archives': '核对原 ZIP 与构建摘要。不要将旧结果用于替换包。',
+    'record-loaded-artifact': '在已绑定文档记录实载证据。',
+    'inspect-behavior-failure': '核对已保留的行为观察与预期值。',
+    'verify-behavior': '在授权范围内核验原问题的行为。',
+    complete: '当前输入和现场与历史验证相符。'
+  };
+  lines.push(`下一步：${guidance[next] ?? next}（${reason}）`);
+  if (argv) lines.push(`在原回执目录中按需执行：node "$CLI" ${argv.join(' ')}`);
+  return lines.join('\n');
+}
+
+module.exports = { handoff, summary };

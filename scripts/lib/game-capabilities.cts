@@ -65,7 +65,13 @@ const provider={
   trace(raw:unknown,g:unknown){const v=raw as SceneView;const owner=predicate(g),distances=(owner as Owner & {traceDistances?:(proof:unknown,goal:unknown)=>unknown}).traceDistances?.(v.goalProof,g);return {key:hash([v.location,v.facts.passage,v.facts.surface,v.facts.narrative??'',v.facts.choices.map(c=>[c.label,c.destination])]),progress:hash(owner.traceProgress(v.goalProof)),description:v.facts.passage||'unknown',
     ...(distances===undefined?{}:{distances})}},
 };
-function publicDescriptor(raw:unknown){const {selected,...descriptor}=raw as Descriptor;return descriptor}
+function publicDescriptor(raw:unknown){
+  const {selected,...descriptor}=raw as Descriptor;
+  if(selected?.type!=='project-experiment'||!selected.playtest)return descriptor;
+  const {role,location,actor,expectedConsequence,forecast}=selected.playtest as View;
+  return {...descriptor,playtest:{operation:selected.operation,recipeSha256:selected.recipeSha256,role,location,actor,
+    expectedConsequence,...(forecast===undefined?{}:{forecast})}};
+}
 function publicOutcome(raw:unknown){const outcome=raw as View & {descriptor:unknown};
   const owner=capability(outcome.descriptor) as Owner & {publicOutcome?:(value:unknown)=>unknown},projected=(owner.publicOutcome?owner.publicOutcome(outcome):outcome) as View & {descriptor:unknown};
   return {...projected,descriptor:publicDescriptor(projected.descriptor)};

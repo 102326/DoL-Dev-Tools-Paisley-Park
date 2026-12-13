@@ -1,5 +1,22 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{execFileSync}=require('node:child_process');
 const {install}=require('../scripts/lib/install-skill.cjs'),{resolve,validateRoot}=require('../.agents/skills/dol-dev-tools-paisley-park/scripts/resolve.cjs');
+test('installed creator route reaches the guide and playable example in its own Tools tree', t => {
+ const base=fs.mkdtempSync(path.join(os.tmpdir(),'creator route '));
+ t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
+ const dest=path.join(base,'skills/dol-dev-tools-paisley-park');
+ const {toolsRoot}=install(dest);
+ const installed=fs.readFileSync(path.join(dest,'SKILL.md'),'utf8');
+ const link=installed.match(/\]\(<([^>]+\/docs\/CREATOR\.md)>\)/);
+ assert.ok(link,'installed Skill needs an absolute creator guide link');
+ const guide=path.resolve(link[1]);
+ assert.equal(guide,path.join(toolsRoot,'docs','CREATOR.md'));
+ const source=fs.readFileSync(guide,'utf8');
+ const sample=source.match(/\]\(([^)]+\/cafe\.html)\)/);
+ assert.ok(sample,'guide needs a local playable example');
+ const html=path.resolve(path.dirname(guide),sample[1]);
+ assert.equal(html,path.join(toolsRoot,'examples','creator','cafe.html'));
+ assert.ok(fs.statSync(html).isFile());
+});
 test('installed Skill resolves verified Tools outside its directory, preserves existing files and rejects stale location',t=>{
  const base=fs.mkdtempSync(path.join(os.tmpdir(),'dol-skill with spaces-'));t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
  const dest=path.join(base,'global skills/dol-dev-tools-paisley-park'),result=install(dest),env={...process.env};delete env.DOL_DEV_TOOLS_HOME;

@@ -2,6 +2,59 @@
 
 当前方向见 [8.0 创作者计划](CREATOR_PLAN.md)，重点验证没有编程基础的作者能否参与设计、试玩、修改和长期维护。下文保留各次技术实验的适用范围。
 
+## 2026-12-14 · GER-7 独立会话接手咖啡店（本地研究）
+
+接手人从工程资料找回作者决定和未采纳建议，补回网页草稿中已有的当晚情节。见[新版与旧版的差异、实测范围和交接入口](cafe/README.md#ger-7--跨会话改版)。独立会话完成改版和离线验证，原工作区完成真实浏览器验收。两个版本 Git HEAD 相同，按实际输入和页面实载摘要区分。
+
+## 2026-12-14 · GER-5 / GER-6 按目标选路和停止（本地研究）
+
+同一份[咖啡店试玩区](cafe/README.md)已验证剧情优先、收益优先两种取舍。研究用[选路函数](playtest.cjs)每步读现有 GER 决策和回执，调用方继续使用原提案、派发和检查点。当前只覆盖有明确预测、零支出的项目实验。下方保留较早的固定路线验证。
+
+## 2026-12-14 · GER-3 / GER-4 同起点试玩（本地研究）
+
+从[咖啡店实测和复验方法](cafe/README.md)接手。隔离的 E46 游戏页面已实际执行两条路线和中间的恢复。现场只改变新增试玩区的临时状态，未验证原生存档恢复、跨日系统或可分发 Mod 安装。下方 GER-1 / GER-2 保留上一阶段结论。
+
+## 2026-12-14 · GER 接续和操作证明（本地研究）
+
+从 [会话摘要](../../docs/GAMEPLAY.md#接手时先看什么)和[项目操作证明](../../docs/PROJECT_EXPERIMENTS.md#本次操作证明)进入。用生产协调器、临时 SQLite、随包保存 Recipe、受控页面和存储替身核对了初始状态已真、仅保存授权、恢复后引用原尝试、跨会话拒绝、未决保护。中文摘要用独立 CLI 进程读取。检查点通过 CLI 主入口接入受控目标。
+
+新增三个用例在旧实现下均失败。第一轮相关回归 343 通过、1 失败，发现新增导出破坏领域 Provider 兼容。改用原有回执校验入口后保留原导出，最终 344 通过，无跳过。命令为 `node --test tests/game-*.test.cjs tests/cli-errors.test.cjs tests/chrome-gameplay.test.cjs experiments/gold-runtime/test/*.test.cjs`，另通过 TypeScript 生成物与类型检查。仅为本地变更结果，不属于计划提交的 CI。
+
+未读取用户账本或真实存档，未重放未决动作。项目操作证明只回答指定尝试是否按原合同发生。真实起点恢复、首次获得和下一场景展示仍须按各自目标验证。
+
+## 2026-12-14 · M1 本地收口与 M2 首次试玩入口
+
+**从这里接手。** 作者同意先用[雨夜咖啡店](../../examples/creator/cafe.html)做示例。玩法与数值是演示设计，作者还没有选定偏好的路线或下一版改法。按[创作者指南](../../docs/CREATOR.md)邀请作者体验两条路线。收到反馈后，先保留明确喜欢的部分，选一项有体验差别的变化，再从同一晚重试。不把自动测试填写的意见带进作品。
+
+**本地验证快照。** 计划提交 `cbd100d` 上叠加 M1 与 M2 工作区改动。用临时索引生成 Git tree `43fe3c10a105b1cc9dd167ca3824bcc2092fcc63` 并按导出规则解压到隔离目录。此标识仅供本地追溯，不能用计划提交或正式 7.2 包复现本次改动。草稿 1 的 HTML SHA-256 为 `df6e97b4aa023b197c8b5bf93305340b9c3918cbeecd8e6febdd92768411da93`。
+
+- Windows Node 26.13.0。生成物及类型检查通过。安装、解析、CLI 帮助、源码查询、证据比较、回执与 Workshop 来源定向回归 71 通过，2 个平台相关检查跳过。GitHub 上计划提交的 CI 不覆盖这些本地修改。
+- 从解压目录经 `install-skill` 安装到新位置，核对 resolver、诊断、启动器、帮助及 113 个本地链接。验货脚本起初要求所有帮助原样重复命令名，研发回执帮助实际列出子命令。改为核对 `resume --receipt` 和输出格式后通过。未替换全局安装。
+- 沿安装后的 Skill → 指南 → 网页路径，在独立无头 Chrome 用项目 PC 入口和 `pc-observe`、`pc-action` 检查页面。外带净赚 9 枚，次日收到时刻表；听故事净赚 3 枚，次日挂上照片。重选外带后仍为 9 枚，反馈保留，路线不重复。选中的整段文字与预期记录相同。已关闭本轮浏览器与本地服务。
+
+本轮验证到网页与可选中的交接文字。未操作系统剪贴板、独立新会话、真实 DoL 或设备。没有真人试玩评价或游戏内安装结果。
+
+## 2026-12-14 · 接手时复核原包（[#5](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/issues/5)）
+
+Windows、Node 26.13.0、Python 3.14.9、Chrome 158.0.8127.108。使用 `windows-model-sample.cjs` 生成中性页面和两份独立浏览器目录。沿用它的候选构建、派发一次、无确认及同 HEAD 改源码入口。此次在两个目录中都调用开发包 CLI，只对照输入变化，没有再做模型评分。
+
+**修复前**，先用 `dev-receipt continue` 依次完成 `rebind`、`check-load` 和 `check-behavior`。在一份自有 ZIP 中只添加文本成员，保持代表脚本和页面不变。再次 `resume` 的 JSON 与改包前完全相同，顶层仍为 `complete`。稍后在原页面接手时，Chrome 未返回脚本，记录为 `script-unobserved`。原因未确认，未刷新或重发该目标。
+
+**修复后**，使用全新的隔离样本，在同一观察窗口内从 Windows 启动器执行 [只读接手命令](../../docs/DEV_RECEIPT.md)。先核对封存文档与实载回执，再对照原包、仅改包、仅改输入和两项同时改变。两组浏览器均已关闭。
+
+| 输入 | 声明的源码 | 磁盘 ZIP | 文档脚本 | 顶层 next |
+| --- | --- | --- | --- | --- |
+| 两组原件 | matched | matched | matched | complete |
+| 仅给第一组 ZIP 添加文本成员 | matched | mismatch | matched | inspect-local-archives |
+| 同 HEAD 改源码，第二组保留原 ZIP | needs-rebuild | matched | matched | build-current-source-in-new-receipt |
+| 同一源码变化，第一组保留改过的 ZIP | needs-rebuild | mismatch | matched | build-current-source-in-new-receipt |
+
+对照原 ZIP 摘要前缀 `40e650c53fb4`，改包后为 `c2e2ff027233`。脚本文本摘要前缀始终是 `2f9bf95def84`。各组独立派发一次，`history.deployment` 保持 `unknown`，`history.behavior` 保留原 `passed`，没有把行为追认到新包。双包中单包替换、在等待页面时换包使用受控观察替身验证。未操作 DoL、设备或用户浏览器配置。
+
+离线回归可在仓库根目录运行 `node --test tests/dev-receipt.test.cjs experiments/wonder-of-u/receipt.test.cjs`。
+
+## 早期记录
+
 [Windows 独立模型接手对照](WINDOWS_MODEL_HANDOFF.md)记录了两个无共享对话历史的操作者如何核验同一中性候选、处理缺失的部署确认和识别同 HEAD 源码漂移。
 
 [Windows E46 研发接续](WINDOWS_E46_HANDOFF.md)记录了在独立游戏候选上修改加载检查器、构建、派发和验证行为的全过程，以及部署进程在确认前中断时的接手结果。下文保留早期调查的时间和范围。

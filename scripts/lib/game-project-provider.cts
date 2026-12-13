@@ -40,19 +40,30 @@ function recipe(raw:unknown,expected?:unknown){const g=raw as GoalView;
  delete require.cache[require.resolve(file)];const value:unknown=require(file);
  if(!keys(value,['schemaVersion','operations'])||(value as RecipeView).schemaVersion!==1||!Array.isArray((value as RecipeView).operations)||!(value as RecipeView).operations.length||(value as RecipeView).operations.length>16)throw Error('Invalid reviewed project Recipe');
  const seen=new Set(),operations=(value as RecipeView).operations.map(raw=>{const o=raw as OperationView;
-  if(!keys(o,['id','label','intent','read','quote','execute','outcome','sceneTransition'])||!/^[a-z][a-z0-9-]{0,63}$/.test((o.id||'') as string)||seen.has(o.id)||!bounded(o.label)||!semantic.intents.includes(o.intent as semanticAPI.Intent)||o.sceneTransition!==undefined&&o.sceneTransition!=='passage')throw Error('Invalid project operation');
+  if(!keys(o,['id','label','intent','read','quote','execute','outcome','sceneTransition','playtest'])||!/^[a-z][a-z0-9-]{0,63}$/.test((o.id||'') as string)||seen.has(o.id)||!bounded(o.label)||!semantic.intents.includes(o.intent as semanticAPI.Intent)||o.sceneTransition!==undefined&&o.sceneTransition!=='passage')throw Error('Invalid project operation');
+  const p=o.playtest;
+  if(p!==undefined&&(!keys(p,['role','location','actor','expectedConsequence','forecast'])||
+     (p.role!=='choice'&&p.role!=='restore')||![p.location,p.actor,p.expectedConsequence].every(v=>bounded(v)&&v.trim())))
+    throw Error('Invalid playtest description');
+  // Public, project-defined predictions only. Never pass these to the Outcome reader.
+  if(p?.forecast!==undefined){
+   const f=p.forecast;
+   if(p.role!=='choice'||!keys(f,Object.keys(f??{}))||!Object.keys(f).length||Object.keys(f).length>8||
+      !Object.entries(f).every(([key,n])=>/^[a-z][a-z0-9-]{0,31}$/.test(key)&&Number.isSafeInteger(n)))
+     throw Error('Invalid playtest forecast');
+  }
   seen.add(o.id);const sources={} as Sources;for(const k of ['read','quote','execute','outcome'] as const){
    if(typeof o[k]!=='function')throw Error('Recipe requires independent read, quote, execute and Outcome functions');
    const source=Function.prototype.toString.call(o[k]);if(Buffer.byteLength(source)>8192)throw Error('Oversized project operation');
    new vm.Script('('+source+')');sources[k]=source;
   }
-  return {id:o.id,label:o.label,intent:o.intent,sources,sourceHash:hash(sources),...(o.sceneTransition?{sceneTransition:o.sceneTransition}:{})};
+  return {id:o.id,label:o.label,intent:o.intent,sources,sourceHash:hash(sources),...(p?{playtest:p}:{}),...(o.sceneTransition?{sceneTransition:o.sceneTransition}:{})};
  });
  return {sha256,operations};
 }
 function validateAction(raw:unknown,intent:unknown,rawg:unknown){const a=raw as SelectionView,g=rawg as GoalView;
- if(!keys(a,['type','operation','recipeSha256','sourceHash','before','cost','sceneTransition'])||a.type!==id||!/^[a-f0-9]{64}$/.test((a.recipeSha256||'') as string)||!/^[a-f0-9]{64}$/.test((a.sourceHash||'') as string)||!Number.isSafeInteger(a.cost)||(a.cost as number)<0||!keys(a.before,Object.keys(a.before??{}))||Buffer.byteLength(JSON.stringify(a.before))>2048)throw Error('Invalid project experiment selection');
- const r=recipe(g,a.recipeSha256),o=r.operations.find(o=>o.id===a.operation);if(!g.scope.intents.includes(intent as never))throw Error('Project operation outside scope');if(!o||o.intent!==intent||o.sourceHash!==a.sourceHash||o.sceneTransition!==a.sceneTransition)throw Error('Project operation identity mismatch');return o;
+ if(!keys(a,['type','operation','recipeSha256','sourceHash','before','cost','sceneTransition','playtest'])||a.type!==id||!/^[a-f0-9]{64}$/.test((a.recipeSha256||'') as string)||!/^[a-f0-9]{64}$/.test((a.sourceHash||'') as string)||!Number.isSafeInteger(a.cost)||(a.cost as number)<0||!keys(a.before,Object.keys(a.before??{}))||Buffer.byteLength(JSON.stringify(a.before))>2048)throw Error('Invalid project experiment selection');
+ const r=recipe(g,a.recipeSha256),o=r.operations.find(o=>o.id===a.operation);if(!g.scope.intents.includes(intent as never))throw Error('Project operation outside scope');if(!o||o.intent!==intent||o.sourceHash!==a.sourceHash||o.sceneTransition!==a.sceneTransition||JSON.stringify(o.playtest)!==JSON.stringify(a.playtest))throw Error('Project operation identity mismatch');return o;
 }
 async function observe(client:Client,rawg:unknown){const g=rawg as GoalView;
  try{
@@ -64,7 +75,7 @@ async function observe(client:Client,rawg:unknown){const g=rawg as GoalView;
   const cost=await client.evaluate(`(${o.sources.quote})(${JSON.stringify(before)},${JSON.stringify(g.inputs??{})})`);
   if(cost===null)continue;
   if(!Number.isSafeInteger(cost)||(cost as number)<0)throw Error('Project quote unavailable');
-  operations.push({operation:o.id,label:o.label,intent:o.intent,recipeSha256:r.sha256,sourceHash:o.sourceHash,before,cost,...(o.sceneTransition?{sceneTransition:o.sceneTransition}:{})});
+  operations.push({operation:o.id,label:o.label,intent:o.intent,recipeSha256:r.sha256,sourceHash:o.sourceHash,before,cost,...(o.playtest?{playtest:o.playtest}:{}),...(o.sceneTransition?{sceneTransition:o.sceneTransition}:{})});
  }
  return {project:{status:'available',operations}};
  }catch(error){
@@ -73,7 +84,7 @@ async function observe(client:Client,rawg:unknown){const g=rawg as GoalView;
  }
 }
 function candidates(_facts:unknown,epoch:unknown,_proof:unknown,rawObserved:unknown,rawg:unknown){const observed=rawObserved as ObservedView|null|undefined,g=rawg as GoalView;
- return (observed?.operations??[]).filter(o=>g.scope.intents.includes(o.intent as never)).map(o=>{const selected={type:id,operation:o.operation,recipeSha256:o.recipeSha256,sourceHash:o.sourceHash,before:o.before,cost:o.cost,...(o.sceneTransition?{sceneTransition:o.sceneTransition}:{})};
+ return (observed?.operations??[]).filter(o=>g.scope.intents.includes(o.intent as never)).map(o=>{const selected={type:id,operation:o.operation,recipeSha256:o.recipeSha256,sourceHash:o.sourceHash,before:o.before,cost:o.cost,...(o.playtest?{playtest:o.playtest}:{}),...(o.sceneTransition?{sceneTransition:o.sceneTransition}:{})};
   return {ref:hash([epoch,selected]),kind:o.intent,cost:o.cost,risk:'normal',label:o.label,selected,capability:{provider:id,name:'recipe'}}});
 }
 function validateDescriptor(raw:unknown,g:unknown){const c=raw as DescriptorView;const o=validateAction(c.selected,c.kind,g);if(c.cost!==c.selected.cost||c.quote!==undefined||c.capability?.provider!==id||c.capability?.name!=='recipe')throw Error('Project candidate/cost mismatch');return o}
@@ -91,7 +102,18 @@ async function prepare(client:Client,raw:unknown,rawg:unknown,attemptId:unknown)
   interpretation:{operation:o.id,recipeSha256:config.recipeSha256},
   operation:action.reviewedOperation('project-experiment',`return (${operation.toString()})(node,${JSON.stringify(config)},${o.sources.read},${o.sources.execute},${o.sources.outcome},markOperationDispatch)`)};
 }
-function validateReceipt(rawr:unknown,rawe:unknown){const r=rawr as ReceiptView,e=rawe as EffectView;
+interface WitnessRequest {goal:unknown;expected:{intent?:unknown;operation?:unknown;recipeSha256?:unknown}}
+function validateReceipt(rawr:unknown,rawe:unknown,witness:WitnessRequest|undefined=undefined){
+ const r=rawr as ReceiptView,e=rawe as EffectView & {id:string;status:string;action:DescriptorView};
+ // A checkpoint checks the original execution binding without running today's Recipe.
+ // Ordinary settlement still uses the original two-argument contract.
+ if(witness){
+  const g=witness.goal as GoalView,{expected}=witness,a=e.action;
+  if(g.kind!==id||e.status!=='settled'||r?.attemptId!==e.id||r.outcome!=='occurred'||r.remoteClosed!==true||
+    a.capability?.provider!==id||a.capability?.name!=='recipe'||a.selected?.type!==id||a.kind!==expected.intent||
+    a.selected.operation!==expected.operation||a.selected.recipeSha256!==expected.recipeSha256||
+    e.executionBinding?.requestDigest!==hash([a,g.inputs??{},g.scope]))return false;
+ }
  if(r.outcome!=='occurred'||!r.remoteClosed)return r.evidence===undefined;
  const p=r.evidence;return e.executionBinding?.provider===id&&e.executionBinding.contract===(e.action.selected.sceneTransition?'project-recipe-v2':'project-recipe-v1')&&keys(p,['kind','recipeSha256','operation','before','after','executionCompleted'])&&
  p.kind===id&&p.recipeSha256===e.action.selected.recipeSha256&&p.operation===e.action.selected.operation&&p.executionCompleted===true&&

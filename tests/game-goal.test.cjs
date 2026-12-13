@@ -99,6 +99,98 @@ async function projectProposal(f,current){
  const file=path.join(f.base,'project-proposal.json');fs.writeFileSync(file,JSON.stringify(p));return file;
 }
 
+function playtestFixture(t){
+ const f=projectFixture(t);
+ delete f.overrides.readOutcome;
+ f.request.mode='development';f.request.requiredCheckpoints=['last'];
+ f.request.goal.predicate.conditions[0].value=7;
+ const source=`
+ const read=()=>({money:window.SugarCube.State.variables.money});
+ const base={read,intent:'experiment',quote:()=>0};
+ const choice={role:'choice',location:'Market',actor:'Vendor',expectedConsequence:'A different balance'};
+ module.exports={schemaVersion:1,operations:[
+  {...base,id:'first',label:'Earn',playtest:choice,execute:()=>window.SugarCube.State.variables.money+=5,
+   outcome:(a,b)=>({occurred:b.money===a.money+5,spent:0})},
+  {...base,id:'reset',label:'Restore',playtest:{...choice,role:'restore'},execute:()=>window.SugarCube.State.variables.money=5,
+   outcome:(a,b)=>({occurred:b.money===5,spent:0})},
+  {...base,id:'second',label:'Trade',playtest:choice,execute:()=>window.SugarCube.State.variables.money+=2,
+   outcome:(a,b)=>({occurred:b.money===a.money+2,spent:0})},
+  {...base,id:'different-reader',label:'Other contract',playtest:choice,read:()=>({money:5}),
+   execute:()=>{},outcome:()=>({occurred:false,spent:0})}
+ ]}`;
+ fs.writeFileSync(f.recipe,source);
+ const call=(op,input)=>{
+   const file=path.join(f.base,'proposal.json');
+   if(input)fs.writeFileSync(file,JSON.stringify(input));
+   return goal.session(f.options.out,op,{testEnvironment:true,file},f.overrides);
+ };
+ const propose=(v,name,extra={})=>{
+   const d=v.decision,action=d.scene.choices.find(c=>c.playtest?.operation===name);
+   assert.ok(action);
+   return call('propose',{...Object.fromEntries(['protocol','requestId','sessionId','bindingGeneration','epoch','revision','planRevision','memoryRevision'].map(k=>[k,d[k]])),
+     actionRef:action.ref,reason:'Compare a reviewed branch',plan:[],beliefs:[],...extra});
+ };
+ return {...f,source,call,propose};
+}
+
+test('playtest compares two choices only against the settled starting projection in this Session',async t=>{
+ const f=playtestFixture(t),start=await goal.start(f.options,f.request,f.overrides);
+ const choice=start.decision.scene.choices.find(c=>c.playtest);
+ assert.deepEqual(choice.playtest,{operation:'first',recipeSha256:require('node:crypto').createHash('sha256').update(f.source).digest('hex'),
+   role:'choice',location:'Market',actor:'Vendor',expectedConsequence:'A different balance'});
+ assert.ok(!('selected' in choice)&&!('before' in choice));
+ const mismatch={code:'PLAYTEST_START_MISMATCH'};
+ await assert.rejects(f.propose(start,'first',{sameStartAs:require('node:crypto').randomUUID()}),mismatch);
+ await f.propose(start,'first');
+ const sold=await f.call('dispatch'),first=sold.decision.outcomes[0];
+ assert.equal(first.evidence.before,'private');assert.equal(first.evidence.after,'private');
+ assert.equal(first.outcome,'occurred');assert.equal(f.state.variables.money,10);
+ const match={sameStartAs:first.attemptId};
+ await assert.rejects(f.propose(sold,'second',match),mismatch);
+ assert.equal(goal.status(f.options.out).revision,sold.revision);
+ await f.propose(sold,'reset');
+ const restored=await f.call('dispatch'),reset=restored.decision.outcomes.find(o=>o.evidence.operation==='reset');
+ assert.equal(f.state.variables.money,5);assert.equal(restored.pending,false);
+ await assert.rejects(f.propose(restored,'reset',match),mismatch);
+ await assert.rejects(f.propose(restored,'second',{sameStartAs:reset.attemptId}),mismatch);
+ await assert.rejects(f.propose(restored,'different-reader',match),mismatch);
+ const resumed=await f.call('resume');
+ await assert.rejects(f.propose(restored,'second',match),/Stale decision/);
+ const approved=await f.propose(resumed,'second',match);
+ assert.equal(approved.matchedStartAttemptId,first.attemptId);
+ const last=await f.call('dispatch');assert.equal(last.pending,false);assert.equal(last.actions,3);
+ assert.equal(f.state.variables.money,7);
+ const w=last.decision.outcomes.find(o=>o.evidence.operation==='second');
+ const done=await f.call('checkpoint',{name:'last',predicate:'operation-occurred',intent:'experiment',operation:'second',attemptId:w.attemptId,recipeSha256:w.evidence.recipeSha256});
+ assert.equal(done.status,'completed');
+ f.options.out=path.join(f.base,'other');f.state.variables.money=5;
+ const other=await goal.start(f.options,f.request,f.overrides);
+ await assert.rejects(f.propose(other,'second',match),mismatch);
+ assert.equal(goal.status(f.options.out).actions,0);
+});
+
+test('playtest metadata cannot expand authority and a matched proposal still checks live state',async t=>{
+ const f=playtestFixture(t);
+ for(const bad of ["role:'unknown'","role:'choice',selector:'#secret'","role:'choice',raw:'private'",
+    "role:'choice',forecast:{net:Infinity}","role:'choice',forecast:{net:'private'}","role:'choice',forecast:{}"]){
+   fs.writeFileSync(f.recipe,f.source.replace("role:'choice'",bad));
+   assert.throws(()=>goal.validate(f.request),/Invalid playtest/);
+ }
+ fs.writeFileSync(f.recipe,f.source);
+ const original=await goal.start(f.options,f.request,f.overrides);
+ await f.propose(original,'first');const after=await f.call('dispatch');
+ const sameStartAs=after.decision.outcomes[0].attemptId;
+ await f.propose(after,'reset');const restored=await f.call('dispatch');
+ fs.writeFileSync(f.recipe,f.source+'\n// changed');
+ await assert.rejects(f.propose(restored,'second',{sameStartAs}),/Recipe changed/);
+ fs.writeFileSync(f.recipe,f.source);
+ await f.propose(restored,'second',{sameStartAs});
+ f.state.variables.money=20;
+ const blocked=await f.call('dispatch');
+ assert.equal(f.state.variables.money,20);assert.equal(blocked.pending,false);
+ assert.ok(!blocked.decision?.outcomes.some(o=>o.evidence?.operation==='second'&&o.outcome==='occurred'));
+});
+
 test('save-only scope accepts a structurally valid multi-operation Recipe and never observes or dispatches load/delete',async t=>{
  const f=projectFixture(t);delete f.overrides.readOutcome;f.request.goal.scope.intents=['save'];
  fs.writeFileSync(f.recipe,f.source.replace("intent:'experiment'","intent:'save'").replace(/\]\}$/,`,{id:'load',label:'Load',intent:'load-save',read:()=>{throw Error('Unauthorized load read')},quote:()=>0,execute:()=>{},outcome:()=>({occurred:true,spent:0})},{id:'delete',label:'Delete',intent:'delete-save',read:()=>{throw Error('Unauthorized delete read')},quote:()=>0,execute:()=>{},outcome:()=>({occurred:true,spent:0})}]}`));
@@ -163,8 +255,81 @@ test('shipped native save Recipe runs through production coordinator with save-o
  const file=await projectProposal(f,initial);await goal.session(f.options.out,'propose',{testEnvironment:true,file},f.overrides);
  const after=await goal.session(f.options.out,'dispatch',{testEnvironment:true},f.overrides);assert.equal(after.pending,false);assert.equal(after.actions,1);assert.equal(saves,1);assert.equal(loads,0);assert.equal(deletes,0);
  const r=goal.open(f.options.store);try{const e=r.outcomeContext(r.status(initial.goalId)).effects[0];assert.equal(e.status,'settled');assert.equal(e.action.kind,'save');assert.equal(e.result.evidence.operation,'save-slot');assert.equal(e.result.evidence.executionCompleted,true);assert.equal(e.result.evidence.after.exists,true);assert.equal(e.result.evidence.after.metadata,inputs.trial)}finally{r.close()}
- const checkpoint=path.join(f.base,'save-checkpoint.json');fs.writeFileSync(checkpoint,JSON.stringify({name:'save-witness',predicate:'goal-satisfied'}));
- const done=await goal.session(f.options.out,'checkpoint',{testEnvironment:true,file:checkpoint},f.overrides);assert.equal(done.status,'completed');assert.equal(done.pending,false);
+ const checkpoint=path.join(f.base,'save-checkpoint.json');
+ const witness=after.decision.outcomes[0];
+ const request={name:'save-witness',predicate:'operation-occurred',attemptId:witness.attemptId,
+   intent:'save',operation:'save-slot',recipeSha256:witness.evidence.recipeSha256};
+ // Test only copies of the actual stored result. No fabricated receipt reaches settlement.
+ const store=goal.open(f.options.store);let effect,original;
+ try{effect=store.effect(witness.attemptId);original=store.status(initial.goalId).config.goal}finally{store.close()}
+ const project=require('../scripts/lib/game-project-provider.cjs');
+ const valid=(e,g=original)=>project.validateReceipt(e.result,e,{goal:g,expected:request});
+ assert.equal(valid(effect),true);
+ assert.equal(valid(effect,{...original,inputs:{...original.inputs,slot:2}}),false);
+ for(const breakProof of [
+   e=>{e.result.outcome='not-occurred'},e=>{e.result.remoteClosed=false},
+   e=>{e.result.evidence.executionCompleted=false},e=>{e.executionBinding.requestDigest='0'.repeat(64)},
+   e=>{e.executionBinding.contract='unknown'},e=>{e.result.attemptId=require('node:crypto').randomUUID()}
+ ]){
+  const copy=structuredClone(effect);breakProof(copy);assert.equal(valid(copy),false);
+ }
+ const check=override=>{
+  fs.writeFileSync(checkpoint,JSON.stringify({...request,...override}));
+  return goal.session(f.options.out,'checkpoint',{testEnvironment:true,file:checkpoint},f.overrides);
+ };
+ for(const bad of [{operation:'load-slot'},{intent:'experiment'},{recipeSha256:'0'.repeat(64)},{attemptId:require('node:crypto').randomUUID()}])
+   await assert.rejects(check(bad),{code:'CHECKPOINT_WITNESS_UNAVAILABLE'});
+ await assert.rejects(check({passed:true}),/Invalid requested/);
+ assert.equal(goal.status(f.options.out).observations,after.observations);
+ const resumed=await goal.session(f.options.out,'resume',{testEnvironment:true},f.overrides);
+ assert.equal(resumed.decision.outcomes[0].attemptId,witness.attemptId);
+ fs.writeFileSync(checkpoint,JSON.stringify(request));
+ const {main}=require('../scripts/dol-dev.cjs'),session=goal.session;
+ t.mock.method(goal,'session',(d,o,s)=>session(d,o,s,f.overrides));
+ const log=t.mock.method(console,'log',()=>{});
+ await main(['game-session','--goal',f.options.out,'--operation','checkpoint','--file',checkpoint,'--test-environment','yes']);
+ const done=JSON.parse(log.mock.calls.at(-1).arguments[0]);assert.equal(done.status,'completed');assert.equal(done.pending,false);
+ assert.equal(done.checkpoints[0].attemptId,witness.attemptId);assert.equal(done.checkpoints[0].passed,true);
+ assert.ok(done.checkpoints[0].source.includes(witness.evidence.recipeSha256));
+ assert.equal(saves,1);assert.equal(loads+deletes,0);
+ const second=path.join(f.base,'second-goal');
+ const fresh=await goal.start({...f.options,out:second},f.request,f.overrides);
+ assert.equal(fresh.actions,0);assert.equal(fresh.proof.satisfied,true);
+ await assert.rejects(session(second,'checkpoint',{testEnvironment:true,file:checkpoint},f.overrides),{code:'CHECKPOINT_WITNESS_UNAVAILABLE'});
+ assert.equal(goal.status(second).revision,fresh.revision);
+});
+
+test('GER text status uses the original Store and cannot turn a zero-action state into an operation',async t=>{
+ const f=projectFixture(t);delete f.overrides.readOutcome;f.request.goal.predicate.conditions[0].value=5;
+ const initial=await goal.start(f.options,f.request,f.overrides);
+ assert.equal(initial.status,'completed');assert.equal(initial.actions,0);
+ const run=(...args)=>require('node:child_process').spawnSync(process.execPath,[path.resolve(__dirname,'../scripts/dol-dev.cjs'),
+   'game-session','--goal',f.options.out,...args],{encoding:'utf8',windowsHide:true});
+ const text=run('--operation','status','--format','text');
+ assert.equal(text.status,0,text.stderr);assert.match(text.stdout,/零动作/);
+ assert.doesNotMatch(text.stdout,/com\.example|project\.cjs|[\\/]|prepare-money/);
+ const json=run('--operation','status');assert.equal(json.status,0);assert.equal(JSON.parse(json.stdout).actions,0);
+ assert.equal(run('--operation','cancel','--test-environment','yes','--format','text').status,1);
+ assert.equal(goal.status(f.options.out).revision,initial.revision);
+});
+
+test('operation checkpoint rejects an acknowledged but unproven effect without observing or dispatching again',async t=>{
+ const f=projectFixture(t);delete f.overrides.readOutcome;
+ f.request.mode='development';f.request.requiredCheckpoints=['prepared'];
+ fs.writeFileSync(f.recipe,f.source.replace('occurred:after.money===inputs.amount','occurred:false'));
+ const initial=await goal.start(f.options,f.request,f.overrides),file=await projectProposal(f,initial);
+ await goal.session(f.options.out,'propose',{testEnvironment:true,file},f.overrides);
+ const after=await goal.session(f.options.out,'dispatch',{testEnvironment:true},f.overrides);
+ assert.equal(after.proof.satisfied,true);assert.equal(after.pending,true);
+ fs.writeFileSync(file,JSON.stringify({name:'prepared',predicate:'operation-occurred',intent:'experiment',
+  operation:'prepare-money',attemptId:after.pendingEffects.items[0].effectId,
+  recipeSha256:require('node:crypto').createHash('sha256').update(fs.readFileSync(f.recipe)).digest('hex')}));
+ await assert.rejects(goal.session(f.options.out,'checkpoint',{testEnvironment:true,file},f.overrides),{code:'CHECKPOINT_WITNESS_UNAVAILABLE'});
+ const current=goal.view(goal.status(f.options.out));assert.equal(current.pending,true);
+ assert.equal(current.revision,after.revision);assert.equal(current.checkpoints.length,0);assert.equal(f.globals.window.__projectRuns,1);
+ const text=require('node:child_process').execFileSync(process.execPath,[path.resolve(__dirname,'../scripts/dol-dev.cjs'),
+   'game-session','--goal',f.options.out,'--operation','status','--format','text'],{encoding:'utf8',windowsHide:true});
+ assert.match(text,/本会话 1 项/);assert.match(text,/不要重放/);assert(!text.includes(after.pendingEffects.items[0].effectId));
 });
 
 test('a persisted ready legacy slot proposal is refused before production dispatch creates an Effect',async t=>{

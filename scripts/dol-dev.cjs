@@ -1,4 +1,4 @@
-// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=8808ae1144c97fef8efdfadeaa7b1e9a227ca1f3092795d54f0dec9b04b7255d
+// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=5f771332a369684f5b6ac9f3c7e66d680b63a25fdd04d8b5e8b7a43ba12998b1
 "use strict";
 const fs = require('node:fs');
 const path = require('node:path');
@@ -33,11 +33,14 @@ const help = `${displayName} ${version}${releaseName ? ' — ' + releaseName : '
     --store ABSOLUTE_SQLITE selects an isolated Store at start; normal use shares the local target ledger. --resume yes renews the binding at step.
   game-goal-status --goal GOAL_DIR
   game-session --goal GOAL_DIR --operation request|propose|dispatch|resume|reconcile|checkpoint|cancel|status [--file PROPOSAL_OR_CHECKPOINT_JSON] [--test-environment yes]
+    Local status: game-session --goal GOAL_DIR --operation status [--format text|json]
+    Development checkpoints: goal-satisfied, scene-passage or operation-occurred (settled project Recipe only). See docs/GAMEPLAY.md.
   game-observe --serial SERIAL --package PACKAGE --out NEW_DIR [--target-id ID] [--gameplay yes] [--shop yes]
     Gameplay view adds private bounded visible context and choice labels for Agent interpretation/replanning, never save bodies or input values.
   game-open-wardrobe --serial SERIAL --package PACKAGE --out NEW_DIR --test-environment yes [--plan]
     Gameplay: verified Bedroom entry only; original controls, no direct inventory/save writes or automatic retry.
   evidence --serial SERIAL --package PACKAGE --out NEW_DIR [--scope SELECTOR] [--window-ms 1000] [--integration soft-and-wet]
+    Example: evidence --serial SERIAL --package PACKAGE --out evidence-001 --scope "#passages" --css yes
     Chrome: --host chrome --host-file ABS_HOST_JSON; omit serial/package. Optional --web-performance yes.
     Optional: --logcat-seconds 30 --record-seconds 10 --repro NOTE_JSON --integration-file REVIEWED_LOCAL.cjs
     Optional: --css yes --environment yes --target-id ID --webview-socket VERIFIED_PID_SOCKET
@@ -52,6 +55,7 @@ const help = `${displayName} ${version}${releaseName ? ' — ' + releaseName : '
     See docs/DEV_RECEIPT.md. Use an explicit reviewed local recipe and an owned Chrome target.
   source-find --root REVIEWED_ABSOLUTE_SOURCE --file QUERY_JSON --out NEW_JSON [--revision REVIEWED_REF]
     Read-only source candidates: Passage/widget/text/selector/event/symbol/path; no device or Goal.
+    Example QUERY_JSON: {"schemaVersion":1,"clues":[{"kind":"selector","value":"#passages"}]}
     Query schema: schemas/source-find-query-v1.schema.json. Partial results are written with exit code 2.
   inspect --endpoint LOCAL_HTTP_CDP --out NEW_JSON
   environment --serial SERIAL --package PACKAGE --out NEW_DIR [--target-id ID]
@@ -70,9 +74,11 @@ const help = `${displayName} ${version}${releaseName ? ' — ' + releaseName : '
   doctor --out NEW_JSON [--serial SERIAL --package PACKAGE] [--endpoint LOCAL_CDP_URL]
   support --from EVIDENCE_DIR --out NEW_DIR [--include-screenshot yes]
   evidence-compare --before EVIDENCE_DIR --after EVIDENCE_DIR --out NEW_DIR
+    Check the comparable count and compare.json. Missing reference checks produce partial; file changes alone do not verify behavior.
   issue-report --from EVIDENCE_OR_SUPPORT_DIR --out NEW_DIR
   evidence-timeline --from EVIDENCE_OR_JOURNEY_DIR --out NEW_DIR
   known-good --from COMPLETE_EVIDENCE_DIR --out NEW_DIR [--label SLUG] [--snapshots dom-contract,css-contract,environment,storage]
+    Select only snapshots you captured. For CSS use evidence --scope SELECTOR --css yes; for environment add --environment yes.
   visual-diff --golden PNG --current PNG --out NEW_DIR [--tolerance 8] [--region x,y,width,height]
   dom-snapshot --endpoint http://127.0.0.1:PORT --scope SELECTOR --out NEW_JSON
   dom-diff --before JSON --after JSON --out NEW_JSON
@@ -93,6 +99,7 @@ const help = `${displayName} ${version}${releaseName ? ' — ' + releaseName : '
   viewport-matrix --file REVIEWED_JSON --endpoint LOCAL_CDP --out NEW_DIR --test-environment yes --exclusive-metrics yes [--plan]
   hitbox-overlay --input HITBOX_JSON --out NEW_SVG [--minimum-css-px 44]
   install-skill --out NEW_SKILL_DIRECTORY_NAMED_dol-dev-tools-paisley-park
+    Check an existing installation from this checkout: node .agents/skills/dol-dev-tools-paisley-park/scripts/resolve.cjs --diagnose --skill ABSOLUTE_INSTALLED_SKILL_DIR
 Evidence creates and removes a temporary ADB forward for the explicit app process.
 Default evidence collectors do not install APKs, perform business actions, read save bodies or repair the environment. Native layout requires explicit --allow-helper yes and may run/install the existing Android CLI helper. Action/Journey are separate explicit operations. Parent directory must exist.
 Integration files execute reviewed local code with Node permissions; worker isolation is not a security sandbox.
@@ -113,12 +120,57 @@ function parse(args, allowed) {
     }
     return options;
 }
+function sessionSummary(s) {
+    const lines = ['本地会话记录，未重新观察游戏。'];
+    if (!('pendingEffects' in s))
+        return [...lines, '旧版只读记录，不自动迁移。', s.pending ? '存在未决操作，请保留原始证据，不重放。' : '不能据此判断当前游戏状态。'].join('\n');
+    lines.push(`本次任务：${s.status} · 动作预留 ${s.actions} 次 · 观察 ${s.observations} 次。`);
+    if (s.status === 'completed')
+        lines.push(s.actions === 0 ? '零动作完成，状态已满足，不能证明本次执行过操作。' : '目标已满足。核对具体操作请看原尝试的结果证明。');
+    const pending = s.pendingEffects;
+    if (pending.count) {
+        const mine = pending.items.filter(e => e.owner === 'current-session').length;
+        const other = pending.items.filter(e => e.owner === 'other-session').length;
+        lines.push(`同一目标未决 ${pending.count} 项${pending.truncated ? '（仅列出前 32 项）' : ''}。已列出本会话 ${mine} 项、其他会话 ${other} 项、归属未知 ${pending.items.length - mine - other} 项。`);
+        lines.push('用 JSON 核对所属会话和原始回执。未确认结果前不要重放。');
+    }
+    else if (s.status === 'active') {
+        lines.push(s.phase === 'ready' ? '已有提案，核对当前目标与授权后再决定是否派发。' :
+            s.phase === 'waitingDecision' ? '等候决策。原宿主查看当前请求，新宿主先接管再取新请求。' : '核对目标后获取新观察。');
+    }
+    else if (s.status !== 'completed')
+        lines.push('查看 JSON 中的原因与检查点，保留已有结果。');
+    if (s.historicalPendingEffects.length)
+        lines.push(`另有旧资源代次未决 ${s.historicalPendingEffects.length} 项，保留原记录。`);
+    return lines.join('\n');
+}
+function commandHelp(command) {
+    const blocks = help.split(/\n(?=  \S|\S)/).filter(block => block.startsWith('  ') && block.trimStart().split(' --')[0].split(' | ').includes(command));
+    if (!blocks.length)
+        return false;
+    console.log(blocks.join('\n'));
+    return true;
+}
+function snapshotHint(steps) {
+    const flags = [];
+    if (steps.includes('css-contract') || steps.includes('dom-contract'))
+        flags.push('--scope SELECTOR');
+    if (steps.includes('css-contract'))
+        flags.push('--css yes');
+    if (steps.includes('environment'))
+        flags.push('--environment yes');
+    if (steps.includes('storage'))
+        flags.push('--storage yes');
+    return flags.join(' ');
+}
 function errorMessage(value) {
     const error = value;
     const detail = require('./lib/diagnostics.cjs').describe(error);
     if (detail)
         return `[${detail.code} stage=${detail.stage}] ${detail.method ? 'method=' + detail.method + '; ' : ''}${detail.field ? 'field=' + detail.field + ': ' : ''}${detail.reason ? 'reason=' + detail.reason + '; ' : ''}${detail.hint}`;
     const known = {
+        OUTPUT_EXISTS: ['cli.output', 'Output already exists. Choose a new --out path. Existing evidence was preserved.'],
+        REFERENCE_SNAPSHOT_MISSING: ['known-good.validate', 'Check --snapshots against the source or collect the missing snapshots in a new directory.'],
         PC_INPUT_INVALID: ['pc.validate', 'Review explicit absolute inputs, owned host file and command help. Private input omitted.'],
         PC_RESOURCES_INVALID: ['pc.resources', 'Select reviewed HTML and a bounded explicit resource manifest; see docs/PC_RUNTIME.md.'],
         PC_LAUNCH_INVALID: ['pc.launch', 'Use an installed absolute Chrome executable, visible/headless mode and the owned HTTP instance.'],
@@ -133,6 +185,8 @@ function errorMessage(value) {
         PC_ACTION_UNSUPPORTED: ['pc.action', 'Chrome supports reviewed Web actions. Native Android actions require their explicit Android target; see docs/PC_RUNTIME.md.'],
         GAMEPLAY_RUNTIME_UNAVAILABLE: ['runtime.prerequisites', 'Gameplay Runtime requires XState and Node SQLite. Use Node.js 26+ and run npm ci --ignore-scripts --no-audit --no-fund in the Tools root. Generic diagnostics remain available.'],
         SESSION_STORE_UNAVAILABLE: ['game-session.store', 'The original Session Store is missing or unavailable. Locate the original Store or a verified backup; do not create a replacement or replay actions.'],
+        CHECKPOINT_WITNESS_UNAVAILABLE: ['game-session.checkpoint', 'No matching settled operation. Check this Session and its original attempt, intent, operation and Recipe digest. Do not replay an uncertain action.'],
+        PLAYTEST_START_MISMATCH: ['game-session.propose', 'No comparable starting state. Check the original choice, Recipe and current scene before comparing routes.'],
         INVALID_CLI_ARGUMENTS: ['cli.parse', 'Unknown, duplicate or incomplete option; use --help. Supplied arguments omitted.'],
         UNSUPPORTED_CHECKPOINT_NAME: ['journey.validate', 'field=name: Action/Journey checkpoints do not accept name. See docs/ACTIONS.md.'],
         CLI_OPTION_NOT_APPLICABLE: ['cli.validate', 'field=seconds: omit --seconds for this command. Use logcat, record or perf --deep for supported timed collection; see --help.'],
@@ -146,7 +200,10 @@ function errorMessage(value) {
     const code = typeof error?.code === 'string' && Object.hasOwn(known, error.code) ? error.code : 'COMMAND_FAILED';
     const stage = ['request', 'propose', 'dispatch', 'resume', 'reconcile', 'checkpoint', 'cancel', 'status'].includes(error?.cliOperation) ? 'game-session.' + error.cliOperation : 'command';
     const [where, message] = known[code] ?? [stage, 'Command failed. Check arguments, target availability and output protection; cause unknown, raw error content omitted.'];
-    return `[${code} stage=${where}] ${message}`;
+    const missing = value?.missing;
+    const hints = code === 'REFERENCE_SNAPSHOT_MISSING' && Array.isArray(missing)
+        ? snapshotHint(missing) : '';
+    return `[${code} stage=${where}] ${message}` + (hints ? ' Evidence options: ' + hints : '');
 }
 function write(out, source, data) {
     if (!out)
@@ -159,6 +216,8 @@ async function main(args = process.argv.slice(2)) {
         console.log(help);
         return;
     }
+    if (args.length === 1 && args[0] === '--help' && command !== 'dev-receipt' && commandHelp(command))
+        return;
     if (command === '--version' && !args.length) {
         console.log(version);
         return;
@@ -214,7 +273,9 @@ async function main(args = process.argv.slice(2)) {
             process.exitCode = 2;
     }
     else if (command === 'game-session') {
-        const options = parse(args, ['--goal', '--operation', '--file', '--test-environment']);
+        const options = parse(args, ['--goal', '--operation', '--file', '--test-environment', '--format']);
+        if (options.format !== undefined && (options.operation !== 'status' || !['text', 'json'].includes(options.format)))
+            throw Object.assign(Error('Invalid Session format'), { code: 'INVALID_CLI_ARGUMENTS' });
         if (!options.goal || !['request', 'propose', 'dispatch', 'resume', 'reconcile', 'checkpoint', 'cancel', 'status'].includes(options.operation) || options['test-environment'] !== undefined && options['test-environment'] !== 'yes' || ['propose', 'checkpoint'].includes(options.operation) && !options.file || !['propose', 'checkpoint'].includes(options.operation) && options.file)
             throw Error('Invalid Session operation/options');
         options.testEnvironment = options['test-environment'] === 'yes';
@@ -227,7 +288,7 @@ async function main(args = process.argv.slice(2)) {
                 error.cliOperation = options.operation;
             throw error;
         }
-        console.log(JSON.stringify(result, null, 2));
+        console.log(options.format === 'text' ? sessionSummary(result) : JSON.stringify(result, null, 2));
         if (['paused', 'exhausted', 'failed'].includes(result.status))
             process.exitCode = 1;
     }
@@ -362,6 +423,8 @@ async function main(args = process.argv.slice(2)) {
         const integrations = options.integration ? [{ modulePath: path.join(__dirname, '../integrations/soft-and-wet/index.cjs') }] : [];
         if (options['integration-file'])
             integrations.push({ modulePath: path.resolve(options['integration-file']) });
+        if (options.out && fs.existsSync(options.out))
+            throw Object.assign(Error('Output exists'), { code: 'OUTPUT_EXISTS' });
         const manifest = await evidence(options, { integrations });
         console.log(`Evidence ${manifest.status}; manifest: ${path.resolve(options.out, 'manifest.json')}`);
         console.log('Status describes requested collection steps, not complete content coverage or a functional test verdict.');
@@ -503,8 +566,10 @@ async function main(args = process.argv.slice(2)) {
     }
     else if (command === 'doctor') {
         const options = parse(args, ['--out', '--serial', '--package', '--endpoint']);
-        if (!options.out || fs.existsSync(options.out))
+        if (!options.out)
             throw new Error('Provide a new --out file');
+        if (fs.existsSync(options.out))
+            throw Object.assign(Error('Output exists'), { code: 'OUTPUT_EXISTS' });
         const report = await doctor(options);
         write(options.out, 'environment checks', report);
         console.log(`Doctor ${report.status}; no environment repairs performed.`);
@@ -524,11 +589,29 @@ async function main(args = process.argv.slice(2)) {
         const options = parse(args, command === 'evidence-compare' ? ['--before', '--after', '--out'] : ['--from', '--out', ...(command === 'known-good' ? ['--label', '--snapshots'] : [])]);
         if (!options.out || command === 'evidence-compare' && (!options.before || !options.after) || command !== 'evidence-compare' && !options.from)
             throw Error('Provide source and new output');
+        if (fs.existsSync(options.out))
+            throw Object.assign(Error('Output exists'), { code: 'OUTPUT_EXISTS' });
         const helpers = require('./lib/evidence-tools.cjs');
         const result = command === 'evidence-compare' ? helpers.compare(options.before, options.after, options.out) : command === 'issue-report' ? helpers.report(options.from, options.out) : command === 'evidence-timeline' ? helpers.timelineReport(options.from, options.out) : helpers.knownGood(options.from, options.out, { ...(options.label ? { label: options.label } : {}), ...(options.snapshots !== undefined ? { snapshots: options.snapshots.split(',') } : {}) });
         console.log(`Local ${command} ${result.status}; no upload or automatic compatibility verdict.`);
         if (result.status !== 'complete')
             process.exitCode = 1;
+        if ('comparisons' in result) {
+            const available = result.comparisons.filter(item => item.status === 'available');
+            console.log(`Comparable checks: ${available.length}.` + (available.length ? '' :
+                ' No matching checks. File differences alone do not verify the fix.'));
+            for (const item of result.comparisons) {
+                if (item.status === 'available') {
+                    const count = Array.isArray(item.changes) ? ` (change entries: ${item.changes.length})` : '';
+                    console.log(`Compared: ${item.step}${count}`);
+                    continue;
+                }
+                const hint = snapshotHint([item.step]);
+                console.log(`Not compared: ${item.step} (${item.reason ?? 'unavailable'}).` + (hint ? ' Evidence options: ' + hint : ''));
+            }
+            if (result.reasons.some(reason => reason.code === 'incompatible-manifest-kinds'))
+                console.log('Compare two Evidence directories or two Journeys, not one of each.');
+        }
     }
     else if (command === 'visual-diff') {
         const options = parse(args, ['--golden', '--current', '--out', '--tolerance', '--region']);

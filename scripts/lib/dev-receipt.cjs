@@ -28,7 +28,7 @@ function dirAbsent(file) {
   try { fs.lstatSync(file); return false; } catch (error) { if (error.code === 'ENOENT') return true; throw error; }
 }
 
-const optional = { 'prepare-handoff': ['script-path'], continue: ['evidence'], 'verify-current': ['script-path'], 'deploy-begin': ['artifact', 'script-path'], 'check-load': ['script-path'] };
+const optional = { resume: ['format'], 'prepare-handoff': ['script-path'], continue: ['evidence'], 'verify-current': ['script-path'], 'deploy-begin': ['artifact', 'script-path'], 'check-load': ['script-path'] };
 
 function recipe(file) {
   const bytes = readBytes(file, 65536);
@@ -60,6 +60,9 @@ function compareSource(built, file) {
     const current = snapshot(r.root, r.inputs);
     const driver = digest(readBytes(r.driver, 1024 * 1024));
     return { source: current.sha256 === built.inputs.sha256 && driver === built.sourceProof.driverSha256 ? 'matched' : 'needs-rebuild',
+      sourceIdentity: { buildHead: built.inputs.head, currentHead: current.head, buildDirty: built.inputs.dirty,
+        currentDirty: current.dirty, buildInputsSha256: built.inputs.sha256, currentInputsSha256: current.sha256,
+        driverMatched: driver === built.sourceProof.driverSha256 },
       sourceFingerprint: hashObject([current.sha256, driver]) };
   } catch { return unknown('source-inputs-unavailable'); }
 }
@@ -129,19 +132,51 @@ async function inspectBuild(host, selected) {
   return { status, observations, ...(status === 'unknown' ? { reason: 'one-or-more-scripts-unverified' } : {}) };
 }
 
-function verifyArtifacts(built, args) {
-  const sealed = built.artifact.artifacts ?? [built.artifact];
-  const files = recipe(args.recipe).entries.map(item => item.artifact);
-  required(!args.artifact || files.length === 1 && files[0] === args.artifact, 'DEPLOY_ARTIFACT_CHANGED',
+// Read only paths from the exact build recipe. A missing ZIP says nothing about what the browser loaded.
+function compareArchives(built, recipeFile, override) {
+  let original;
+  try { original = recipe(recipeFile); }
+  catch { return { status: 'unknown', reason: 'recipe-unavailable', files: [] }; }
+  if (original.recipeSha256 !== built.sourceProof?.recipeSha256)
+    return { status: 'unknown', reason: 'original-recipe-required', files: [] };
+  required(!override || original.entries.length === 1 && original.entries[0].artifact === override, 'DEPLOY_ARTIFACT_CHANGED',
     'artifact', 'The recipe selects the original artifact path. Remove the conflicting override.');
-  required(files.length === sealed.length && files.every((file, i) => abs(file) && digest(readBytes(file, 64 * 1024 * 1024)) === sealed[i].sha256),
+  const sealed = built.artifact.artifacts ?? [built.artifact];
+  if (original.entries.length !== sealed.length || original.entries.some((entry, i) =>
+    entry.role !== sealed[i].role || !/^[0-9a-f]{64}$/.test(sealed[i].sha256)))
+    return { status: 'unknown', reason: 'archive-set-invalid', files: [] };
+  const files = original.entries.map(({ role, artifact }, i) => {
+    const buildSha256 = sealed[i].sha256;
+    let currentSha256 = null;
+    try { currentSha256 = digest(readBytes(artifact, 64 * 1024 * 1024)); }
+    catch { /* Absent, changing or unsupported files are not proof of a different package. */ }
+    return { role: role ?? 'primary', buildSha256, currentSha256,
+      status: currentSha256 === null ? 'unknown' : currentSha256 === buildSha256 ? 'matched' : 'mismatch' };
+  });
+  const status = files.some(file => file.status === 'mismatch') ? 'mismatch' :
+    files.some(file => file.status === 'unknown') ? 'unknown' : 'matched';
+  return { status, files };
+}
+
+function inspectProof(built, recipeFile, host, selected, observation) {
+  const scripts = selected.map(({ role, representative }, index) => {
+    const result = observation.observations?.[index] ?? observation;
+    return { role: role ?? 'primary', status: result.status, expectedTextSha256: representative.comparableTextSha256,
+      observedTextSha256: result.comparableTextSha256 ?? null };
+  });
+  return { archives: compareArchives(built, recipeFile), scripts,
+    binding: { targetSha256: host.targetSha256, documentSha256: host.documentSha256 } };
+}
+
+function verifyArtifacts(built, args) {
+  required(compareArchives(built, args.recipe, args.artifact).status === 'matched',
     'DEPLOY_ARTIFACT_CHANGED', 'artifact', 'Select the complete original sealed ZIP set.');
 }
 
 async function advance(command, args) {
   const dir = args.receipt;
   if (['resume', 'continue', 'prepare-handoff'].includes(command))
-    return require('./dev-handoff.cjs').handoff(command, args, { mappings, compareSource, inspectBuild, advance });
+    return require('./dev-handoff.cjs').handoff(command, args, { mappings, compareSource, inspectBuild, inspectProof, advance });
   if (command === 'build') return build(dir, args.recipe);
   if (command === 'status') return state(dir);
   const built = readStage(dir, 'build');
@@ -172,11 +207,13 @@ async function advance(command, args) {
       : await inspectBuild(host, selection());
     const comparison = compareSource(built, args.recipe);
     const history = state(dir);
+    const proof = inspectProof(built, args.recipe, host, built.artifact.artifacts ?? [built.artifact], current);
     const fallback = current.status === 'unknown' ? 'observe-original-target' :
       current.status === 'mismatch' ? 'inspect-loaded-artifact' : load ? history.next : 'record-loaded-artifact';
-    return { ...history, ...comparison, currentLoad: current.status, ...(current.reason ? { loadReason: current.reason } : {}),
+    return { ...history, ...comparison, ...proof, currentLoad: current.status, ...(current.reason ? { loadReason: current.reason } : {}),
       ...(current.observations ? { currentArtifacts: current.observations.map(({ role, status }) => ({ role, status })) } : {}),
-      next: intent && !load && current.status !== 'matched' ? fallback : verificationNext(comparison.source, fallback) };
+      next: intent && !load && current.status !== 'matched' ? fallback : verificationNext(comparison.source,
+        current.status === 'matched' && proof.archives.status !== 'matched' ? 'inspect-local-archives' : fallback) };
   }
   if (intent) required(host.targetSha256 === intent.targetSha256, 'DEPLOY_TARGET_CHANGED', 'host', 'Return to the original owned target.');
   if (ack) required(host.documentSha256 === ack.documentSha256, 'DEPLOY_DOCUMENT_CHANGED', 'host', 'Use the originally acknowledged document. Inspect any replacement separately.');
@@ -191,8 +228,9 @@ async function advance(command, args) {
     requireCurrentSource();
     verifyArtifacts(built, args);
     const current = await inspectBuild(host, selection());
-    // Live observation yields to other processes. Recheck sources before publishing a decision.
+    // The source or ZIPs may have changed while CDP was observing the page.
     requireCurrentSource();
+    if (current.status !== 'unknown') verifyArtifacts(built, args);
     if (current.status === 'matched') {
       append(dir, 'load', { ...identity, ...current, at: now(), ...(mapping ? { scriptPath: mapping } : {}), mode: 'already-loaded' });
       return state(dir);
@@ -253,7 +291,7 @@ async function main(argvInput) {
   if (!command || command === '--help') {
     console.log('Wonder of U research CLI for authorized builds and isolated local Chrome targets');
     for (const [name, fields] of Object.entries(commands)) {
-      const option = field => `--${field} ${field === 'step' ? 'STEP_FROM_RESUME' : field === 'script-path' ? 'OWNED_URL_PATH' : 'ABS_PATH'}`;
+      const option = field => `--${field} ${field === 'format' ? 'json|text' : field === 'step' ? 'STEP_FROM_RESUME' : field === 'script-path' ? 'OWNED_URL_PATH' : 'ABS_PATH'}`;
       console.log(`  ${name} ${[...fields.map(option), ...(optional[name] ?? []).map(field => `[${option(field)}]`)].join(' ')}`);
     }
     console.log('Start in the receipt directory: resume --receipt . (read-only). Continue only with the step suggested by resume.');
@@ -266,11 +304,13 @@ async function main(argvInput) {
   try { ({ values } = parseArgs({ args: argv, options: Object.fromEntries([...fields, ...(optional[command] ?? [])].map(k => [k, { type: 'string' }])) })); }
   catch { throw failure('RECEIPT_USAGE', 'options', 'Supply the exact fields listed in --help.'); }
   if (values.receipt === '.') values.receipt = path.resolve('.');
-  for (const key of [...fields, ...Object.keys(values)]) required(['step', 'script-path'].includes(key) ? typeof values[key] === 'string' : abs(values[key]),
+  required(values.format === undefined || ['json','text'].includes(values.format), 'RECEIPT_USAGE', 'format', 'Use --format text or --format json.');
+  for (const key of [...fields, ...Object.keys(values)]) required(['step', 'script-path','format'].includes(key) ? typeof values[key] === 'string' : abs(values[key]),
     'RECEIPT_USAGE', key, 'Use absolute paths except for the explicit same-origin script mapping.');
   const result = await advance(command, values);
-  console.log(JSON.stringify(result, null, 2));
-  if (['verify-source', 'verify-current'].includes(command) && (result.source !== 'matched' || result.currentLoad && result.currentLoad !== 'matched')) process.exitCode = 2;
+  console.log(values.format === 'text' ? require('./dev-handoff.cjs').summary(result) : JSON.stringify(result, null, 2));
+  if (['verify-source', 'verify-current'].includes(command) && (result.source !== 'matched' || result.currentLoad && result.currentLoad !== 'matched'
+    || result.archives && result.archives.status !== 'matched')) process.exitCode = 2;
 }
 
 function run(argv) { return main(argv).catch(error => {

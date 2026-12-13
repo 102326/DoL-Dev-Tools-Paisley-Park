@@ -16,7 +16,7 @@ interface EffectView {id:string;sessionId:string;status:string;action:{kind:sema
 interface SceneFacts {domAgrees?:unknown;location?:unknown;passage?:unknown}
 interface ProofView {status?:unknown;satisfied?:unknown;[key:string]:unknown}
 interface ProviderReport {status:string;dispatch?:unknown;reason?:unknown;after?:SceneFacts|null;gameplay?:SceneFacts|null;goalProof?:ProofView|null;capabilities?:unknown;effectReceipts?:unknown[]}
-interface CheckpointView {name?:unknown;predicate?:unknown;passage?:unknown}
+interface CheckpointView {name?:unknown;predicate?:unknown;passage?:unknown;attemptId?:unknown;intent?:unknown;operation?:unknown;recipeSha256?:unknown}
 interface SessionView {id:string;targetKey:string;target:targetAPI.Value;config:{mode:string;scope?:unknown;goal:RequestView['goal'];budget:RequestView['budget'];requiredCheckpoints?:string[]};machine:{value:string};proposal?:{action:EffectView['action']};scene:{revision:unknown;facts:unknown;[key:string]:unknown};decision:DecisionView;openEffects:EffectView[];historicalOpenEffects?:EffectView[];epoch:number;revision:number;deadline:number;actions:number;observations:number;spent:number;reserved:number;readOnly?:boolean;proof?:unknown;pending?:unknown;pauseReason?:unknown;stopReason?:unknown;resourceGeneration?:unknown;nativeIdentity?:unknown;resource?:{status?:unknown};reconciliationReads?:unknown;reconciliationError?:unknown;checkpoints?:unknown;routes?:unknown}
 const fs:typeof import('node:fs')=require('node:fs'),path:typeof import('node:path')=require('node:path'),os:typeof import('node:os')=require('node:os');
 const {randomUUID,createHash}:typeof import('node:crypto')=require('node:crypto');
@@ -199,6 +199,69 @@ async function advance(directory:string,settings:Settings,overrides:Overrides={}
     s=r.propose(s.id,p) as SessionView;return await dispatchReady(r,s,dir,overrides);
   }finally{r.close()}
 }
+function settledProjectEffect(r:Runtime,s:SessionView,attemptId:unknown,unavailable:()=>Error,expected?:CheckpointView){
+  if(typeof attemptId!=='string')throw unavailable();
+  let e:EffectView & {targetKey:string;result?:unknown};
+  try{e=r.effect(attemptId) as typeof e}catch{throw unavailable()}
+  const selected=e.action?.selected as {operation?:unknown;recipeSha256?:unknown};
+  if(e.id!==attemptId||e.sessionId!==s.id||e.targetKey!==s.targetKey||
+    (e.resourceGeneration??null)!==(s.resourceGeneration??null)||
+    !(require('./game-project-provider.cjs') as typeof import('./game-project-provider.cjs')).validateReceipt(
+      e.result,e,{goal:s.config.goal,expected:expected??{intent:e.action.kind,operation:selected.operation,recipeSha256:selected.recipeSha256}}))throw unavailable();
+  return e;
+}
+function operationWitness(r:Runtime,s:SessionView,c:CheckpointView){
+  const unavailable=()=>Object.assign(Error('No matching settled operation in this Session'),{code:'CHECKPOINT_WITNESS_UNAVAILABLE'});
+  const e=settledProjectEffect(r,s,c.attemptId,unavailable,c);
+  return {attemptId:e.id,passed:true,source:'settled project-experiment: '+c.intent+' '+c.operation+' '+c.recipeSha256};
+}
+
+// Compare private snapshots inside the existing Session. The decision envelope
+// pins this exact selection, then prepare and the page guard reread before acting.
+function checkedProposal(r:Runtime,id:string,raw:unknown){
+  if(!raw||typeof raw!=='object'||!Object.hasOwn(raw,'sameStartAs'))return raw;
+  const {sameStartAs,...proposal}=raw as Record<string,unknown>;
+  const s=r.status(id) as SessionView,g=s.config.goal;
+  const mismatch=()=>Object.assign(Error('Playtest requires a matching settled choice and starting state'),{code:'PLAYTEST_START_MISMATCH'});
+  // A refreshed decision has new action refs even if the scene still matches.
+  // Runtime.propose repeats the full envelope check inside its write transaction.
+  if(!s.decision||s.decision.requestId!==proposal.requestId)throw Error('Stale decision envelope');
+  if(s.config.mode!=='development'||g.kind!=='project-experiment'||typeof sameStartAs!=='string'||sameStartAs.length!==36)throw mismatch();
+  type Choice={ref?:unknown;kind:unknown;selected:{recipeSha256:unknown;before:unknown}};
+  const next=(s.scene?.choices as Choice[]|undefined)?.find(c=>c.ref===proposal.actionRef);
+  const prior=settledProjectEffect(r,s,sameStartAs,mismatch).action as Choice;
+  if(!next||!prior.selected?.recipeSha256||prior.selected.recipeSha256!==next.selected?.recipeSha256)throw mismatch();
+  const project=require('./game-project-provider.cjs') as typeof import('./game-project-provider.cjs');
+  const first=project.validateAction(prior.selected,prior.kind,g),second=project.validateAction(next.selected,next.kind,g);
+  if(first.playtest?.role!=='choice'||second.playtest?.role!=='choice'||
+     first.playtest.location!==second.playtest.location||first.playtest.actor!==second.playtest.actor||
+     first.sources.read!==second.sources.read||JSON.stringify(prior.selected.before)!==JSON.stringify(next.selected.before))throw mismatch();
+  return proposal;
+}
+
+function preflightCheckpoint(directory:string,c:CheckpointView,overrides:Overrides){
+  const l=link(directory),r=open(l.store,overrides);
+  try{
+    const s=r.status(l.sessionId) as SessionView;
+    if(s.config.mode!=='development'||!s.config.requiredCheckpoints?.includes(c?.name as string))
+      throw Error('Invalid requested original-state checkpoint');
+    if(c.predicate==='operation-occurred'){
+      if(s.config.goal.kind!=='project-experiment'||!keys(c,['name','predicate','intent','operation','recipeSha256','attemptId'])||
+         typeof c.attemptId!=='string'||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(c.attemptId)||
+         !semantic.intents.includes(c.intent as semanticTypes.Intent)||
+         typeof c.operation!=='string'||!/^[a-z][a-z0-9-]{0,63}$/.test(c.operation)||
+         typeof c.recipeSha256!=='string'||!/^[a-f0-9]{64}$/.test(c.recipeSha256))
+        throw Error('Invalid requested operation checkpoint');
+      // Do not consume an observation or attempt reconciliation for a missing witness.
+      operationWitness(r,s,c);
+    }else if(!(c.predicate==='goal-satisfied'&&keys(c,['name','predicate'])||
+               c.predicate==='scene-passage'&&keys(c,['name','predicate','passage'])&&typeof c.passage==='string'&&c.passage.length<=128)){
+      throw Error('Invalid requested original-state checkpoint');
+    }
+    return l;
+  }finally{r.close()}
+}
+
 async function session(directory:string,operation:string,settings:Settings={},overrides:Overrides={}){
   if(operation==='status')return view(status(directory));
   if(operation==='request'||operation==='resume')return advance(directory,{testEnvironment:settings.testEnvironment,resume:operation==='resume'},overrides);
@@ -234,21 +297,32 @@ async function session(directory:string,operation:string,settings:Settings={},ov
   }
   let checkpoint,checkpointObservation;
   if(operation==='checkpoint'){
-    checkpoint=readJson(settings.file as string) as CheckpointView;const s=status(directory) as SessionView;
-    if(s.config.mode!=='development'||!s.config.requiredCheckpoints?.includes(checkpoint.name as string)||!keys(checkpoint,['name','predicate','passage'])||!['goal-satisfied','scene-passage'].includes(checkpoint.predicate as string)||checkpoint.predicate==='scene-passage'&&(typeof checkpoint.passage!=='string'||checkpoint.passage.length>128)||checkpoint.predicate==='goal-satisfied'&&checkpoint.passage!==undefined)throw Error('Invalid requested original-state checkpoint');
-    const current=await advance(directory,{testEnvironment:true},overrides) as unknown as {phase?:unknown;revision?:unknown;proof:{satisfied?:unknown};decision:{scene:{facts:{passage?:unknown}}}};
-    if(current.phase!=='waitingDecision')return current;
-    checkpointObservation={revision:current.revision,passed:checkpoint.predicate==='goal-satisfied'?current.proof.satisfied:current.decision.scene.facts.passage===checkpoint.passage};
+    checkpoint=readJson(settings.file as string) as CheckpointView;
+    const original=preflightCheckpoint(directory,checkpoint,overrides);
+    const current=await advance(directory,{testEnvironment:true},overrides);
+    if(!('phase' in current)||current.phase!=='waitingDecision')return current;
+    if(current.goalId!==original.sessionId||!current.decision)throw Error('Stale checkpoint observation');
+    checkpointObservation={original,revision:current.revision,passed:checkpoint.predicate==='goal-satisfied'?
+      (current.proof as ProofView).satisfied:checkpoint.predicate==='scene-passage'&&(current.decision.scene.facts as SceneFacts).passage===checkpoint.passage};
   }
   const dir=path.resolve(directory),l=link(dir),r=open(l.store,overrides);
   try{
-    if(operation==='propose')return view(r.propose(l.sessionId,readJson(settings.file as string)));
+    if(operation==='propose'){
+      const raw=readJson(settings.file as string);
+      const proposal=checkedProposal(r,l.sessionId,raw);
+      const accepted=view(r.propose(l.sessionId,proposal));
+      return proposal===raw?accepted:{...accepted,matchedStartAttemptId:(raw as {sameStartAs:string}).sameStartAs};
+    }
     if(operation==='dispatch')return await dispatchReady(r,r.status(l.sessionId) as SessionView,dir,overrides);
     if(operation==='cancel')return view({...(r.stop(l.sessionId) as object),openEffects:(r.status(l.sessionId) as SessionView).openEffects});
     if(operation==='checkpoint'){
+      if(l.sessionId!==checkpointObservation!.original.sessionId||l.store!==checkpointObservation!.original.store)
+        throw Error('Stale checkpoint observation');
       const s=r.status(l.sessionId) as SessionView;
       await verifyResource(r,s,{...s.target,authorization:s.config.scope??s.config.goal.scope},overrides);
-      return view(r.checkpoint(l.sessionId,{name:checkpoint!.name,passed:checkpointObservation!.passed,source:'fresh original DoL state: '+checkpoint!.predicate},{revision:checkpointObservation!.revision}));
+      const proof=checkpoint!.predicate==='operation-occurred'?operationWitness(r,s,checkpoint!):
+        {passed:checkpointObservation!.passed,source:'fresh original DoL state: '+checkpoint!.predicate};
+      return view(r.checkpoint(l.sessionId,{name:checkpoint!.name,...proof},{revision:checkpointObservation!.revision}));
     }
     throw Error('Unsupported Session operation');
   }finally{r.close()}

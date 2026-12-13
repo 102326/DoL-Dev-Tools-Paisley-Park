@@ -45,6 +45,35 @@ test('installed resolver runs standalone without type stripping and returns the 
  const run=spawnSync(process.execPath,['--no-strip-types',entry],{encoding:'utf8',cwd:f.dir,env});assert.equal(run.status,0,run.stderr);
  const data=JSON.parse(run.stdout);assert.deepEqual(Object.keys(data).sort(),['cli','docs','name','root','validation','version']);assert.equal(data.root,installed.toolsRoot);
 });
+test('read-only diagnosis checks an old installation without executing its resolver or leaking paths',t=>{
+ const f=fixture(t),dest=path.join(f.dir,'PRIVATE/skills/dol-dev-tools-paisley-park');
+ const entry=path.resolve(__dirname,'../.agents/skills/dol-dev-tools-paisley-park/scripts/resolve.cjs');
+ const env={...process.env};delete env.DOL_DEV_TOOLS_HOME;
+ const inspect=(args,code,vars=env)=>{
+  const run=spawnSync(process.execPath,[entry,'--diagnose',...args],{encoding:'utf8',env:vars,windowsHide:true});
+  assert.equal(run.status,code,run.stdout+run.stderr);
+  assert.ok(!run.stdout.includes('PRIVATE')&&!run.stdout.includes('\\\\')&&!run.stdout.includes(f.dir));
+  return JSON.parse(run.stdout);
+ };
+ assert.equal(inspect([],0).source,'project');
+ require('../scripts/lib/install-skill.cjs').install(dest);
+ const args=['--skill',dest];
+ const ok=inspect(args,0);assert.equal(ok.source,'tool-location.json');assert.equal(ok.version,require('../package.json').version);
+ const moved=inspect(args,1,{...env,DOL_DEV_TOOLS_HOME:path.join(f.dir,'PRIVATE_MISSING')});
+ assert.equal(moved.source,'DOL_DEV_TOOLS_HOME');assert.equal(moved.code,'RESOLVER_ROOT_UNAVAILABLE');
+ const file=path.join(dest,'SKILL.md'),original=fs.readFileSync(file);
+ fs.appendFileSync(file,'PRIVATE_EDIT');
+ const bad=inspect(args,1);
+ assert.equal(bad.file,'SKILL.md');assert.equal(bad.reason,'checksum-mismatch');
+ assert.equal(bad.code,'RESOLVER_INSTALLATION_INVALID');assert.match(bad.hint,/preserve/i);
+ assert.ok(fs.readFileSync(file,'utf8').endsWith('PRIVATE_EDIT'));
+ fs.writeFileSync(file,original);assert.equal(inspect(args,0).version,ok.version);
+ fs.writeFileSync(path.join(dest,'scripts/resolve.cjs'),'throw Error("PRIVATE_EXECUTED")');
+ assert.equal(inspect(args,1).file,'scripts/resolve.cjs');
+ fs.unlinkSync(path.join(dest,'install-manifest.json'));
+ assert.equal(inspect(args,1).file,'install-manifest.json');
+});
+
 test('CLI failure has an actionable phase with no private input or raw exception',t=>{
  const f=fixture(t),entry=path.join(f.skill,'resolve.cjs');fs.copyFileSync(path.join(__dirname,'../.agents/skills/dol-dev-tools-paisley-park/scripts/resolve.cjs'),entry);
  const env={...process.env,DOL_DEV_TOOLS_HOME:path.join(f.dir,'PRIVATE_TOKEN_123')};

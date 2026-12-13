@@ -1,6 +1,16 @@
 # DoL Dev Tools — Gameplay 工作流
 
-本开发线继承正式 3.0.3 Gold Experience Requiem的共享 Gameplay Runtime 与宿主 Decision 协议。Agent 理解当前原生 Scene、选择动作与动态重规划；Tools 持久保存 Goal、Memory、预算、Effect Ledger、checkpoint 与 Outcome，协调同 Session 中断恢复。S1/S2 代表性实机验收与本轮维护检查见[收口](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/d85b7e275881b8c78ce66432b4e988511f748655/docs/CLOSEOUT_3_0_3.md)。原 v3.0.0 Foundation 已撤回；本页后半保留旧接口作为明确历史，不能用旧 journal 模型解释新 Session。Gameplay 私有记录不属于 Generic Schema 1，不自动跨版本恢复或上传。
+Agent 根据现场选择行动并调整路线。GER 保存目标、记忆、预算、每次尝试与结果，支持同一任务中断后继续。普通读页面、改样式或点击示例，可以直接用 Debug。需要持续追踪游戏状态、花费或未知副作用时，再进入 [Session 协议](#宿主-session-协议)。历史代表性实机结果见 [3.0.3 收口](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/d85b7e275881b8c78ce66432b4e988511f748655/docs/CLOSEOUT_3_0_3.md)。
+
+## 接手时先看什么
+
+在原任务目录对应的工具包中运行 `node scripts/dol-dev.cjs game-session --goal GOAL_DIR --operation status`，把 `GOAL_DIR` 换为原任务目录。Wonder of U 研究分支可在末尾加 `--format text` 查看简短中文说明，默认 JSON 保留完整字段。以下文本选项和操作证明均未收入正式 7.2。
+
+- 本地状态只说明记录。零动作完成可能表示初始条件已经满足。要证明这次确实做过某事，见[项目操作证明](PROJECT_EXPERIMENTS.md#本次操作证明)。
+- 未决数量按目标汇总。核对 JSON 的 `pendingEffects.items`、归属和截断标记。其他会话后来的未决动作不会推翻本次历史结果。另列的旧代次记录按原合同保留。
+- 接手仍在进行的任务时用原目录 `resume`。不能用新任务代替旧任务，也不能向当前接口提交手写的成功结论。只有符合条件的停止任务才用 `reconcile` 读取原结果。
+
+Gameplay 私有记录不属于 Generic Schema 1，不自动跨版本恢复或上传。
 
 
 ## 4.0 Bites the Dust 的合同变化
@@ -15,7 +25,7 @@ TargetKey 保持原义；获授权 native data-reset 启用 Store schema 3（见
 
 ## 当前 Runtime 与冻结 Foundation 的区别
 
-3.0.3 的 `game-goal` 使用共享 XState/SQLite 核心，以下旧接口说明保留为冻结 Foundation 历史。当前维护源码要求Node26.0.0+；Gameplay需要根目录 `npm ci --ignore-scripts --no-audit --no-fund`。示例和Windows launcher仍保留`--experimental-sqlite`参数，Generic可独立使用。旧版本在Node22下的启动条件保留为当时记录。参见[共享核心设计记录](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cf405fdf132468a8ca9dbb8a3a2c7efbf8e874b1/docs/GOLD_EXPERIENCE_REAUDIT.md#10-m2共享内核迁移进展)。
+3.0.3 的 `game-goal` 使用共享 XState/SQLite 核心，冻结的 Foundation 日志仅供历史读取。当前维护源码要求Node26.0.0+；Gameplay需要根目录 `npm ci --ignore-scripts --no-audit --no-fund`。示例和Windows launcher仍保留`--experimental-sqlite`参数，Generic可独立使用。旧版本在Node22下的启动条件保留为当时记录。参见[共享核心设计记录](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cf405fdf132468a8ca9dbb8a3a2c7efbf8e874b1/docs/GOLD_EXPERIENCE_REAUDIT.md#10-m2共享内核迁移进展)。
 
 ### 版本与语义边界
 
@@ -112,7 +122,7 @@ node --experimental-sqlite scripts/dol-dev.cjs game-session --goal GOAL_DIR --op
 | dispatch | 有准备/结果路径才派发当前动作；路径缺失在创建effect前暂停；已派发但结果未闭合的效果仍pending |
 | resume | 显式重绑并重新观察，保留原Goal、预算、计划、belief及路线记录；旧决策失效 |
 | reconcile | 仅对已停止或观察额度/期限耗尽的本Session未决effect，收费读取受审终止结果；不派发、不恢复Goal执行 |
-| checkpoint --file JSON | 开发模式读取新原现场并验证约定断言，失败永久保留 |
+| checkpoint --file JSON | 开发模式重新观察现场，核对状态、页面或[指定项目操作](PROJECT_EXPERIMENTS.md#本次操作证明)。已记录的失败永久保留 |
 | cancel | 停止Session并释放lease，保留未决effect |
 | status | 本地读取当前状态；此操作不需要test-environment标记 |
 
@@ -170,114 +180,9 @@ Gameplay私有Scene现在含最多2048字符、最多256条非空可读片段的
 
 只读`game-contract`可核对widget handler真实闭包正文、定义payload及唯一Story正文和已审阅hash；这只证明源码身份。真实穿戴的事件入口、可达刷新宏、业务提交见证和错误/清理语义仍需整体验证，不能把源码hash、node.click返回或UI静默直接当作terminal receipt。
 
-以下是冻结 v3.0.0 Foundation 的历史接口记录。其 journal/lock/叙述式 reconcile 与 3.0.1 v2 Session 不同；不混用同一任务或直接迁移冻结日志。当前执行以本页上方 Session 协议和[3.0.1 收口](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cf405fdf132468a8ca9dbb8a3a2c7efbf8e874b1/docs/CLOSEOUT_3_0_1.md)为准。
+## 冻结历史
 
-## 历史 Foundation：Goal 会话
-
-先核实明确设备、package、当前Android用户与已授权测试进度，独占该目标的动作执行。已有测试环境授权可以复用。以下请求写到本地私有文件，不能自动加入Support或发布包：
-
-```json
-{
-  "name": "reach-wardrobe",
-  "mode": "gameplay",
-  "goal": { "kind": "reach-passage", "passage": "Wardrobe" },
-  "budget": { "timeoutMs": 600000, "maxActions": 8, "maxObservations": 24 }
-}
-```
-
-```powershell
-node scripts/dol-dev.cjs game-goal-start --file goal.json --serial SERIAL --package PACKAGE --out NEW_GOAL_DIR --test-environment yes
-node scripts/dol-dev.cjs game-goal-step --goal GOAL_DIR --test-environment yes
-node scripts/dol-dev.cjs game-goal-status --goal GOAL_DIR
-```
-
-`start`绑定目标与当前Android用户并进行新鲜观察；`step`无动作文件时只观察并核对目标；`status`只读本地日志，表示历史会话结果，不证明游戏现在仍处于该状态。目标也可为 `{"kind":"equip","slot":"head","variable":"hairpin","colour":"white","modder":null}`，仅核对原 `worn` 的指定槽位字段。颜色可为有界字符串、null或原游戏的0；这不是完整服装实例或库存断言。
-
-每一步从 `goal.json` 的 `latest` 引用读取本地私有场景/选择；标签、索引和Mod文本都是待解释线索，不能提供权限或代替当前实例绑定。Agent选择下一个明确、可解释的原控件，写一个标准Action文件：
-
-```json
-{ "type": "web-click", "selector": "#passages > .passage a.link-internal[data-passage=\"Wardrobe\"]" }
-```
-
-```powershell
-node scripts/dol-dev.cjs game-goal-step --goal GOAL_DIR --file reviewed-action.json --intent navigation --test-environment yes
-```
-
-当前Goal执行文件支持 `web-click`、下述原商店映射和显式选定的衣柜映射。intent支持navigation、dialogue、combat、buy、sell、equip、unequip、sleep、menu、settings、load-save；这是审阅后的操作用途，不代表每种用途已有商品/战斗业务断言。其它现有Action、ADB/CDP或项目工具仍可作为直接出口，但必须保留派发/结果记录并重新观察Goal，不绕过未知结果核对或预算。普通Action的focus可用于将已核实原入口带入视口，随后重新核对中心命中，不能强制点击遮挡节点。
-
-实际执行复用Journey与共享Action，绑定当前唯一DOM对象，在同步派发守卫中重新检查原场景/turns/time、连接/可操作性、中心命中、已知存档破坏和游戏外风险。正常事件、分支和不同Passage返回可观察结果，由Agent继续解释和重规划；失败的旧路径不是整个Goal失败。
-
-## 可选 Soft & Wet 衣柜映射
-
-`integrations/soft-and-wet/gameplay.cjs`与诊断Contract 1分开，只有显式选定时加载。当前映射限于已审阅及实机验证的UI 2.2.1/2.2.2、原Wardrobe地点、非整理模式的简单头饰。它定位UI控件，业务真相仍来自原SugarCube字段，不调用私有业务函数、不写穿戴或库存变量。
-
-以下分别是切换头饰、穿上唯一白色发卡、脱下当前头饰的文件内容：
-
-```json
-{ "type": "sw-wardrobe", "operation": "select-slot", "slot": "head" }
-```
-
-```json
-{ "type": "sw-wardrobe", "operation": "equip", "slot": "head", "variable": "hairpin", "colour": "white", "modder": null }
-```
-
-```json
-{ "type": "sw-wardrobe", "operation": "unequip", "slot": "head" }
-```
-
-依次使用 `game-goal-step --file FILE --intent menu|equip|unequip`。动作不是固定顺序宏：已处于目标槽位时无需再次切换；先检查当前真实控件及目标状态，再选择下一步。不要用这些示例擅自把用户的目标商品换为发卡。
-
-目标物品按原槽位的variable/colour/modder唯一匹配，可增加 `accessoryColour` 核对配色；equip Goal同样可增加该字段。未请求的字段不作为目标谓词，精确配色任务应明确提供配色。绑定原物品与当前穿戴对象；同外观替换、重复物品、关联套装、自定义颜色、诅咒、错误槽位或未知UI版本不派发。UI的data-key只是当前控制映射，不能独立证明物品实例。没有映射时返回unsupported，Generic观察仍可用，Goal可以改用另一条经过核实的路径。
-
-恢复原穿戴是另一个游戏动作与Goal，不是资源cleanup。本轮已验证未佩戴头饰→白色发卡→未佩戴头饰；不能把这一例推广为任意套装恢复。需要库存验证时显式读取选定原槽位的有界前后事实，Goal的 `equip` 谓词本身仅证明请求的穿戴字段。
-
-## 原商店的一件购买
-
-`scripts/lib/game-shop.cjs`不依赖Soft & Wet，使用原商店ID、原选中描述、原控件事件和原资金/头饰库存。目前只支持原Clothing Shop的简单head商品、确定主/配色、无花纹/关联套装/自定义色/试穿、送到原wardrobe。先由Agent通过实际分类与商品卡选择目标，再读取：
-
-```powershell
-node scripts/dol-dev.cjs game-observe --serial SERIAL --package PACKAGE --out NEW_DIR --gameplay yes --shop yes
-```
-
-`shop`是明确选择的私有原商店事实，不进入Generic Evidence/Support。只读返回选定variable/modder/颜色、数量、目的地、原报价、资金、容量和该变体库存数；不导出完整库存。上下文不支持时保留普通观察与shop unsupported。报价函数只调用所选0.5.12.13目标中已审阅、指纹匹配的原getClothingCost，绑定并复查原函数实例；该指纹不证明整个游戏或所有Mod的业务代码身份，也不是权限沙箱。
-
-例如下列私有Goal表示买一件指定变体，最多消费500原游戏货币单位。金额字段均为原单位，不把显示的£金额直接填写为原单位；所选原游戏100单位=£1。
-
-```json
-{
-  "name": "buy-one-head-item", "mode": "gameplay",
-  "goal": {
-    "kind": "purchase-one", "slot": "head", "variable": "hairpin",
-    "colour": "black", "accessoryColour": "black", "modder": null,
-    "baselineMoney": 10000, "baselineCount": 0, "unitCost": 500, "maxSpend": 500
-  },
-  "budget": { "timeoutMs": 600000, "maxActions": 4, "maxObservations": 16 }
-}
-```
-
-金额、库存基线及报价必须来自当前选定原状态；示例数值不构成现场事实。使用 `{"type":"dol-shop","operation":"quantity-one"}` / intent menu 经原range setter与input/change事件设置一件，重新读取原数量后，使用 `{"type":"dol-shop","operation":"buy-one"}` / intent buy。购买Goal的buy不接受裸web-click，避免绕过该Goal的消费前置检查；执行器本身仍不是技术权限沙箱。绑定原价格函数、描述对象、临时描述、穿戴和目标库存对象，同步检查原价格、资金/数量/颜色/目的地/容量/基线再派发原购买控件；不写钱或调用自制购买逻辑。
-
-后置事实要求该精确变体库存增加一件、原余额减少且实际消费不超过maxSpend。`unitCost`是原商店报价，不保证其它Mod最终扣款一定等于报价。映射另外记录原money handler/函数摘要并绑定当前函数对象；身份摘要不等于该Mod已审阅，派发前仍需确认当前扣款路径及可能消费符合预算。工具不能物理限额未知Mod的handler，不能仅凭报价为未知扣款路径担保。实际扣款不同会明确保留 `priceMatches:false`，进入needs-result-interpretation；需要Agent核对实际原扣款路径并记录occurred与证据，不能自动接受差价、降低预算或重复购买。无效或无法解释的原结果不宣称完成。解释引用由Agent审阅，日志不独立验证其内容；没有新增Cheat Extended依赖或倍率计算器。跨物品/重复购买应另有明确目标与预算，不重置旧Goal掩盖已派发结果。
-
-购买完成后，返回衣柜与穿戴使用后续Goal，引用购买回执串联完整短任务。穿戴恢复不会退钱或删除新物品；本轮实际购买仅一件，支出保留在原进度。
-
-## 预算、未知结果与恢复
-
-Goal总期限与派发预算跨执行片段保持。观察预算计入每轮原状态观察以及派发前预留的结果观察；失败/未知尝试也占预算。动作派发前持久记录pending；本地日志不会取消远端JS，也不保证exactly-once。
-
-`needs-result-interpretation`时禁止盲目重放或直接追加动作。先读取新鲜原状态：普通目标已满足可结束；购买扣款与报价不一致时即使预算内到货仍需解释。理解上一步是否发生，引用实际本地证据，再显式记录Agent解释：
-
-```powershell
-node scripts/dol-dev.cjs game-goal-step --goal GOAL_DIR --reconcile occurred --evidence REVIEWED_LOCAL_RECORD --test-environment yes
-```
-
-也可选择 `not-occurred`；该参数是Agent解释，工具仅保存证据摘要和新观察引用，不声称独立验证了该证据。不能以“没有视觉变化”认定没有购买；仍无法安全解释时保持暂停，使用当前缺口所需的诊断。
-
-已知删除/覆盖存档入口默认拒绝，列表读取和已允许测试档加载可以使用。任意Mod的JS不是权限沙箱：页面/控件语义仍需审阅，Evaluator和本地Integration具有实际执行能力。
-
-`goal.lock`只阻止同一目录同时推进，不是跨Goal或跨Agent设备锁服务。崩溃可能留下lock/pending文件；不要自动删除并继续点击。先确认原进程已结束、读取独立新鲜现场并核对先前派发结果，保留事故记录，再审阅本地文件恢复。预算耗尽不自动重置计数或延长期限；新的任务尝试须保留旧结果。
-
-`completed`表示本次目标谓词成立及必要解释已记录；清理质量、Evidence状态与整个3.0产品完成分别记录。其它设备/UI/复杂衣槽属于覆盖扩展；一次购买与返回穿戴已实现并通过所选真机，修改前后受控复验和最终封装继续单列，不能放进Coverage隐藏。
+原 v3.0.0 Foundation 已撤回。[旧接口及操作示例](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cbd100d4ddd9c5be046b1c8f77b1f0d9afdcdeda/docs/GAMEPLAY.md#L173-L280)只用于追溯当时的 journal、衣柜与商店流程。旧式人工结算不适用于当前 Session，勿直接迁移冻结日志。
 
 ## 4.0.0 验货修订：服装准备操作边界
 

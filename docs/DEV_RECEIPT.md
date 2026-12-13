@@ -7,7 +7,7 @@ node scripts/dol-dev.cjs --help
 node scripts/dol-dev.cjs dev-receipt --help
 ```
 
-输入为审核过的本地配方与可用的 Node 26、Git、Python 3。只有构建和 ZIP 校验调用 Python，状态读取保留 Node 离线路径。除 URL 映射外，命令文件参数均为绝对路径。配方执行本地 Node 驱动并继承本机运行权限，应先核对源码与参数。回执和 Evidence 适合保存在本地任务输出目录。
+使用已审阅的本地配方、Node 26 和 Git。构建时需要 Python 3 读取 ZIP 成员，接手时用 Node 直接核对整包 SHA-256。配方会执行本地 Node 驱动，请先审阅源码和参数。文件参数使用绝对路径，在回执目录内可写 `--receipt .`。
 
 ## 从一个目录接手
 
@@ -20,10 +20,20 @@ node "$CLI" dev-receipt prepare-handoff --receipt "$DIR" --recipe "$RECIPE" --ho
 接班方先看回执目录中 `handoff.json` 的 `start`，其中有本次构建所用 CLI 的本机路径和参数。交接研究工作树时，注明其分支、提交和项目 resolver。从这棵工作树的根目录运行 `node .agents/skills/dol-dev-tools-paisley-park/scripts/resolve.cjs`，核对返回的 root、cli 和封存入口。研发树与正式安装可以显示相同版本号。如果解析失败，记录实际调用的 resolver 路径，先确认交接指定的是哪一份。定位后进入回执目录执行以下命令。
 
 ```sh
-node "$CLI" dev-receipt resume --receipt .
+node "$CLI" dev-receipt resume --receipt . --format text
 ```
 
-先看 `history` 中的构建和历史验证，再看 `current` 中的源码及当前文档、`reason` 和 `hint`。如果有 `argv`，它是可以传给同一个 CLI 的参数数组，以回执目录为当前目录。只读检查只连接原目标，不执行已封存的探针。构建失败、输入缺失或配方不一致时先修复提示的字段。旧回执未封存时可继续使用下表的原入口。封存后不用再查找原输入文件；本机项目源码、驱动、隔离 Profile 和浏览器仍各有生命周期。
+将 `$CLI` 设为上一步核对过的入口。已有脚本和 Agent 省略 `--format text` 即可继续读取 JSON。两种输出只观察原目标，不执行封存探针。只想看历史记录、不连接浏览器时，用 `status`。
+
+| 接手时看到什么 | 如何继续 |
+| --- | --- |
+| `current.source` 为 `needs-rebuild` | 看 `sourceIdentity` 中构建时和现在的输入摘要、驱动是否变化。即便 Git HEAD 相同，也可能需要重建。 |
+| `current.archives` 为 `mismatch` 或 `unknown` | 按 `files` 中的角色核对原配方指向的 ZIP。摘要不同为失配，文件丢失、过大或无法读取为未知。保留原回执，核对原件或另建候选。 |
+| `current.load` 为 `matched` | `scripts` 对照选定脚本转换后的文本与 CDP 读回的文本。`binding` 是本次检查使用的目标与文档摘要。脚本匹配不证明整个 ZIP 都已加载。 |
+| `script-unobserved` | 当前没有观察到指定脚本。核对原文档和脚本映射，不直接推断部署失败。 |
+| `history.behavior` 为 `passed` | 这是原来的行为记录。查看顶层 `next`，不要把 `history.next` 当成当前指令。若 `history.deployment` 仍为 `unknown`，保留原状态，不重发部署。 |
+
+以顶层 `reason`、`hint` 和可选的 `argv` 确定下一步。先处理未决目标、文档和实载问题。确认脚本后，若本地 ZIP 无法匹配，`inspect-local-archives` 提示核对原包，不能把历史通过归给替换包。旧回执未封存时可继续使用下表的单步入口。
 
 `continue --receipt . --step rebind` 需要原浏览器、Tab 与完整 URL 均相符，并独占记录新文档绑定。已确认的实载或派发回执锁定文档，替换文档需要单独核验。`check-load` 记录当前实载；`check-behavior` 在收到授权后执行封存的本地探针并留下标准 pc-observe Evidence，也可通过 `--evidence ABS_DIR` 核对已有的 pc-action 或 pc-observe 证据。行为需要操作时，先完成已授权的项目操作。每次继续前都会重新检查现场。构建、部署、刷新及交互仍由项目显式执行。来自未知来源的探针、驱动和回执应先审阅。
 
@@ -35,14 +45,14 @@ node "$CLI" dev-receipt resume --receipt .
 | --- | --- | --- |
 | 上一次走到哪里 | `status --receipt DIR` | `load`、`behavior` 和 `next` 来自这份回执的历史证明 |
 | 当前源码是否仍对应这份构建 | `verify-source --receipt DIR --recipe ORIGINAL_RECIPE` | 比对声明的构建输入字节与驱动。无须启动浏览器 |
-| 原目标现在是否运行该制品的代码 | `verify-current --receipt DIR --recipe ORIGINAL_RECIPE --host PC_HOST` | 同时给出 `source` 和 `currentLoad`。成对制品还返回各角色状态 |
+| 原目标是否还在运行该构建的脚本 | `verify-current --receipt DIR --recipe ORIGINAL_RECIPE --host PC_HOST` | 分别给出 `source`、`archives` 和 `currentLoad`。三项全部匹配才退出 0，任一失配或无法核对退出 2 |
 | 新制品是否需要派发 | `deploy-begin --receipt DIR --recipe RECIPE --host PC_HOST` | 源码和制品须可核对。已实载匹配时可直接验证行为，否则在已知不匹配时保留一次派发意图 |
 
 两个 `verify` 命令是只读操作。退出码 0 为匹配，2 为需要重建、失配或无法完成对照，先读 JSON 再决定下一步。命令错误退出 1。若回执是旧研究格式且没有可核对的原配方摘要，历史记录仍可读，明确比较时返回 `unknown`。
 
 `source: needs-rebuild` 可以与 `currentLoad: matched`、`behavior: passed` 同时出现。它表示当前源码和那次构建的输入字节不同，旧制品还在运行，历史行为仍通过。此时为新候选建立新回执；旧回执、旧文档及正在运行的制品照原样保留。HEAD 和 dirty 标记仅作来源信息，未纳入输入清单的 README、说明或 Evidence 不影响比较。配方不一致、输入缺失或无法安全读取时，源码结果为 `unknown`。
 
-人工复核时，从原配方的 `root` 取构建输入仓库，执行 `git -C "$SOURCE_ROOT" rev-parse HEAD`，对照 `build.json` 中的 `inputs.head` 和输入字节摘要。工具仓库、回执目录与构建输入可能位于不同 Git 根。需要证明磁盘上的 ZIP 仍是原包时，另对当前 ZIP 文件计算 SHA-256；页面中某个脚本的文本摘要只覆盖该脚本。
+人工复核时，从原配方的 `root` 取构建输入仓库，执行 `git -C "$SOURCE_ROOT" rev-parse HEAD`，对照 `build.json` 中的 `inputs.head` 和输入字节摘要。工具仓库、回执目录与构建输入可能位于不同 Git 根。`verify-source` 只检查声明的构建输入和驱动，不要求 ZIP 仍在磁盘上。成对构建的 `artifactSha256` 是组合摘要，单个 ZIP 请看 `archives.files`。
 
 ### 构建、派发与验证
 

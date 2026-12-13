@@ -1,4 +1,4 @@
-// Generated from game-capabilities.cts by TypeScript 6.0.2; source-lf-sha256=c815d426f15969687226162524f70dd20887add02c7cf508daee74b777d8d6c9
+// Generated from game-capabilities.cts by TypeScript 6.0.2; source-lf-sha256=2ea606101caa6f0adc4f437a032442725d51f481df71c7c53a80c868afc95dc4
 "use strict";
 'use strict';
 // Reviewed local providers, one Runtime. No plugin discovery or second engine.
@@ -96,7 +96,14 @@ const provider = {
             ...(distances === undefined ? {} : { distances }) };
     },
 };
-function publicDescriptor(raw) { const { selected, ...descriptor } = raw; return descriptor; }
+function publicDescriptor(raw) {
+    const { selected, ...descriptor } = raw;
+    if (selected?.type !== 'project-experiment' || !selected.playtest)
+        return descriptor;
+    const { role, location, actor, expectedConsequence, forecast } = selected.playtest;
+    return { ...descriptor, playtest: { operation: selected.operation, recipeSha256: selected.recipeSha256, role, location, actor,
+            expectedConsequence, ...(forecast === undefined ? {} : { forecast }) } };
+}
 function publicOutcome(raw) {
     const outcome = raw;
     const owner = capability(outcome.descriptor), projected = (owner.publicOutcome ? owner.publicOutcome(outcome) : outcome);

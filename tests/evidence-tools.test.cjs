@@ -82,6 +82,9 @@ test('Journey lifecycle checkpoints pair their declared kind rather than artifac
     return source;
   }
   const before = journeyDir('journey-before', false), after = journeyDir('journey-after', true);
+  const mixed = compare(before.dir, incidentDir(base,'plain',{console:{}}).dir, path.join(base,'mixed-out'));
+  assert.equal(mixed.status,'partial');
+  assert.ok(mixed.reasons.some(item=>item.code==='incompatible-manifest-kinds'));
   const compared = compare(before.dir, after.dir, path.join(base, 'journey-life-out'));
   assert.equal(compared.status, 'complete'); assert.equal(compared.comparisons[0].stepIndex, 0);
   assert.equal(compared.comparisons[0].pidChanged, false);
@@ -222,6 +225,59 @@ test('knownGood keeps only projected snapshots, compares with source, and never 
   fs.writeFileSync(path.join(out, 'sentinel'), 'keep');
   assert.throws(() => knownGood(source.dir, out), { code: 'EEXIST' });
   assert.equal(fs.readFileSync(path.join(out, 'sentinel'), 'utf8'), 'keep');
+});
+
+test('CLI distinguishes a missing baseline check, an unchanged match and file-only evidence', t => {
+  const base = fixture(t);
+  const css = display => ({ schemaVersion: 1, source: 'CSS', nodes: [cssNode(display)], truncated: false, scopeHash: 'a'.repeat(64) });
+  const dir = (name, steps) => incidentDir(base, name, steps).dir;
+  const original = dir('original', { 'css-contract': css('block') });
+  const ref = path.join(base, 'ref');
+  knownGood(original, ref);
+  const other = dir('other', { 'dom-contract': { schemaVersion: 1, source: 'DOM', nodes: [domNode('PRIVATE_ID')], truncated: false, scopeHash: 'a'.repeat(64) } });
+  const extra = dir('extra', { 'css-contract': css('block'), meminfo: { pssKb: 100 } });
+  const changed = dir('changed', { 'css-contract': css('none') });
+  const run = (id, before, after, code) => {
+    const out = path.join(base, id);
+    const result = require('node:child_process').spawnSync(process.execPath, [path.resolve(__dirname, '../scripts/dol-dev.cjs'),
+      'evidence-compare', '--before', before, '--after', after, '--out', out], { encoding: 'utf8', windowsHide: true });
+    assert.equal(result.status, code, result.stdout + result.stderr);
+    const report = JSON.parse(fs.readFileSync(path.join(out, 'compare.json')));
+    assert.equal(report.automaticTestVerdict, 'not-inferred');
+    assert.ok(!result.stdout.includes(base) && !result.stdout.includes('PRIVATE_ID'));
+    return { report, text: result.stdout };
+  };
+  for (const [side, a, b] of [['after',ref,other],['before',other,ref]]) {
+    const { report, text } = run('missing-'+side, a, b, 1);
+    assert.equal(report.status, 'partial');
+    assert.deepEqual(report.comparisons, [{ step: 'css-contract', status: 'unknown', reason: 'missing-'+side }]);
+    assert.match(text, /Comparable checks: 0/);
+    assert.match(text, new RegExp('css-contract.*missing-'+side+'.*--css yes'));
+  }
+  const same = run('same', ref, extra, 0);
+  assert.match(same.text, /Comparable checks: 1/);
+  assert.match(same.text, /Compared: css-contract \(change entries: 0\)/);
+  assert.deepEqual(same.report.comparisons, [{step:'css-contract', status:'available', changes:[]}]);
+  const diff = run('diff',ref,changed,0);
+  assert.ok(diff.report.comparisons[0].changes.length > 0);
+  assert.match(diff.text, /Compared: css-contract \(change entries: [1-9]/);
+  const normal = run('no-ref',original,other,1);
+  assert.deepEqual(normal.report.comparisons.map(item=>item.reason),['missing-after','missing-before']);
+  const malformed = dir('unsupported',{ 'css-contract': {} });
+  assert.equal(run('bad-css',ref,malformed,1).report.comparisons[0].reason,'incompatible-or-incomplete');
+  const only = run('files',dir('a',{console:{}}),dir('b',{console:{}}),0);
+  assert.match(only.text, /Comparable checks: 0/);
+  assert.deepEqual(only.report.comparisons, []);
+  const missingOut = path.join(base,'unused');
+  const missing = require('node:child_process').spawnSync(process.execPath,[path.resolve(__dirname,'../scripts/dol-dev.cjs'),
+    'known-good','--from',other,'--out',missingOut,'--snapshots','dom-contract,css-contract,environment'],{encoding:'utf8',windowsHide:true});
+  assert.equal(missing.status,1);
+  assert.match(missing.stderr,/REFERENCE_SNAPSHOT_MISSING.*--scope SELECTOR --css yes --environment yes/);
+  assert.ok(!fs.existsSync(missingOut));
+  const incomplete = incidentDir(base, 'skipped', { 'css-contract': css('block') });
+  incomplete.manifest.steps[0].status = 'skipped';
+  fs.writeFileSync(path.join(incomplete.dir,'manifest.json'),JSON.stringify(incomplete.manifest));
+  assert.equal(run('skip',ref,incomplete.dir,1).report.comparisons[0].reason, 'incomplete-after');
 });
 
 test('knownGood rejects partial and truncated sources before creating output', t => {

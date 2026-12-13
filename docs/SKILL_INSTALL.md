@@ -25,6 +25,17 @@ Windows 也可用 `node scripts/dol-dev.cjs`；macOS/Linux 使用同一入口，
 
 ## 当前 resolver 诊断与维护
 
+**检查旧安装（研究分支新增）**。在已核对的新版工具根目录运行。第一条检查项目自带入口，第二条把指定安装当作文件读取，不执行旧安装的代码。
+
+```powershell
+node .agents/skills/dol-dev-tools-paisley-park/scripts/resolve.cjs --diagnose
+node .agents/skills/dol-dev-tools-paisley-park/scripts/resolve.cjs --diagnose --skill "$HOME/.codex/skills/dol-dev-tools-paisley-park"
+```
+
+查看 `source` 确认选择的是环境变量、位置记录还是项目入口。成功时 `version` 来自工具包，非标准版本显示为 `null`。失败时查看 `code` 和 `hint`。例如 `SKILL.md` 出现 `checksum-mismatch` 表示正文与清单不符，原因仍需核对。保留原目录，按上方升级步骤向空位置重新安装。位置不可用时先核对目录是否移动。
+
+指定 `--skill` 时需要安装清单。诊断不扫描其他安装、不执行工具包命令，也无法证明宿主已加载该 Skill。正式 7.2 及更早的解析器可能忽略此参数并输出本机路径，分享前请核对。
+
 7.0 的 resolver 成功 JSON 字段保持不变。失败退出1，stderr提供固定代码、阶段及处理建议，不回显输入路径或原始异常：
 
 | 代码 | 阶段 | 处理方向 |

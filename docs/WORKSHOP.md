@@ -1,6 +1,14 @@
-# DoL Dev Tools — Gold Experience（黄金体验） — 修改、构建、部署与复验
+# DoL Dev Tools — Gold Experience — 修改、构建、部署与复验
 
-Workshop 是 Skill 的开发闭环：用 Tools 观察现场，用目标项目自己的源码和构建/部署命令修改，最后回到同一问题复验。Tools 不新增通用 shell/业务脚本执行框架，也不接管 ModLoader 或项目 Runtime。
+先用 Tools 观察问题，再用项目自己的源码和命令修改、构建、部署，最后回到原场景复验。第一次试用可直接跳到[按钮尺寸示例](#可运行的独立夹具)。
+
+**接手已有工作时**，先从原项目记录查下面三件事。Wonder of U 研究分支已有[研发回执](DEV_RECEIPT.md)，封存过的任务可在回执目录运行 `node "$CLI" dev-receipt resume --receipt . --format text`。正式 7.2 包没有这个命令，沿用项目记录即可。
+
+| 要确认什么 | 证据和下一步 |
+| --- | --- |
+| 这份包对应当前源码吗？ | 对照构建时的输入内容，包含未提交修改。同一提交下输入也可能变化。若已变化，旧通过记录只属于原构建。 |
+| 新包真的生效了吗？ | 用 SHA-256 核对本地 ZIP，再看原目标和当前文档实际执行的脚本。脚本匹配只证明该脚本。部署回执缺失时先查现场，保留未决记录，不直接重复部署。 |
+| 修复有效吗？ | 例如按钮已变大，仍需在对应页面验证原本点不到的位置和预期响应。记录实测结果和缺项。回执里的 `history.behavior` 来自上一次验证，查看 `current` 和 `next` 后再判断能否沿用。 |
 
 问题涉及原版游戏实现时，按[游戏源码入口](GAME_SOURCE.md)核对版本和上游revision，再查必要文件；普通调试不要求先下载游戏源码或建立两份源码树。
 
@@ -33,6 +41,7 @@ CLI screen/layout 提供画面/结构；ADB 输入、CDP DOM click、trusted tou
 仓库提供 [examples/workshop](../examples/workshop/verify.cjs)。它只复制自有 HTML/build/deploy 到调用者指定的新目录，使用已有 Chromium 浏览器和 localhost。无需 npm 依赖；不会修改任何真实 Mod 或 Android App。默认使用 Windows 已安装 Edge，可用进程环境 DOL_WORKSHOP_BROWSER 明确指定已有 Chromium 浏览器。
 
 ```powershell
+New-Item -ItemType Directory -Path artifacts -Force
 node examples/workshop/verify.cjs artifacts/workshop-001
 ```
 

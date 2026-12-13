@@ -1,4 +1,4 @@
-// Generated from resolve.cts by TypeScript 6.0.2; source-lf-sha256=8dcc07b4bf09efcb8f16a0b080da3d40ccec0745a51489d05e9fc8e82b6e7cf3
+// Generated from resolve.cts by TypeScript 6.0.2; source-lf-sha256=a1804622a9cb303528a8cc96d2f69c9fc94feddcd6eccf69bfbd162e911ca67b
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.validateRoot = validateRoot;
@@ -17,9 +17,17 @@ const errors = {
     RESOLVER_ENTRY_INVALID: ['resolve.entry', 'Invalid Tools root entry', 'Check scripts/dol-dev.cjs is a regular file inside the resolved Tools root; do not use an entry redirected elsewhere.'],
 };
 class ResolverError extends Error {
+    file;
+    reason;
     code;
     stage;
-    constructor(code) { super(errors[code][1]); this.code = code; this.stage = errors[code][0]; }
+    constructor(code, file, reason) {
+        super(errors[code][1]);
+        this.file = file;
+        this.reason = reason;
+        this.code = code;
+        this.stage = errors[code][0];
+    }
 }
 function fail(code) { throw new ResolverError(code); }
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -33,16 +41,16 @@ function json(file, max, code) {
         return fail(code);
     }
 }
-function verifyInstallation(skillDir, override) {
+function verifyInstallation(skillDir, override, requireManifest = false) {
     const file = (0, node_path_1.join)(skillDir, 'install-manifest.json');
     try {
         if (!(0, node_fs_1.lstatSync)(file).isFile())
             fail('RESOLVER_INSTALLATION_INVALID');
     }
     catch (error) {
-        if (object(error) && error.code === 'ENOENT')
+        if (object(error) && error.code === 'ENOENT' && !requireManifest)
             return;
-        fail('RESOLVER_INSTALLATION_INVALID');
+        throw new ResolverError('RESOLVER_INSTALLATION_INVALID', 'install-manifest.json', 'missing-or-unreadable');
     }
     const record = json(file, 8192, 'RESOLVER_INSTALLATION_INVALID');
     const names = ['SKILL.md', 'scripts/resolve.cjs', 'agents/openai.yaml', 'tool-location.json'];
@@ -56,13 +64,15 @@ function verifyInstallation(skillDir, override) {
         try {
             const file = (0, node_path_1.join)(skillDir, name), stat = (0, node_fs_1.lstatSync)(file);
             if (!stat.isFile() || stat.size > 131072)
-                fail('RESOLVER_INSTALLATION_INVALID');
+                throw new ResolverError('RESOLVER_INSTALLATION_INVALID', name, 'invalid-file');
             // Explicit relocation may supersede a stale location, never a missing payload file.
             if (!(override && name === 'tool-location.json') && (0, node_crypto_1.createHash)('sha256').update((0, node_fs_1.readFileSync)(file)).digest('hex') !== digest)
-                fail('RESOLVER_INSTALLATION_INVALID');
+                throw new ResolverError('RESOLVER_INSTALLATION_INVALID', name, 'checksum-mismatch');
         }
-        catch {
-            fail('RESOLVER_INSTALLATION_INVALID');
+        catch (error) {
+            if (error instanceof ResolverError)
+                throw error;
+            throw new ResolverError('RESOLVER_INSTALLATION_INVALID', name, 'missing-or-unreadable');
         }
     }
 }
@@ -98,9 +108,9 @@ function validateRoot(candidate) {
     }
     return { root, cli, name: metadata.displayName, version: metadata.version, docs: (0, node_path_1.join)(root, 'docs'), validation: 'location only; not a code trust guarantee' };
 }
-function resolve(skillDir = (0, node_path_1.resolve)(__dirname, '..'), env = process.env) {
+function locate(skillDir, env, requireManifest) {
     let candidate = env.DOL_DEV_TOOLS_HOME;
-    verifyInstallation(skillDir, !!candidate);
+    verifyInstallation(skillDir, !!candidate, requireManifest);
     if (!candidate) {
         const location = (0, node_path_1.join)(skillDir, 'tool-location.json');
         let present = true;
@@ -124,18 +134,58 @@ function resolve(skillDir = (0, node_path_1.resolve)(__dirname, '..'), env = pro
     }
     return validateRoot(candidate);
 }
+function resolve(skillDir = (0, node_path_1.resolve)(__dirname, '..'), env = process.env) {
+    return locate(skillDir, env, false);
+}
+// Read another installation as data only. Never run its resolver or CLI.
+function diagnose(args) {
+    if (args.length && (args.length !== 2 || args[0] !== '--skill' || !(0, node_path_1.isAbsolute)(args[1]))) {
+        console.error('Usage: resolve.cjs --diagnose [--skill ABSOLUTE_INSTALLED_SKILL_DIR]');
+        process.exitCode = 1;
+        return;
+    }
+    const target = args[1] ?? (0, node_path_1.resolve)(__dirname, '..');
+    const external = args.length !== 0;
+    let source = 'DOL_DEV_TOOLS_HOME';
+    if (!process.env.DOL_DEV_TOOLS_HOME) {
+        source = 'tool-location.json';
+        if (!external)
+            try {
+                (0, node_fs_1.lstatSync)((0, node_path_1.join)(target, 'tool-location.json'));
+            }
+            catch (error) {
+                if (object(error) && error.code === 'ENOENT')
+                    source = 'project';
+            }
+    }
+    try {
+        const { version } = locate(target, process.env, external);
+        // Metadata in an explicit Tools root is user input. Only print plain release numbers.
+        console.log(JSON.stringify({ status: 'resolved', source, version: /^\d+\.\d+\.\d+$/.test(version) ? version : null,
+            validation: 'Location only. Host discovery and command execution not checked.' }));
+    }
+    catch (error) {
+        const detail = describeError(error);
+        console.log(JSON.stringify({ status: 'unavailable', source, ...detail,
+            ...(error instanceof ResolverError && error.file ? { file: error.file, reason: error.reason } : {}) }));
+        process.exitCode = 1;
+    }
+}
 function describeError(error) {
     if (!(error instanceof ResolverError))
         return null;
     return { code: error.code, stage: error.stage, hint: errors[error.code][2] };
 }
-if (require.main === module) {
+if (require.main === module && process.argv[2] === '--diagnose')
+    diagnose(process.argv.slice(3));
+else if (require.main === module) {
     try {
         console.log(JSON.stringify(resolve(), null, 2));
     }
     catch (error) {
         const detail = describeError(error);
-        console.error('DoL Dev Tools location unavailable. ' + (detail ? `[${detail.code} stage=${detail.stage}] ${detail.hint}` : 'Cause unknown; supplied input and raw exception omitted. Check the verified Toolkit installation.'));
+        const file = error instanceof ResolverError && error.file ? `${error.file} (${error.reason}). ` : '';
+        console.error('DoL Dev Tools location unavailable. ' + (detail ? `[${detail.code} stage=${detail.stage}] ${file}${detail.hint}` : 'Cause unknown; supplied input and raw exception omitted. Check the verified Toolkit installation.'));
         process.exitCode = 1;
     }
 }

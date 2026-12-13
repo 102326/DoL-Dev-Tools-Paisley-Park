@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>雨夜咖啡店 · 打烊前十分钟</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; color: #f9f0d9; background: #112826; font: 16px/1.7 system-ui, sans-serif }
+  main { max-width: 960px; margin: auto; padding: clamp(18px, 4vw, 44px) }
+  header, .options, .total { display: flex; align-items: center; justify-content: space-between; gap: 14px }
+  header { border-bottom: 1px solid #537069; padding-bottom: 12px; font-weight: bold }
+  time, small { color: #b6d1c5; font-size: .88rem }
+  section { display: grid; grid-template-columns: 1.6fr 1fr; gap: 24px; margin: 26px 0 }
+  h1, h2 { font-family: "Songti SC", "SimSun", serif; line-height: 1.3; margin: 0 0 14px }
+  h1 { font-size: clamp(26px, 5vw, 40px) }
+  h2 { font-size: 23px }
+  p { margin: 12px 0; text-wrap: pretty }
+  button, textarea { font: inherit; border: 1px solid #81a198; border-radius: 8px; color: inherit }
+  button { padding: 11px 16px; background: #21433e; cursor: pointer; font-weight: 600 }
+  button:hover { background: #325a50 }
+  button[aria-pressed="true"] { color: #232b24; background: #f4bf78; border-color: #f4bf78 }
+  button:focus-visible, textarea:focus { outline: 3px solid #f4bf78; outline-offset: 4px }
+  .options { margin-top: 20px }
+  .options button { flex: 1 }
+  aside { position: relative; color: #32261c; background: #f7e8c8; padding: 20px; border-radius: 4px; box-shadow: 0 5px #b49569 }
+  aside hr { border: 0; border-top: 1px dashed #937a5b; margin: 14px 0 }
+  aside h2 { padding-right: 48px; margin-bottom: 18px }
+  aside svg { position: absolute; width: 46px; right: 16px; top: 15px; color: #8e4626 }
+  #bill { font-size: .92rem; text-wrap: balance }
+  aside strong { font-size: 1.2em }
+  details { border-top: 1px solid #537069; padding: 16px 0 }
+  summary { cursor: pointer; color: #f4bf78; font-weight: 600 }
+  textarea { width: 100%; padding: 12px; margin: 8px 0; background: #0e211f; resize: vertical }
+  textarea::placeholder { color: #a9bcb4 }
+  label { display: block; margin-top: 15px }
+  output { display: block; white-space: pre-wrap; overflow-wrap: anywhere; margin: 12px 0; padding: 12px; border-left: 3px solid #f4bf78; user-select: all }
+  @media (max-width: 700px) { section { grid-template-columns: 1fr } .options { gap: 8px } button { padding: 10px } }
+</style>
+<main>
+  <header><span>雨夜咖啡店</span><time datetime="20:50">20:50 · 周五</time></header>
+  <section>
+    <div>
+      <h1>打烊前十分钟</h1>
+      <p>雨顺着玻璃往下淌。门口两位客人看了眼表，问能不能赶在末班车前打包两杯咖啡。</p>
+      <p>吧台边的常客阿梨捧着刚点的咖啡，把一个牛皮纸袋推过来。</p>
+      <p>“还记得街角那家照相馆吗？我今天在阁楼上找到了这个。”</p>
+      <div class="options" role="group" aria-label="今晚怎么过？可以换条路再试">
+        <button id="rush" aria-pressed="false">接下外带单</button>
+        <button id="stay" aria-pressed="false">坐下听她说</button>
+      </div>
+      <p><small>换个选择可以重试同一晚，收入不会累加。</small></p>
+    </div>
+    <aside aria-live="polite" aria-atomic="true">
+      <svg viewBox="0 0 80 62" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true">
+        <path d="M10 22h47v11a23.5 22 0 0 1-47 0ZM57 27h6a8 8 0 0 1 0 16h-8M5 56h62M22 15C29 10 16 9 23 3M36 15C43 10 30 9 37 3M49 15C56 10 43 9 50 3"/>
+      </svg>
+      <h2>今晚的账单</h2>
+      <div id="bill">每杯卖 4 枚，成本 1 枚。</div>
+      <hr>
+      <div class="total">净赚 <strong id="profit">待打烊</strong></div>
+      <p id="tonight">手上有阿梨这一单。剩下的时间只够做一件事。</p>
+      <div id="morning" hidden><hr><b>第二天早上</b><p id="tomorrow"></p></div>
+    </aside>
+  </section>
+  <details id="notes">
+    <summary>想改哪里？给下一版留句话</summary>
+    <label for="idea">你想保留什么？下次再遇到这一晚，你希望有什么不同？</label>
+    <textarea id="idea" rows="3" autocomplete="off" placeholder="比如，我想让那张照片在下一次开店时派上用场。"></textarea>
+    <small>把下方文字复制给 Agent。内容只留在本页，关闭前请自行保留。</small>
+    <output id="record" for="idea"></output>
+    <button id="select">选中整段记录</button>
+  </details>
+  <small>Gold Experience · 独立网页草稿 1 · 不连接游戏，不读写存档</small>
+</main>
+<script>
+  const byId = id => document.getElementById(id);
+  const endings = {
+    rush: {
+      cups: 3,
+      tonight: '两位客人攥着热咖啡跑向车站。等你擦干净台面，阿梨已经带着纸袋走了。',
+      tomorrow: '昨晚的乘客又来了，还捎来一张最新的末班车时刻表。'
+    },
+    stay: {
+      cups: 1,
+      tonight: '你谢绝了外带单。纸袋里是一张泛黄的老照片。阿梨指着照片里的小店，说那就是你现在的咖啡店。',
+      tomorrow: '阿梨带来一只相框。你们把老照片挂在了吧台旁。'
+    }
+  };
+  const tried = new Set();
+  function updateRecord() {
+    const feedback = byId('idea').value.trim();
+    byId('record').textContent = [
+      '雨夜咖啡店 · 独立网页草稿 1',
+      '试过的路线（不表示偏好）' + (tried.size ? '：' + [...tried].join('、') : '：尚未选择'),
+      feedback ? '我对下一版的想法：' + feedback : '还没有填写修改意见。'
+    ].join('\n');
+  }
+  for (const [id, ending] of Object.entries(endings)) {
+    const button = byId(id);
+    button.addEventListener('click', () => {
+      for (const key of Object.keys(endings)) byId(key).setAttribute('aria-pressed', String(key === id));
+      const count = ending.cups;
+      byId('bill').textContent = count + ' 杯 · 收入 ' + (count * 4) + ' 枚 · 成本 ' + count + ' 枚';
+      byId('profit').textContent = (count * 3) + ' 枚';
+      byId('tonight').textContent = ending.tonight;
+      byId('tomorrow').textContent = ending.tomorrow;
+      byId('morning').hidden = false;
+      tried.add(button.textContent);
+      updateRecord();
+    });
+  }
+  byId('idea').addEventListener('input', updateRecord);
+  byId('select').addEventListener('click', () => {
+    const selection = window.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(byId('record'));
+    selection.removeAllRanges();
+    selection.addRange(range);
+  });
+  updateRecord();
+</script>
+</html>

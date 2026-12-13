@@ -1,4 +1,4 @@
-// Generated from game-project-provider.cts by TypeScript 6.0.2; source-lf-sha256=98b741618f6efe543b6d74f807c6c2d50d7bbfbbc1469f1ad68aa11964f59db1
+// Generated from game-project-provider.cts by TypeScript 6.0.2; source-lf-sha256=a92356aa9b2735c46f6e85b6c2f9b43896ed3bbc35020eeed8f0c8c183f2eecc
 "use strict";
 'use strict';
 // Reviewed project Recipes use the existing Session, Action and receipt contracts.
@@ -38,8 +38,19 @@ function recipe(raw, expected) {
         throw Error('Invalid reviewed project Recipe');
     const seen = new Set(), operations = value.operations.map(raw => {
         const o = raw;
-        if (!keys(o, ['id', 'label', 'intent', 'read', 'quote', 'execute', 'outcome', 'sceneTransition']) || !/^[a-z][a-z0-9-]{0,63}$/.test((o.id || '')) || seen.has(o.id) || !bounded(o.label) || !semantic.intents.includes(o.intent) || o.sceneTransition !== undefined && o.sceneTransition !== 'passage')
+        if (!keys(o, ['id', 'label', 'intent', 'read', 'quote', 'execute', 'outcome', 'sceneTransition', 'playtest']) || !/^[a-z][a-z0-9-]{0,63}$/.test((o.id || '')) || seen.has(o.id) || !bounded(o.label) || !semantic.intents.includes(o.intent) || o.sceneTransition !== undefined && o.sceneTransition !== 'passage')
             throw Error('Invalid project operation');
+        const p = o.playtest;
+        if (p !== undefined && (!keys(p, ['role', 'location', 'actor', 'expectedConsequence', 'forecast']) ||
+            (p.role !== 'choice' && p.role !== 'restore') || ![p.location, p.actor, p.expectedConsequence].every(v => bounded(v) && v.trim())))
+            throw Error('Invalid playtest description');
+        // Public, project-defined predictions only. Never pass these to the Outcome reader.
+        if (p?.forecast !== undefined) {
+            const f = p.forecast;
+            if (p.role !== 'choice' || !keys(f, Object.keys(f ?? {})) || !Object.keys(f).length || Object.keys(f).length > 8 ||
+                !Object.entries(f).every(([key, n]) => /^[a-z][a-z0-9-]{0,31}$/.test(key) && Number.isSafeInteger(n)))
+                throw Error('Invalid playtest forecast');
+        }
         seen.add(o.id);
         const sources = {};
         for (const k of ['read', 'quote', 'execute', 'outcome']) {
@@ -51,18 +62,18 @@ function recipe(raw, expected) {
             new vm.Script('(' + source + ')');
             sources[k] = source;
         }
-        return { id: o.id, label: o.label, intent: o.intent, sources, sourceHash: hash(sources), ...(o.sceneTransition ? { sceneTransition: o.sceneTransition } : {}) };
+        return { id: o.id, label: o.label, intent: o.intent, sources, sourceHash: hash(sources), ...(p ? { playtest: p } : {}), ...(o.sceneTransition ? { sceneTransition: o.sceneTransition } : {}) };
     });
     return { sha256, operations };
 }
 function validateAction(raw, intent, rawg) {
     const a = raw, g = rawg;
-    if (!keys(a, ['type', 'operation', 'recipeSha256', 'sourceHash', 'before', 'cost', 'sceneTransition']) || a.type !== id || !/^[a-f0-9]{64}$/.test((a.recipeSha256 || '')) || !/^[a-f0-9]{64}$/.test((a.sourceHash || '')) || !Number.isSafeInteger(a.cost) || a.cost < 0 || !keys(a.before, Object.keys(a.before ?? {})) || Buffer.byteLength(JSON.stringify(a.before)) > 2048)
+    if (!keys(a, ['type', 'operation', 'recipeSha256', 'sourceHash', 'before', 'cost', 'sceneTransition', 'playtest']) || a.type !== id || !/^[a-f0-9]{64}$/.test((a.recipeSha256 || '')) || !/^[a-f0-9]{64}$/.test((a.sourceHash || '')) || !Number.isSafeInteger(a.cost) || a.cost < 0 || !keys(a.before, Object.keys(a.before ?? {})) || Buffer.byteLength(JSON.stringify(a.before)) > 2048)
         throw Error('Invalid project experiment selection');
     const r = recipe(g, a.recipeSha256), o = r.operations.find(o => o.id === a.operation);
     if (!g.scope.intents.includes(intent))
         throw Error('Project operation outside scope');
-    if (!o || o.intent !== intent || o.sourceHash !== a.sourceHash || o.sceneTransition !== a.sceneTransition)
+    if (!o || o.intent !== intent || o.sourceHash !== a.sourceHash || o.sceneTransition !== a.sceneTransition || JSON.stringify(o.playtest) !== JSON.stringify(a.playtest))
         throw Error('Project operation identity mismatch');
     return o;
 }
@@ -81,7 +92,7 @@ async function observe(client, rawg) {
                 continue;
             if (!Number.isSafeInteger(cost) || cost < 0)
                 throw Error('Project quote unavailable');
-            operations.push({ operation: o.id, label: o.label, intent: o.intent, recipeSha256: r.sha256, sourceHash: o.sourceHash, before, cost, ...(o.sceneTransition ? { sceneTransition: o.sceneTransition } : {}) });
+            operations.push({ operation: o.id, label: o.label, intent: o.intent, recipeSha256: r.sha256, sourceHash: o.sourceHash, before, cost, ...(o.playtest ? { playtest: o.playtest } : {}), ...(o.sceneTransition ? { sceneTransition: o.sceneTransition } : {}) });
         }
         return { project: { status: 'available', operations } };
     }
@@ -93,7 +104,7 @@ async function observe(client, rawg) {
 function candidates(_facts, epoch, _proof, rawObserved, rawg) {
     const observed = rawObserved, g = rawg;
     return (observed?.operations ?? []).filter(o => g.scope.intents.includes(o.intent)).map(o => {
-        const selected = { type: id, operation: o.operation, recipeSha256: o.recipeSha256, sourceHash: o.sourceHash, before: o.before, cost: o.cost, ...(o.sceneTransition ? { sceneTransition: o.sceneTransition } : {}) };
+        const selected = { type: id, operation: o.operation, recipeSha256: o.recipeSha256, sourceHash: o.sourceHash, before: o.before, cost: o.cost, ...(o.playtest ? { playtest: o.playtest } : {}), ...(o.sceneTransition ? { sceneTransition: o.sceneTransition } : {}) };
         return { ref: hash([epoch, selected]), kind: o.intent, cost: o.cost, risk: 'normal', label: o.label, selected, capability: { provider: id, name: 'recipe' } };
     });
 }
@@ -115,8 +126,18 @@ async function prepare(client, raw, rawg, attemptId) {
         interpretation: { operation: o.id, recipeSha256: config.recipeSha256 },
         operation: action.reviewedOperation('project-experiment', `return (${operation.toString()})(node,${JSON.stringify(config)},${o.sources.read},${o.sources.execute},${o.sources.outcome},markOperationDispatch)`) };
 }
-function validateReceipt(rawr, rawe) {
+function validateReceipt(rawr, rawe, witness = undefined) {
     const r = rawr, e = rawe;
+    // A checkpoint checks the original execution binding without running today's Recipe.
+    // Ordinary settlement still uses the original two-argument contract.
+    if (witness) {
+        const g = witness.goal, { expected } = witness, a = e.action;
+        if (g.kind !== id || e.status !== 'settled' || r?.attemptId !== e.id || r.outcome !== 'occurred' || r.remoteClosed !== true ||
+            a.capability?.provider !== id || a.capability?.name !== 'recipe' || a.selected?.type !== id || a.kind !== expected.intent ||
+            a.selected.operation !== expected.operation || a.selected.recipeSha256 !== expected.recipeSha256 ||
+            e.executionBinding?.requestDigest !== hash([a, g.inputs ?? {}, g.scope]))
+            return false;
+    }
     if (r.outcome !== 'occurred' || !r.remoteClosed)
         return r.evidence === undefined;
     const p = r.evidence;

@@ -3,6 +3,26 @@ const {spawnSync}=require('node:child_process');
 const cli=path.resolve(__dirname,'../scripts/dol-dev.cjs');
 const run=(args,extra=[])=>spawnSync(process.execPath,[...extra,cli,...args],{encoding:'utf8',windowsHide:true});
 
+test('focused help recognizes shared syntax and leaves dev-receipt help with its own command',()=>{
+  for(const [cmd,pattern] of [['evidence',/--css yes/],['known-good',/--snapshots/],['journey',/--plan/],
+    ['environment-diff',/--before/],['install-skill',/--diagnose/],['dev-receipt',/prepare-handoff/],['source-find',/"kind":"selector"/]]){
+    const r=run([cmd,'--help']);
+    assert.equal(r.status,0,r.stderr);assert.match(r.stdout,pattern);assert.doesNotMatch(r.stdout,/game-goal-start/);
+  }
+  assert.equal(run(['unknown-command','--help']).status,1);
+});
+
+test('existing output is identified before device checks, with no path disclosure or overwrite',t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'PRIVATE_EXISTING_'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const file=path.join(root,'doctor.json');fs.writeFileSync(file,'untouched');
+  for(const args of [['doctor','--out',file],['evidence','--out',root],['known-good','--from',root,'--out',root]]){
+    const r=run(args);assert.equal(r.status,1);assert.match(r.stderr,/OUTPUT_EXISTS.*new --out/);
+    assert.doesNotMatch(r.stderr,/PRIVATE_EXISTING/);
+  }
+  assert.equal(fs.readFileSync(file,'utf8'),'untouched');
+});
+
 test('missing original Session Stores are refused without replacement or private path disclosure',t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'paisley-store-missing-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const dir=path.join(root,'goal'),store=path.join(root,'PRIVATE_STORE','sessions.sqlite');fs.mkdirSync(dir);

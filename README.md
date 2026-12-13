@@ -6,7 +6,9 @@ Gold Experience 是面向 DoL Mod 作者和 Agent 的本地开发工具。你可
 
 **版本：7.2.0** · [当前状态](docs/CURRENT_STATUS.md) · [安装与升级](docs/SKILL_INSTALL.md) · [工具链指南](docs/TOOLCHAIN.md)
 
-本研究分支的 Wonder of U 研发接续入口是 `dev-receipt resume --receipt .`。从本地回执目录可查当前源码、原浏览器文档和下一步。[研发回执指南](docs/DEV_RECEIPT.md)
+**想做 Mod，还不会写代码？** 先说一个你希望玩家记住的瞬间。也可以下载本研究分支的[雨夜咖啡店](examples/creator/cafe.html)，用浏览器打开，试试打烊前的两种选择。把你想保留和想改的地方告诉 Agent。[从一个想法开始](docs/CREATOR.md)
+
+**接手已有工程？** 在原回执目录运行 `dev-receipt resume --receipt . --format text`，核对源码、制品、实际加载的脚本和下一步。见[研发回执指南](docs/DEV_RECEIPT.md)。创作示例和研发回执均属于 Wonder of U 研究分支，下面的 7.2.0 正式包不含这两个入口。
 
 从 [7.2.0 Release](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v7.2.0) 下载工具 ZIP；校验文件和来源清单在同一页面。原 [7.0.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v7.0.0) 保留。
 
@@ -28,7 +30,7 @@ Gold Experience 是面向 DoL Mod 作者和 Agent 的本地开发工具。你可
 
 ## 快速开始
 
-初次使用建议从诊断、现场采集和 Evidence 开始，需要时再接入 Skill 与 Agent 工作流。无需先理解全部内部机制。
+下面是独立命令行的使用方法。运行按钮示例需要 Node.js 和 Edge。已经有自己的 HTML 或 Android 测试 App，也可以直接选对应入口。
 
 ### 1. 解压并确认版本
 
@@ -43,7 +45,20 @@ Gold Experience 是面向 DoL Mod 作者和 Agent 的本地开发工具。你可
 
 版本输出应为 `7.2.0`，help 首行以 `DoL Dev Tools — Gold Experience 7.2.0` 开头。`Paisley-Park.cmd` 仍可使用；其它平台使用 `node scripts/dol-dev.cjs`。
 
-### 2. 连接已授权的 Android App
+### 2. 选一个起点
+
+**先试一次修复。** 在解压目录运行下面两行。示例使用已有的 Edge 和独立浏览器目录，在本地网页里把一个小按钮放大。它只改示例的副本，无需手机、游戏或额外的 npm 依赖。
+
+```powershell
+New-Item -ItemType Directory -Path artifacts -Force
+node examples/workshop/verify.cjs artifacts/workshop-001
+```
+
+打开输出目录的 `workshop.json`，看 `before` 和 `after` 中实测的按钮尺寸是否从 20×20 变成 48×48。再看 `comparison/compare.json` 里的 `css-contract`，找出变化的属性。这个例子验证了尺寸，实际游戏里能否点击还要另测。再次运行请换新目录。指定其他 Chromium 浏览器见 [Workshop](docs/WORKSHOP.md)。
+
+**检查自己的 HTML。** 按 [PC 本地测试](docs/PC_RUNTIME.md) 指定已安装的 Google Chrome、页面和所需资源。先绑定目标页面，再看控件和样式。
+
+**连接已授权的 Android App。**
 
 需要已有 ADB、USB 调试授权、明确的设备 serial 和 App package。先打开目标 App；读取 WebView 内部还需要 App 开启调试支持。ADB 不在 PATH 时，在当前进程将 `DOL_ADB` 设为已有 `adb.exe` 的绝对路径，见 [连接说明](docs/DIAGNOSTICS.md#快速入口)。
 

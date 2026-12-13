@@ -5,6 +5,17 @@ const path=require('node:path');
 const os=require('node:os');
 const {spawnSync}=require('node:child_process');
 const cli=path.resolve(__dirname,'../scripts/dol-dev.cjs');
+test('source-find accepts the selector query shown by its own help', t=>{
+  const f=fixture(t);
+  const help=spawnSync(process.execPath,[cli,'source-find','--help'],{encoding:'utf8'});
+  assert.equal(help.status,0);
+  const example=JSON.parse(help.stdout.match(/Example QUERY_JSON: (.+)/)[1]);
+  fs.writeFileSync(f.file,JSON.stringify(example));
+  fs.writeFileSync(path.join(f.root,'example.css'),'#passages { color: blue; }');
+  const result=f.run();
+  assert.equal(result.status,0,result.stderr);
+  assert.equal(JSON.parse(fs.readFileSync(f.out,'utf8')).data.candidates[0]?.file,'example.css');
+});
 function fixture(t) {
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'paisley-source-cli-'));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));

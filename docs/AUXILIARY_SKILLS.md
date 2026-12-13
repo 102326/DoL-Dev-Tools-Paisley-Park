@@ -4,10 +4,10 @@
 
 ## 面向读者的说明
 
-README、Release Notes、Changelog、公告、技术摘要和用户说明，从验证报告、commit、修改说明与已知限制出发。按需沿工程事实 → 技术报告 → PRP Technical Writing → Humanizer → 最终文档接续，不强制日常开发或每次回复都走整条链。
+从读者要做的事写起。README、公告和技术说明以当前入口、提交、验证结果和已知限制为准。发布页优先讲清可见变化、适用版本、安装或升级步骤和影响使用的限制，按实际变化取舍章节。以下写作工具按需选用。
 
 - [PRP Technical Writing](https://github.com/Wirasm/prp/blob/435292597e7b04f64f8f275da9d2c985c4251281/.agents/skills/prp-technical-writing/SKILL.md)（`prp-technical-writing`）：结构、重点与读者解释，保留真实命令、路径和结果。
-- [Humanizer](https://github.com/blader/humanizer/blob/225a6f39ac85f76ee48dbad772ea4abe4ed6c9d8/SKILL.md)（`humanizer`）：去模板腔和空泛修辞；不得改变结论、删除 Unknown、扩大验证范围或编造收益。
+- [Humanizer](https://github.com/blader/humanizer/blob/225a6f39ac85f76ee48dbad772ea4abe4ed6c9d8/SKILL.md)（`humanizer`）：仅作需要时的可选末稿润色，去模板腔和空泛修辞；不得改变结论、删除 Unknown、扩大验证范围或编造收益。
 
 来源链接是此前核对的固定快照，不证明本机已安装、已调用或中文效果已验证。任务需要时先确认可用性；缺失时如实说明，不从零开发替代写作系统。既定范围内自主写作与核对，辅助 Skill 的默认提问、工具链或分工方式不能覆盖用户已有选择。
 
@@ -34,4 +34,4 @@ README、Release Notes、Changelog、公告、技术摘要和用户说明，从�
 
 从 5.0 主 Skill 迁入的任务专属执行提示；从对应任务路由按需阅读，不是普通 Debug 的额外前置流程。
 
-For README/release notes/user explanations, archive work or release preparation, read [auxiliary Skill and delivery rules](AUXILIARY_SKILLS.md) as needed. Use available PRP Technical Writing/Humanizer from verified facts, retaining Unknown and coverage limits; keep historical repository memory separate from the current release file list. This does not install Skills, move directories or change Runtime contracts.
+Choose sections and optional writing tools to suit the reader and task. Preserve verified facts, Unknown and coverage limits. Keep historical repository memory separate from the current release file list.

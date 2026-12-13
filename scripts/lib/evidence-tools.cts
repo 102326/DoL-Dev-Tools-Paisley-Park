@@ -42,6 +42,7 @@ const reason = (value:unknown) => ['timeout','collector-error','device-check-fai
   'cdp-unavailable','no-scope-requested','deadline-or-command-timeout','step-failed','restore-failed-or-conflict',
   'unavailable','unsupported','failed','ENOENT','EACCES','ENOSPC','EEXIST'].includes(value as string) ? value : 'generic';
 const snapshotNames = ['dom-contract','css-contract','environment','storage'];
+const referenceClaim = 'caller-selected reference; business acceptance unverified';
 
 function projectSnapshot(kind:string, value:unknown) {
   const data = (value as {data?:unknown}|null|undefined)?.data ?? value;
@@ -217,6 +218,8 @@ function compare(beforeDir:string, afterDir:string, outDir:string) {
       ...after.reasons.map(item => ({ side: 'after', ...item })));
     const old = new Map(before.manifest.steps.map((step, i) => [(before.journey ? `${i}:${step.type}` : step.name) as string, { step, i }]));
     const current = new Map(after.manifest.steps.map((step, i) => [(after.journey ? `${i}:${step.type}` : step.name) as string, { step, i }]));
+    const leftRef = before.manifest.claim === referenceClaim, rightRef = after.manifest.claim === referenceClaim;
+    if (before.journey !== after.journey) result.reasons.push({code:'incompatible-manifest-kinds'});
     for (const key of new Set([...old.keys(), ...current.keys()])) {
       const left = old.get(key), right = current.get(key);
       const label = left ? (before.journey ? left.step.type : left.step.name) : (after.journey ? right!.step.type : right!.step.name);
@@ -241,23 +244,33 @@ function compare(beforeDir:string, afterDir:string, outDir:string) {
           result.comparisons.push(compareLifecycle(snapshot(before, left), snapshot(after, right), { stepIndex: left?.i ?? right!.i }));
         }
       }
+      // Keep all artifact differences above, but compare only the selected reference scope.
+      if (leftRef !== rightRef && !(leftRef ? left : right)) continue;
       if (!before.journey && !after.journey && key === 'app-lifecycle') {
         result.comparisons.push(compareLifecycle(left?.step.status === 'completed' ? envelope(before, left.i) : null,
           right?.step.status === 'completed' ? envelope(after, right.i) : null));
         continue;
       }
-      if (before.journey || after.journey || !left || !right || left.step.status !== 'completed' || right.step.status !== 'completed') continue;
+      if (before.journey || after.journey) continue;
+      if (!left || !right || statusBefore !== 'completed' || statusAfter !== 'completed') {
+        if ((snapshotNames.includes(key) || key === 'gfxinfo' || key === 'meminfo') &&
+            (leftRef || rightRef || statusBefore === 'completed' || statusAfter === 'completed' || left?.step.required || right?.step.required)) {
+          const reason = !left ? 'missing-before' : !right ? 'missing-after' :
+            statusBefore === 'completed' ? 'incomplete-after' : statusAfter === 'completed' ? 'incomplete-before' : 'incomplete-both';
+          result.comparisons.push({step:key, status:'unknown', reason});
+        }
+        continue;
+      }
       if (snapshotNames.includes(key)) {
         const x = envelope(before, left.i), y = envelope(after, right.i);
-        let comparison:Comparison = { step: key, status: 'unknown' };
+        let comparison:Comparison = { step: key, status: 'unknown', reason: !x || !y ? 'snapshot-unavailable' : 'incompatible-or-incomplete' };
         if (x && y) try {
           const source = ({ 'dom-contract': dom.diff, 'css-contract': css.diff,
             environment: environment.diff, storage: storageDiff } as Record<string,(a:unknown,b:unknown)=>{incomplete:boolean;changes:unknown[]}>)[key];
           let first:unknown = x, second:unknown = y;
-          const reference = 'caller-selected reference; business acceptance unverified';
-          if (before.manifest.claim === reference && x.projection === 'known-good-hashed' && after.manifest.claim !== reference)
+          if (leftRef && x.projection === 'known-good-hashed' && !rightRef)
             second = { data: projectSnapshot(key, y) };
-          if (after.manifest.claim === reference && y.projection === 'known-good-hashed' && before.manifest.claim !== reference)
+          if (rightRef && y.projection === 'known-good-hashed' && !leftRef)
             first = { data: projectSnapshot(key, x) };
           const diff = source(first, second);
           if (!diff.incomplete) {
@@ -396,7 +409,7 @@ function knownGood(fromDir:string, outDir:string, options:{label?:string;snapsho
   const loaded = readManifest(fromDir), origin = loaded.manifest;
   if (loaded.journey || loaded.status !== 'complete' || !timestamp(origin.captureEnd) ||
       origin.steps.some(step => step.required !== false && step.status !== 'completed')) throw new Error('Incomplete reference incident');
-  if(origin.claim==='caller-selected reference; business acceptance unverified')throw Error('Source is already a reference');
+  if(origin.claim===referenceClaim)throw Error('Source is already a reference');
   const selected = [];
   for (const [index, step] of origin.steps.entries()) {
     if (!snapshotNames.includes(step.name as string)) continue;
@@ -410,14 +423,17 @@ function knownGood(fromDir:string, outDir:string, options:{label?:string;snapsho
       captureStart: step.captureStart || origin.captureStart,
       captureEnd: step.captureEnd || origin.captureEnd });
   }
-  if(options.snapshots && selected.length!==options.snapshots.length)throw Error('Requested reference snapshot missing');
+  const selectedNames=selected.map(item=>item.name);
+  if(options.snapshots && selected.length!==options.snapshots.length)
+    throw Object.assign(Error('Requested reference snapshot missing'), {code:'REFERENCE_SNAPSHOT_MISSING',
+      missing:options.snapshots.filter(name=>!selectedNames.includes(name))});
   if (!selected.length) throw new Error('Reference needs a complete snapshot');
   const incidentId = randomUUID(), manifest = { schemaVersion: 1, incidentId,
     originIncidentId: origin.incidentId, toolVersion: require('../../package.json').version,
     profile: 'evidence', status: 'partial', captureStart: origin.captureStart, captureEnd: origin.captureEnd,
     integrations:[],privacy:{projection:'hashed identifiers and style strings; local reference',requiresManualReview:true},
-    createdAt: new Date().toISOString(), claim: 'caller-selected reference; business acceptance unverified',
-    selectedSnapshots:selected.map(item=>item.name),
+    createdAt: new Date().toISOString(), claim: referenceClaim,
+    selectedSnapshots:selectedNames,
     ...(options.label ? { label: options.label } : {}), steps: [] as Record<string,unknown>[] };
   fs.mkdirSync(path.resolve(outDir));
   try { for (const item of selected) {
