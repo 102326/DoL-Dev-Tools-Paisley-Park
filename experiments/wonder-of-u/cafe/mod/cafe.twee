@@ -1,0 +1,52 @@
+:: GE Rain Cafe [nobr]
+<<set $outside to 0>><<set $location to "town">><<effects>>
+<<set _rcDay to Math.floor(Time.date.timeStamp / 86400)>>
+<<set _rcClock to Time.hour * 60 + Time.minute>>
+<<set _rcLast to $geRainCafe>>
+<section class="ge-rain" aria-label="雨夜咖啡店">
+<header><small>商业街 · 末班车站旁</small><h2>雨夜咖啡店</h2></header>
+<<if _rcLast>>
+<div class="ge-rain-book">累计营业 <<= _rcLast.shifts>> 晚 · 共售 <<= _rcLast.cups>> 杯 · 净收入 £<<= _rcLast.net>></div>
+<<if _rcLast.day lt _rcDay and Time.hour gte 6 or _rcLast.day lt _rcDay - 1>>
+<p class="ge-rain-letter"><<if _rcLast.route is "stay">>吧台边多了一张老照片。阿梨把它装进木框，留了张便签。<br>“下次见面，讲讲窗边那张空椅子的故事吧。”<<else>>门缝里塞着一张新的末班车时刻表。最下面一行被蓝笔圈了起来。<br>“多亏你，昨晚赶上了。下次我们早点来。”<</if>></p>
+<</if>>
+<</if>>
+<<if _rcLast and _rcLast.day is _rcDay>>
+<div class="ge-rain-closed">
+<<if _rcLast.route is "stay">>
+你谢绝了外带单，坐到阿梨身边。纸袋里是一张泛黄的老照片。她指了指照片里歪着的招牌，又指了指门外。原来这就是你的咖啡店。<br>
+<strong>今晚售出 1 杯，净赚 £3。</strong>
+<<else>>
+两位客人攥着热咖啡跑向车站。等你擦干净台面，阿梨已经带着纸袋走了。桌上只剩下一道浅浅的杯印。<br>
+<strong>今晚售出 3 杯，净赚 £9。</strong>
+<</if>>
+<p>你翻过门上的牌子。今晚已经打烊，明早六点后再来看看吧。</p>
+</div>
+<<elseif _rcClock gte 1080 and _rcClock lte 1250>>
+<p>阿梨捧着刚点的咖啡，正要打开一个旧纸袋。门铃响了。两位客人探进头来，往车站的方向看了一眼。</p>
+<p>“两杯外带，还来得及吗？”</p>
+<div class="ge-rain-book">打烊前只够做一件事。每杯 £4，扣去 £1 材料费。两种选择都花 10 分钟。</div>
+<div class="ge-rain-choice" data-route="rush"><<link "接下外带单 · 3 杯" "GE Rain Cafe">><<geRainClose "rush">><</link>></div>
+<div class="ge-rain-choice" data-route="stay"><<link "坐下听阿梨说 · 1 杯" "GE Rain Cafe">><<geRainClose "stay">><</link>></div>
+<<else>>
+<p>桌面已经擦净，杯子倒扣在柜台上。每天 18:00 到 20:50，可以来接打烊前的最后一单。</p>
+<</if>>
+<footer><<link "回到商业街" "High Street">><</link>></footer>
+</section>
+
+:: GE Rain Cafe Shift [widget]
+<<widget "geRainClose">>
+  <<set _rcNow to Math.floor(Time.date.timeStamp / 86400)>>
+  <<set _rcMinutes to Time.hour * 60 + Time.minute>>
+  <<if passage() is "GE Rain Cafe" and (_args[0] is "rush" or _args[0] is "stay") and _rcMinutes gte 1080 and _rcMinutes lte 1250 and (!$geRainCafe or $geRainCafe.day lt _rcNow)>>
+    <<set _rcCount to _args[0] is "rush" ? 3 : 1>>
+    <<if !$geRainCafe>><<set $geRainCafe to {shifts:0, cups:0, net:0}>><</if>>
+    <<set $geRainCafe.day to _rcNow>>
+    <<set $geRainCafe.route to _args[0]>>
+    <<set $geRainCafe.shifts += 1>>
+    <<set $geRainCafe.cups += _rcCount>>
+    <<set $geRainCafe.net += _rcCount * 3>>
+    <<money `_rcCount * 300` "town">>
+    <<pass 10>>
+  <</if>>
+<</widget>>

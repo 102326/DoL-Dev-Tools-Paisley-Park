@@ -16,6 +16,10 @@
 
 这个小网页只演示选择的后果。数字、人物和场景都是示例。它不能装进游戏，没有读取存档，也没有验证 DoL 的经济平衡。
 
+## 想在 DoL 里经营这家店？
+
+Wonder of U 研究分支提供了[雨夜咖啡店 0.1.0 的安装说明和源码](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/research/wonder-of-u-loader-20261113/experiments/wonder-of-u/cafe/mod)。用 DoL 0.5.12.13 的 ModLoader 导入作品 ZIP，去商业街接最后一单。第二天早上再来，看看你昨晚的选择留下了什么。
+
 ## 我已经有自己的想法了
 
 直接讲自己的场景，跳过咖啡店。下面三句话任选一句开始，不需要填表。
