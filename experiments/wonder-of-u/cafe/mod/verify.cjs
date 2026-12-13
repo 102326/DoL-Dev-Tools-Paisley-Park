@@ -10,7 +10,11 @@ const { ChromeHost } = require('../../../../scripts/lib/chrome-host.cjs');
 const { snapshot: sourceSnapshot, targetIdentity } = require('../../../../scripts/lib/dev-receipt-store.cjs');
 const root = fs.realpathSync(path.resolve(__dirname,'../../../..'));
 const files = ['boot.json','cafe.css','cafe.twee','street.js'];
-const inputs = () => sourceSnapshot(root, [...files,'build.py','verify.cjs'].map(name =>
+const week = process.argv[3]==='--week';
+const studyFiles = week ? ['week.cjs','week-recipe.cjs','../../playtest.cjs',
+  '../../../../scripts/dol-dev.cjs','../../../../scripts/lib/game-project-provider.cjs',
+  '../../../../scripts/lib/game-goal.cjs','../../../../scripts/lib/game-runtime.cjs'] : [];
+const inputs = () => sourceSnapshot(root, [...files,'build.py','verify.cjs',...studyFiles].map(name =>
   path.relative(root,path.join(__dirname,name)).split(path.sep).join('/')));
 const legacyHash = 'd0b98a38c1fbd76e41a4a1fb87fb37108a2aa1a2d1a63d5f838ee0d235caabf7';
 const boot = require('./boot.json');
@@ -34,7 +38,8 @@ function artifact(filename, legacy=false) {
 async function main() {
   const source = inputs();
   const candidate = artifact(process.argv[2]);
-  const legacy = process.argv[3] ? artifact(process.argv[3],true) : null;
+  assert.ok(process.argv.length <= 4,'Choose either --week or an upgrade ZIP');
+  const legacy = !week && process.argv[3] ? artifact(process.argv[3],true) : null;
   assert.equal(digest(fs.readFileSync(file)), expectedGame);
   const base = path.resolve(__dirname,'../../../../artifacts');
   fs.mkdirSync(base,{recursive:true});
@@ -75,6 +80,8 @@ async function main() {
     routes:[...document.querySelectorAll('.ge-rain-choice a')].map(a=>a.parentNode.dataset.route),
     sign:document.querySelector('#ge-rain-door small:last-child')?.innerText,
     door:document.querySelectorAll('#ge-rain-door a').length,
+    story:document.querySelector('.ge-rain-closed')?.innerText,
+    letter:document.querySelector('.ge-rain-letter')?.innerText,
     text:document.querySelector('.ge-rain')?.innerText,errors:[...document.querySelectorAll('#passages .error')].map(e=>e.textContent.slice(0,120))
   })`);
   async function click(selector, text) {
@@ -117,7 +124,7 @@ async function main() {
     assert.deepEqual(loaded,{from:'IndexDB',version,js,css,shop:true,widget:true});
     await click('a,button','进入游戏');
   }
-  async function restore() {
+  async function restore(opening=false) {
     // DoL caches slot details per document. Refresh just like opening the load menu.
     const slot = await read(`(async()=>{
       const details=(await idb.getSaveDetails()).filter(s=>s.slot===1);
@@ -125,7 +132,8 @@ async function main() {
     })()`);
     assert.equal(slot,true,'Expected the isolated playtest slot');
     await read('idb.loadState(1)');
-    await wait("SugarCube.State.passage==='GE Rain Cafe' && V.geRainCafe?.route==='stay'");
+    await wait(opening ? "SugarCube.State.passage==='GE Rain Cafe' && !V.geRainCafe" :
+      "SugarCube.State.passage==='GE Rain Cafe' && V.geRainCafe?.route==='stay'");
     await delay(500);
     return snapshot();
   }
@@ -153,12 +161,26 @@ async function main() {
       assert.deepEqual(scene.errors,[]);
       return scene;
     }
+    // The week compares results inside the shop. Street events may legitimately hide
+    // the door, so only the first visit is a street access test. Never reroll a visit.
+    async function stageShop(minutes) {
+      assert.ok(minutes===750 || minutes===680);
+      const previous=await snapshot();
+      assert.equal(previous.passage,'GE Rain Cafe');
+      await read(`(()=>{Time.pass(${minutes}*60);SugarCube.Engine.play('GE Rain Cafe');return true})()`);
+      await delay(500);
+      const scene=await snapshot();
+      assert.equal(scene.passage,'GE Rain Cafe');
+      assert.deepEqual(scene.errors,[]);
+      assert.equal(scene.time,previous.time+minutes*60);
+      assert.deepEqual(scene.cafe,previous.cafe);
+      return scene;
+    }
     const signs=[];
     const now=await snapshot();
     const startScene=await visit(18*60+30-now.hour*60-now.minute,legacy?/^接单 18:00–20:50$/:/现在可接单/);
     record('opening',startScene);
     assert.deepEqual(startScene.routes,['rush','stay']);
-    await click('[data-route="stay"] a');
     function checkSale(before, after, route, cups) {
       assert.deepEqual(after.errors,[]);
       assert.equal(after.time-before.time,600);
@@ -172,6 +194,17 @@ async function main() {
       assert.match(after.text,new RegExp('净赚 £'+cups*3));
       assert.doesNotMatch(after.text,/木框|蓝笔/);
     }
+    if(week) {
+      const recipeSha256=digest(fs.readFileSync(require.resolve('./week-recipe.cjs')));
+      const verifyInputs=()=>assert.equal(inputs().sha256,source.sha256);
+      const totals=await require('./week.cjs').study({host,root,out,read,opening:startScene,stageShop,restore,
+        checkSale,snapshot,record,recipeSha256,verifyInputs});
+      await browser.assertBound();
+      record('summary',{totals,recipeSha256,version:boot.version,zip:digest(candidate.zip),
+        source:source.sha256,game:expectedGame,target:targetIdentity(host.record.target)});
+      return;
+    }
+    await click('[data-route="stay"] a');
     const stay=await snapshot();
     record('stay',stay);
     checkSale(startScene,stay,'stay',1);
