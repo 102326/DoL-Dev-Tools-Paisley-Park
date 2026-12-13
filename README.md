@@ -1,12 +1,14 @@
 # DoL Dev Tools — Gold Experience
 
-**8.0.0-alpha.2 · Wonder of U 创作预览版**　[当前范围](docs/CURRENT_STATUS.md) · [安装与升级](docs/SKILL_INSTALL.md) · [稳定版 7.2.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v7.2.0)
+**8.0.0-alpha.3 · Wonder of U 创作预览版**　[当前范围](docs/CURRENT_STATUS.md) · [安装与升级](docs/SKILL_INSTALL.md) · [稳定版 7.2.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v7.2.0)
 
 想做一个 DoL Mod，可以从一个选择开始。比如，打烊前最后十分钟，你会接下外带单，还是坐下来听一位熟客讲故事？
 
 **先玩一分钟。** 解压后双击 [examples/creator/cafe.html](examples/creator/cafe.html)，试试两个选择，看看第二天有什么不同。只用浏览器就够了。已有点子可以直接选「我有自己的想法」。已经在游戏里试过某个 Mod，可以选「反馈游戏里的 Mod」，写下遇到的情况和希望保留的部分。
 
-**把想法交给开发者或 Agent。** 保存为文本，或直接告诉对方最想改哪一处。拿到修改版再选「接着上次改」，打开旧文本，写下这次的取舍。网页不会发送内容，也不会自行生成安装包。可以请对方先做一小段能玩的内容，试过再决定下一步。[第一次做 Mod](docs/CREATOR.md)
+**把想法交给开发者或 Agent。** 点「带到下一轮」可以接着写。也可以保存为文本，或直接告诉对方最想改哪一处。拿到修改版再选「接着上次改」，打开旧文本，写下这次的取舍。网页不会发送内容，也不会自行生成安装包。可以请对方先做一小段能玩的内容，试过再决定下一步。[第一次做 Mod](docs/CREATOR.md)
+
+**比较长期玩法。** 咖啡店里每晚多赚 £6，连开七晚就会少听多少新故事？展开手记中的「连续开七晚」，看看游戏里的实际结果，再决定先改收益还是剧情。
 
 **接手已有工程。** Gold Experience 可以对照 Android 和 WebView 现场、独立 Chrome、源码和构建结果。已有研发回执时，在回执目录运行 `node "$CLI" dev-receipt resume --receipt . --format text`，其中 `$CLI` 指向本版解压目录的 `scripts/dol-dev.cjs`。[接手方法](docs/DEV_RECEIPT.md)
 
@@ -30,7 +32,7 @@
 
 ### 1. 解压并确认版本
 
-拿到 `DoL-Dev-Tools-8.0.0-alpha.2.zip` 后，用随包的 `SHA256SUMS.txt` 核对 SHA-256，解压到新目录。`artifact-manifest.json` 记录源码提交和包内文件，供需要追溯时查阅。保留现用 Tools、Skill 和执行记录，确认新包可用后再切换。
+拿到 `DoL-Dev-Tools-8.0.0-alpha.3.zip` 后，用随包的 `SHA256SUMS.txt` 核对 SHA-256，解压到新目录。`artifact-manifest.json` 记录源码提交和包内文件，供需要追溯时查阅。保留现用 Tools、Skill 和执行记录，确认新包可用后再切换。
 
 命令行要求 **Node.js 26.0.0+**。在实际 Tools 根目录运行：
 
@@ -39,7 +41,7 @@
 .\DoL-Dev.cmd --help
 ```
 
-版本输出应为 `8.0.0-alpha.2`，帮助首行应包含 `Wonder of U`。`Paisley-Park.cmd` 仍可使用；其它平台使用 `node scripts/dol-dev.cjs`。
+版本输出应为 `8.0.0-alpha.3`，帮助首行应包含 `Wonder of U`。`Paisley-Park.cmd` 仍可使用；其它平台使用 `node scripts/dol-dev.cjs`。
 
 ### 2. 选一个起点
 

@@ -50,6 +50,9 @@ test('creator notes preserve drafts and export only the selected context', {
     };
 
     await mode('demo');
+    await click('#week summary');
+    assert.match(await read('document.getElementById("week").innerText'),/£63[\s\S]*£21[\s\S]*£42/);
+    assert.equal(await text(),'');
     await click('#rush');
     assert.equal(await read('document.querySelector("#profit").textContent'),'9 枚');
     await click('#stay');
@@ -57,6 +60,7 @@ test('creator notes preserve drafts and export only the selected context', {
     assert.equal(await read('document.querySelector("#save").disabled'),true);
     await type('keep','保留纸袋');
     const demo = await text();
+    assert.doesNotMatch(demo,/£42|空椅子/);
     assert.match(demo,/不表示偏好.*接下外带单、坐下听她说/);
     await mode('idea');
     assert.equal(await text(),'');
@@ -83,6 +87,7 @@ test('creator notes preserve drafts and export only the selected context', {
     await mode('idea');
     assert.match(await text(),/送出第一封信/);
     await mode('game');
+    assert.equal(await read('document.getElementById("nextRound").disabled'),false);
     assert.equal(await text(),game);
     // Use the browser's file input and actual downloads. Never extract decisions from old text.
     const openNote = async file => {
@@ -104,7 +109,8 @@ test('creator notes preserve drafts and export only the selected context', {
     await openNote(path.join(downloads,saved[0]));
     assert.equal(await read('document.getElementById("before").value'),game);
     assert.equal(await read('document.getElementById("importNote").disabled'),true);
-    assert.equal(await read('document.getElementById("save").disabled'),true);
+    assert.equal(await text(),game);
+    assert.equal(await read('document.getElementById("nextRound").disabled'),true);
     await type('work','测试作品 0.1.2');
     await type('scene','门口能看到打烊时间');
     assert.doesNotMatch(await text(),/我的打算/);
@@ -121,6 +127,7 @@ test('creator notes preserve drafts and export only the selected context', {
     assert.doesNotMatch(review,/先放一放|保留这版|第一封信/);
     assert.equal(await read('document.querySelector("#record strong")===null'),true);
     await mode('game');
+    assert.equal(await read('document.getElementById("nextRound").disabled'),true);
     assert.equal(await text(),game);
     await mode('review');
     assert.equal(await text(),review);
@@ -151,12 +158,29 @@ test('creator notes preserve drafts and export only the selected context', {
     fixture = await connect(reopened.endpoint, 10000, undefined, reopened.targetId);
     await mode('review');
     assert.equal(await read('document.getElementById("before").value'),'');
+    await mode('idea');
+    await type('keep','自己的作品');
+    const original = await text();
+    await click('#nextRound');
+    assert.equal(await text(),original);
+    await type('before','');
     await openNote(path.join(downloads,next));
     assert.equal(await read('document.getElementById("before").value'),review);
-    assert.equal(await text(),'');
+    assert.equal(await text(),review);
     await type('scene','终版复核');
     assert.equal((await text()).split('我的打算').length,2);
     assert.ok((await text()).startsWith(review+'\n\n'));
+    await click('.choices button:first-child');
+    const second = await text();
+    await click('#nextRound');
+    assert.equal(await text(),second);
+    assert.equal(await read('document.querySelectorAll(".choices [aria-pressed=true]").length'),0);
+    assert.equal(await read('document.getElementById("scene").value'),'');
+    await type('idea','第三轮');
+    assert.equal((await text()).split('终版复核').length,2);
+    assert.ok((await text()).startsWith(second+'\n\n'));
+    await mode('idea');
+    assert.equal(await text(),original);
     assert.equal(await read('document.documentElement.scrollWidth <= innerWidth'),true);
   } finally {
     fixture?.close();

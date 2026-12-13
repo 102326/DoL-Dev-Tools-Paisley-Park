@@ -40,6 +40,9 @@
   input:focus { outline: 3px solid #f4bf78; outline-offset: 3px }
   .hint { color: #b6d1c5; margin-top: 0 }
   .actions button:first-child { background: #f4bf78; color: #232b24 }
+  details { margin: 0 0 24px; border: 1px solid #537069; border-radius: 8px; padding: 12px 18px }
+  summary { color: #f4bf78; font-weight: 600; cursor: pointer }
+  details strong { color: #f4bf78 }
   #previous { margin: 24px 0 }
   #loadStatus { color: #f4bf78 }
   #loadStatus:empty { display: none }
@@ -58,7 +61,7 @@
   @media (max-width: 700px) { section { grid-template-columns: 1fr } .options { gap: 8px } button { padding: 10px } }
 </style>
 <main>
-  <header><span>DoL 创作手记</span><small>Gold Experience · Alpha.2</small></header>
+  <header><span>DoL 创作手记</span><small>Gold Experience · Alpha.3</small></header>
   <nav aria-label="选择起点">
     <button data-mode="demo" aria-pressed="true">试玩咖啡店</button>
     <button data-mode="idea" aria-pressed="false">我有自己的想法</button>
@@ -101,6 +104,13 @@
       <div id="morning" hidden><hr><b>第二天早上</b><p id="tomorrow"></p></div>
     </aside>
   </section>
+  <details id="week">
+    <summary>连续开七晚，会发生什么？（含剧透）</summary>
+    <p>每晚都接外带，七晚净赚 <strong>£63</strong>。每晚都听阿梨说，七晚净赚 <strong>£21</strong>。两边都花了 70 分钟营业。</p>
+    <p>差了 £42。还有个细节容易错过：选同一条路，从第二晚起，打烊时的对白和次晨的回信就跟第一晚一样了。阿梨说下次要讲那把空椅子的故事，到第七晚也没讲。</p>
+    <p>如果只能改一处，你想让阿梨接着讲，还是让店里的生意有点新变化？也可以保留原样。</p>
+    <small>来自 Windows 上 DoL 0.5.12.13 和雨夜咖啡店 0.1.1 的两组游戏实测。每组读取同一份测试存档，按指定时间进店。只比较店内玩法，未计正常赶路、休息和生活开销。网页不会在你的游戏里执行这些操作。</small>
+  </details>
   </div>
   <div id="feedback">
     <h2 id="noteTitle">这一晚，你想改哪里？</h2>
@@ -130,6 +140,7 @@
     <div class="actions">
       <button id="save">保存为文本</button>
       <button id="select">选中整段记录</button>
+      <button id="nextRound">带到下一轮</button>
     </div>
     <p id="share" role="status"></p>
     <small>把文本或文件发给帮你做 Mod 的人或 Agent。不要附上账号、存档或私人路径。你也可以直接聊天，不用填表。</small>
@@ -217,6 +228,10 @@
   }
   let mode = 'demo';
   const draftKeys = ['work','scene','keep','idea'];
+  function reviewBusy() {
+    return reading || !!previous.value.trim() || drafts.get('review')?.some(v => v.trim()) ||
+      decisions.some(item => item.getAttribute('aria-pressed') === 'true');
+  }
   function updateRecord() {
     const view = modes[mode];
     const lines = [view.source];
@@ -238,12 +253,21 @@
     }
     const empty = !selected && !draftKeys.some(id => byId(id).value.trim());
     if (review) picker.disabled = reading || !!previous.value.trim() || !empty;
+    const occupied = !review && reviewBusy();
+    const advance = byId('nextRound');
+    advance.disabled = !!occupied || empty || (review && (reading || !previous.value.trim()));
+    advance.textContent = occupied ? '接续页已有草稿' : '带到下一轮';
     const waiting = review && (reading || !previous.value.trim());
     byId('save').disabled = byId('select').disabled = empty || waiting;
     byId('share').textContent = waiting ? (empty ? '先打开旧手记或写下上次的想法。' : '已有本轮意见，请把上次的想法粘贴到上方。') :
       empty ? (review ? '补充这次的意见后就能保存。' : '写下想法后就能保存。') : '';
     const prefix = review ? previous.value.trimEnd() + '\n\n────────────\n\n' : '';
     byId('record').textContent = empty || waiting ? '' : prefix + lines.join('\n\n');
+    if (review && empty && !waiting) {
+      byId('save').disabled = byId('select').disabled = false;
+      byId('record').textContent = previous.value;
+      byId('share').textContent = '目前只有上次的内容。可以直接保存，也可以补充意见。';
+    }
   }
   function switchTo(next) {
     drafts.set(mode, draftKeys.map(id => byId(id).value));
@@ -272,6 +296,18 @@
   for (const button of document.querySelectorAll('[data-mode]')) {
     button.addEventListener('click', () => switchTo(button.dataset.mode));
   }
+  byId('nextRound').addEventListener('click', () => {
+    const note = byId('record').textContent;
+    if (!note || reading || (mode !== 'review' && reviewBusy())) return;
+    if (mode !== 'review') switchTo('review');
+    previous.value = note;
+    for (const id of draftKeys) byId(id).value = '';
+    for (const item of decisions) item.setAttribute('aria-pressed','false');
+    byId('loadStatus').textContent = '已带入上次的记录。只保存在本页，关闭前请保存文本。';
+    updateRecord();
+    previous.scrollTop = previous.scrollHeight;
+    byId('work').focus();
+  });
   for (const [id, ending] of Object.entries(endings)) {
     const button = byId(id);
     button.addEventListener('click', () => {

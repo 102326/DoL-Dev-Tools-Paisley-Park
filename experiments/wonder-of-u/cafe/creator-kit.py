@@ -21,13 +21,13 @@ with TemporaryDirectory() as tmp:
 
 files = {
     '先读我.txt': (here / '先读我.txt').read_text(encoding='utf-8').encode('utf-8-sig'),
-    '创作手记.html': (repo / 'examples/creator/cafe.html').read_bytes(),
+    '创作手记.html': (repo / 'examples/creator/cafe.html').read_text(encoding='utf-8').encode('utf-8'),
     package: data,
-    '作品工程/作品接续.md': (here / '作品接续.md').read_bytes(),
-    '作品工程/LICENSE': (repo / 'LICENSE').read_bytes(),
+    '作品工程/作品接续.md': (here / '作品接续.md').read_text(encoding='utf-8').encode('utf-8'),
+    '作品工程/LICENSE': (repo / 'LICENSE').read_text(encoding='utf-8').encode('utf-8'),
 }
 for name in ('boot.json', 'street.js', 'cafe.css', 'cafe.twee', 'build.py'):
-    files['作品工程/' + name] = (mod / name).read_bytes()
+    files['作品工程/' + name] = (mod / name).read_text(encoding='utf-8').encode('utf-8')
 with ZipFile(out, 'x') as archive:
     for name, content in files.items():
         info = ZipInfo(name)
