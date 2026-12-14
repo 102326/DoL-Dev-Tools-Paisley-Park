@@ -1,0 +1,12 @@
+{
+  "name": "GELostDesk",
+  "nickName": { "cn": "旧车站失物招领处", "en": "Station Lost Property" },
+  "version": "0.1.0",
+  "scriptFileList": ["desk.js"],
+  "imgFileList": [],
+  "styleFileList": ["desk.css"],
+  "tweeFileList": ["desk.twee"],
+  "dependenceInfo": [
+    { "modName": "GameVersion", "version": "=0.5.12.13" }
+  ]
+}
