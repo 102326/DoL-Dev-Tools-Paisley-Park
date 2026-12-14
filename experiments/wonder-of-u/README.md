@@ -2,6 +2,8 @@
 
 当前方向见 [8.0 创作者计划](CREATOR_PLAN.md)，重点验证没有编程基础的作者能否参与设计、试玩、修改和长期维护。下文保留各次技术实验的适用范围。
 
+[Windows 接续任务书](WINDOWS_CREATOR_HANDOFF.md)包含两份候选包的重建命令、商业街中断复查、失物招领原生验证和作者复评步骤。
+
 ## 2026-12-14 · Mac 中性接续
 
 从 `726945a8` 的 Alpha.3 继续。可打开[门牌改版对照](../../examples/creator/cafe.html)或[失物招领试作](lost-found/README.md)。后者附 Windows 候选包构建与验收步骤。商业街首次中断的补证见[咖啡店复查](cafe/mod/README.md#商业街入口复查)。
