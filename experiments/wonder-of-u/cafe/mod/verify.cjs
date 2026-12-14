@@ -10,11 +10,13 @@ const { ChromeHost } = require('../../../../scripts/lib/chrome-host.cjs');
 const { snapshot: sourceSnapshot, targetIdentity } = require('../../../../scripts/lib/dev-receipt-store.cjs');
 const root = fs.realpathSync(path.resolve(__dirname,'../../../..'));
 const files = ['boot.json','cafe.css','cafe.twee','street.js'];
-const week = process.argv[3]==='--week';
+const streetWeek = process.argv[3] === '--street-week';
+const week = streetWeek || process.argv[3] === '--week';
+const { visitStreet, classify } = require('./street-check.cjs');
 const studyFiles = week ? ['week.cjs','week-recipe.cjs','../../playtest.cjs',
   '../../../../scripts/dol-dev.cjs','../../../../scripts/lib/game-project-provider.cjs',
   '../../../../scripts/lib/game-goal.cjs','../../../../scripts/lib/game-runtime.cjs'] : [];
-const inputs = () => sourceSnapshot(root, [...files,'build.py','verify.cjs',...studyFiles].map(name =>
+const inputs = () => sourceSnapshot(root, [...files,'build.py','verify.cjs','street-check.cjs',...studyFiles].map(name =>
   path.relative(root,path.join(__dirname,name)).split(path.sep).join('/')));
 const legacyHash = 'd0b98a38c1fbd76e41a4a1fb87fb37108a2aa1a2d1a63d5f838ee0d235caabf7';
 const boot = require('./boot.json');
@@ -147,9 +149,18 @@ async function main() {
     await click('a[data-passage="Bedroom"]');
     await wait("SugarCube.State.passage==='Bedroom'");
     // Stage each visit with the game clock and explicit travel. No player save or existing profile is used.
+    let visitNumber = 0;
     async function visit(minutes, expectedSign) {
-      assert.equal(await read(`(()=>{if(${minutes}<0)return false;Time.pass(${minutes}*60);V.eventskip=1;SugarCube.Engine.play('High Street');return true})()`),true);
-      await delay(500);
+      assert.ok(Number.isSafeInteger(minutes) && minutes >= 0);
+      if (streetWeek) {
+        const trace = await read('(' + visitStreet.toString() + ')(' + minutes + ')');
+        const result = classify(trace);
+        record('street-' + (++visitNumber), { result, trace, minutes, target: targetIdentity(host.record.target) });
+        assert.equal(result, 'visible', 'Inspect street-' + visitNumber + '.json before continuing');
+      } else {
+        await read(`(()=>{Time.pass(${minutes}*60);V.eventskip=1;SugarCube.Engine.play('High Street');return true})()`);
+        await delay(500);
+      }
       const street=await snapshot();
       assert.equal(street.passage,'High Street');
       assert.equal(street.door,1);
@@ -162,14 +173,19 @@ async function main() {
       return scene;
     }
     // The week compares results inside the shop. Street events may legitimately hide
-    // the door, so only the first visit is a street access test. Never reroll a visit.
+    // the door. The separate street study stops on its first missing entrance.
     async function stageShop(minutes) {
       assert.ok(minutes===750 || minutes===680);
       const previous=await snapshot();
       assert.equal(previous.passage,'GE Rain Cafe');
-      await read(`(()=>{Time.pass(${minutes}*60);SugarCube.Engine.play('GE Rain Cafe');return true})()`);
-      await delay(500);
-      const scene=await snapshot();
+      let scene;
+      if (streetWeek && minutes === 750) {
+        scene = await visit(minutes, /现在可接单/);
+      } else {
+        await read(`(()=>{Time.pass(${minutes}*60);SugarCube.Engine.play('GE Rain Cafe');return true})()`);
+        await delay(500);
+        scene = await snapshot();
+      }
       assert.equal(scene.passage,'GE Rain Cafe');
       assert.deepEqual(scene.errors,[]);
       assert.equal(scene.time,previous.time+minutes*60);
@@ -200,7 +216,7 @@ async function main() {
       const totals=await require('./week.cjs').study({host,root,out,read,opening:startScene,stageShop,restore,
         checkSale,snapshot,record,recipeSha256,verifyInputs});
       await browser.assertBound();
-      record('summary',{totals,recipeSha256,version:boot.version,zip:digest(candidate.zip),
+      record('summary',{access:streetWeek?'street-evenings':'in-shop',totals,recipeSha256,version:boot.version,zip:digest(candidate.zip),
         source:source.sha256,game:expectedGame,target:targetIdentity(host.record.target)});
       return;
     }
@@ -254,7 +270,7 @@ async function main() {
     record('signs',signs);
     record('summary',{upgrade:!!legacy,version:boot.version,zip:digest(candidate.zip),sameNightGuard:true,dawn:true,twoRoutes:true,slotRestored:true});
   } catch(e) {
-    if(browser && host) record('failure',await snapshot().catch(()=>null));
+    if(browser && host) record('failure',await snapshot().catch(()=>({observation:'unavailable'})));
     throw e;
   } finally { await stop(); }
 }

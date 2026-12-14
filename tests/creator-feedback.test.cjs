@@ -50,6 +50,13 @@ test('creator notes preserve drafts and export only the selected context', {
     };
 
     await mode('demo');
+    await click('#signPreview summary');
+    for (const [id, expected] of [['late','错过末单'],['closed','今晚已打烊'],['morning','可进店看回信'],['open','现在可接单']]) {
+      await click('[data-sign="'+id+'"]');
+      assert.match(await read('document.getElementById("newSign").textContent'),new RegExp(expected));
+      assert.equal(await text(),'');
+    }
+    await click('#signPreview summary');
     await click('#week summary');
     assert.match(await read('document.getElementById("week").innerText'),/£63[\s\S]*£21[\s\S]*£42/);
     assert.equal(await text(),'');
@@ -106,6 +113,17 @@ test('creator notes preserve drafts and export only the selected context', {
     await openNote(invalid);
     assert.match(await read('document.getElementById("loadStatus").textContent'),/没有读到/);
     assert.equal(await text(),'');
+    const boundary = path.join(dir,'boundary.txt');
+    fs.writeFileSync(boundary,'x'.repeat(4*1024*1024-3),'utf8');
+    await openNote(boundary);
+    assert.equal(await read('document.getElementById("save").disabled'),false);
+    await type('idea','继续');
+    assert.equal(await read('document.getElementById("save").disabled'),true);
+    assert.equal(await read('document.getElementById("nextRound").disabled'),true);
+    assert.equal(await read('document.getElementById("select").disabled'),false);
+    assert.match(await read('document.getElementById("share").textContent'),/4 MB/);
+    await type('idea','');
+    await type('before','');
     await openNote(path.join(downloads,saved[0]));
     assert.equal(await read('document.getElementById("before").value'),game);
     assert.equal(await read('document.getElementById("importNote").disabled'),true);

@@ -43,14 +43,19 @@
   details { margin: 0 0 24px; border: 1px solid #537069; border-radius: 8px; padding: 12px 18px }
   summary { color: #f4bf78; font-weight: 600; cursor: pointer }
   details strong { color: #f4bf78 }
+  .sign-times button { font-size: .94rem }
+  #signPreview .signs { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)) }
+  .signs p { margin: 0; padding: 14px 18px; border-left: 3px solid #81a198; background: #183632 }
+  .signs p:last-child { border-color: #f4bf78 }
+  .signs b { display: block; color: #f4bf78 }
   #previous { margin: 24px 0 }
   #loadStatus { color: #f4bf78 }
   #loadStatus:empty { display: none }
   input::file-selector-button { font: inherit; background: #f7e8c8; color: #232b24; border: 0; padding: 5px 10px; border-radius: 4px }
   fieldset { padding: 0; border: 0; margin: 16px 0 }
   legend { padding: 0 }
-  .choices { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 }
-  .choices button { padding: 8px 12px }
+  .choices, .sign-times { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 }
+  .choices button, .sign-times button { padding: 8px 12px }
   #feedback { border-top: 1px solid #537069; padding-top: 10px }
   #record:empty { display: none }
   #share { color: #f4bf78; min-height: 1.7em; margin: 0 }
@@ -104,6 +109,21 @@
       <div id="morning" hidden><hr><b>第二天早上</b><p id="tomorrow"></p></div>
     </aside>
   </section>
+  <details id="signPreview">
+    <summary>改版对照 · 站在门口，能看出还接不接单吗？</summary>
+    <p>试试在不同时间路过店门。对比首版和开发者试改的门牌。</p>
+    <div class="sign-times" role="group" aria-label="选择路过店门的时刻">
+      <button data-sign="open" aria-pressed="false">18:30 · 还没接单</button>
+      <button data-sign="closed" aria-pressed="true">18:40 · 已结账</button>
+      <button data-sign="late" aria-pressed="false">20:51 · 没赶上</button>
+      <button data-sign="morning" aria-pressed="false">次晨 06:00</button>
+    </div>
+    <div class="signs">
+      <p><b>0.1.0</b>接单 18:00–20:50</p>
+      <p><b>0.1.1</b>接单 18:00–20:50<br><span id="newSign" aria-live="polite"></span></p>
+    </div>
+    <p>哪句话帮你做了决定？还想知道什么？可以写在下方。这里演示门牌文字，游戏内的显示效果还要进游戏确认。</p>
+  </details>
   <details id="week">
     <summary>连续开七晚，会发生什么？（含剧透）</summary>
     <p>每晚都接外带，七晚净赚 <strong>£63</strong>。每晚都听阿梨说，七晚净赚 <strong>£21</strong>。两边都花了 70 分钟营业。</p>
@@ -160,13 +180,26 @@
       tomorrow: '阿梨带来一只相框。你们把老照片挂在了吧台旁。'
     }
   };
+  const signs = {
+    open: '现在可接单',
+    closed: '今晚已打烊，明早 06:00 可看回信，明晚 18:00 再接单',
+    late: '已错过末单，明晚 18:00 再来',
+    morning: '今晚 18:00 开始接单 · 可进店看回信'
+  };
+  const signButtons = document.querySelectorAll('[data-sign]');
+  function showSign(key) {
+    for (const button of signButtons) button.setAttribute('aria-pressed', String(button.dataset.sign === key));
+    byId('newSign').textContent = signs[key];
+  }
+  for (const button of signButtons) button.addEventListener('click', () => showSign(button.dataset.sign));
+  showSign('closed');
   const tried = new Set();
   const modes = {
     demo: {
       title: '这一晚，你想改哪里？',
       prompt: '少赚六枚硬币听完这个故事，你觉得值吗？',
       keep: '想保留什么？', idea: '只改一件事，你希望下次有什么不同？',
-      example: '比如，我希望那张照片在下次开店时派上用场。', source: '雨夜咖啡店 · 独立网页草稿 2'
+      example: '比如，我希望那张照片在下次开店时派上用场。', source: '雨夜咖啡店 · 独立网页草稿 3'
     },
     idea: {
       title: '你希望玩家记住哪个瞬间？',
@@ -188,10 +221,16 @@
       source: 'DoL Mod · 这次的意见'
     }
   };
+  function updatePrompt() {
+    const comparing = mode === 'demo' && byId('signPreview').open;
+    byId('prompt').textContent = comparing ? '在门口能看懂什么时候再来吗？也可以只写这晚的体验。' : modes[mode].prompt;
+  }
+  byId('signPreview').addEventListener('toggle', updatePrompt);
   const drafts = new Map();
   const previous = byId('before');
   const picker = byId('importNote');
   const decisions = [...byId('decision').querySelectorAll('button')];
+  const maxNoteBytes = 4 * 1024 * 1024;
   let reading = false;
   previous.addEventListener('input', () => { byId('loadStatus').textContent = ''; });
   picker.addEventListener('change', async () => {
@@ -199,7 +238,7 @@
     picker.value = '';
     if (!file || picker.disabled) return;
     const message = byId('loadStatus');
-    if (!/\.txt$/i.test(file.name) || file.size > 4 * 1024 * 1024) {
+    if (!/\.txt$/i.test(file.name) || file.size > maxNoteBytes) {
       message.textContent = '请选择 4 MB 以内的 .txt 手记，或只粘贴需要的几句。';
       return;
     }
@@ -261,12 +300,18 @@
     byId('save').disabled = byId('select').disabled = empty || waiting;
     byId('share').textContent = waiting ? (empty ? '先打开旧手记或写下上次的想法。' : '已有本轮意见，请把上次的想法粘贴到上方。') :
       empty ? (review ? '补充这次的意见后就能保存。' : '写下想法后就能保存。') : '';
-    const prefix = review ? previous.value.trimEnd() + '\n\n────────────\n\n' : '';
+    const prefix = review ? previous.value + '\n\n────────────\n\n' : '';
     byId('record').textContent = empty || waiting ? '' : prefix + lines.join('\n\n');
     if (review && empty && !waiting) {
       byId('save').disabled = byId('select').disabled = false;
       byId('record').textContent = previous.value;
       byId('share').textContent = '目前只有上次的内容。可以直接保存，也可以补充意见。';
+    }
+    // The UTF-8 download includes a three-byte BOM. Ensure every saved file can be opened again.
+    const note = byId('record').textContent;
+    if (note.length > (maxNoteBytes - 3) / 3 && new Blob(['\uFEFF', note]).size > maxNoteBytes) {
+      byId('save').disabled = advance.disabled = true;
+      byId('share').textContent = '记录超过 4 MB，无法再次导入。请选中整段记录复制备份，再精简文字。';
     }
   }
   function switchTo(next) {
@@ -286,7 +331,7 @@
     byId('scene').placeholder = review ? '例如，现在路过店门就知道打烊了。' : '可以说一下设备或游戏版本。如果试过修改版，也说说哪里变好了。';
     byId('saveHint').textContent = (review ? '保存的新文件包括上次的记录和这次的意见，分享前请检查全文。' : '写一处就可以。只保存当前页签的内容。') + '关闭或刷新前记得保存，页面不会上传记录。';
     byId('noteTitle').textContent = view.title;
-    byId('prompt').textContent = view.prompt;
+    updatePrompt();
     byId('keepLabel').textContent = view.keep;
     byId('ideaLabel').textContent = view.idea;
     byId('idea').placeholder = view.example;
@@ -343,6 +388,6 @@
     selection.addRange(range);
     byId('share').textContent = '已选中。请复制后发给对方。';
   });
-  switchTo('demo');
+  switchTo(location.hash === '#idea' ? 'idea' : 'demo');
 </script>
 </html>
