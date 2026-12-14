@@ -57,6 +57,9 @@
   .choices, .sign-times { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 }
   .choices button, .sign-times button { padding: 8px 12px }
   #feedback { border-top: 1px solid #537069; padding-top: 10px }
+  #record.long-note, #before.long-note {
+    white-space: pre; overflow-wrap: normal; overflow: auto; max-height: 40vh;
+  }
   #record:empty { display: none }
   #share { color: #f4bf78; min-height: 1.7em; margin: 0 }
   textarea { width: 100%; padding: 12px; margin: 8px 0; background: #0e211f; resize: vertical }
@@ -231,6 +234,7 @@
   const picker = byId('importNote');
   const decisions = [...byId('decision').querySelectorAll('button')];
   const maxNoteBytes = 4 * 1024 * 1024;
+  const wrapLimit = 65536;
   let reading = false;
   previous.addEventListener('input', () => { byId('loadStatus').textContent = ''; });
   picker.addEventListener('change', async () => {
@@ -300,15 +304,21 @@
     byId('save').disabled = byId('select').disabled = empty || waiting;
     byId('share').textContent = waiting ? (empty ? '先打开旧手记或写下上次的想法。' : '已有本轮意见，请把上次的想法粘贴到上方。') :
       empty ? (review ? '补充这次的意见后就能保存。' : '写下想法后就能保存。') : '';
-    const prefix = review ? previous.value + '\n\n────────────\n\n' : '';
-    byId('record').textContent = empty || waiting ? '' : prefix + lines.join('\n\n');
+    let note = '';
     if (review && empty && !waiting) {
+      note = previous.value;
       byId('save').disabled = byId('select').disabled = false;
-      byId('record').textContent = previous.value;
       byId('share').textContent = '目前只有上次的内容。可以直接保存，也可以补充意见。';
+    } else if (!empty && !waiting) {
+      const prefix = review ? previous.value + '\n\n────────────\n\n' : '';
+      note = prefix + lines.join('\n\n');
     }
+    // Avoid laying out megabytes of wrapped text on every keystroke.
+    const record = byId('record');
+    record.classList.toggle('long-note', note.length > wrapLimit);
+    previous.classList.toggle('long-note', previous.textLength > wrapLimit);
+    record.textContent = note;
     // The UTF-8 download includes a three-byte BOM. Ensure every saved file can be opened again.
-    const note = byId('record').textContent;
     if (note.length > (maxNoteBytes - 3) / 3 && new Blob(['\uFEFF', note]).size > maxNoteBytes) {
       byId('save').disabled = advance.disabled = true;
       byId('share').textContent = '记录超过 4 MB，无法再次导入。请选中整段记录复制备份，再精简文字。';

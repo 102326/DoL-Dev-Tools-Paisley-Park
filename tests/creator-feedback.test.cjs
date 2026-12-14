@@ -116,6 +116,8 @@ test('creator notes preserve drafts and export only the selected context', {
     const boundary = path.join(dir,'boundary.txt');
     fs.writeFileSync(boundary,'x'.repeat(4*1024*1024-3),'utf8');
     await openNote(boundary);
+    assert.equal(await read('document.documentElement.scrollWidth <= innerWidth'), true);
+    assert.equal(await read('document.querySelector("#record").textContent.length'),4*1024*1024-3);
     assert.equal(await read('document.getElementById("save").disabled'),false);
     await type('idea','继续');
     assert.equal(await read('document.getElementById("save").disabled'),true);
