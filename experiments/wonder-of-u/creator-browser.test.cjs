@@ -113,8 +113,11 @@ test('street diagnostics distinguish missing anchors from late travel and remove
   for (const [scenario, reason] of [['absent','travel-anchor-absent'],['late','travel-anchor-appeared-late'],
     ['removed','door-changed-after-render'],['normal','visible']]) {
     await read('window.scenario=' + JSON.stringify(scenario));
+    await read('Object.assign(V,{stressmax:100,stress:' + (scenario === 'absent' ? 100 : 20) + '})');
     const trace = await read('(' + visitStreet.toString() + ')(0)');
     assert.equal(classify(trace), reason);
+    assert.deepEqual(trace.before, { stressLimit: scenario === 'absent', daylightRestriction: null });
+    assert.deepEqual(trace.events[0].gates, trace.before);
     assert.equal(await read('listenerCount()'), 2);
     assert.equal(await read('document.querySelectorAll("#ge-lost-door").length'), ['absent','late'].includes(scenario) ? 0 : 1);
   }

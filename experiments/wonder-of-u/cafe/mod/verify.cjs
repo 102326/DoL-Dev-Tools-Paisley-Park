@@ -5,8 +5,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
-const pc = require('../../../../scripts/lib/pc-session.cjs');
-const { ChromeHost } = require('../../../../scripts/lib/chrome-host.cjs');
+const { session, expectedGame } = require('../../creator-session.cjs');
 const { snapshot: sourceSnapshot, targetIdentity } = require('../../../../scripts/lib/dev-receipt-store.cjs');
 const root = fs.realpathSync(path.resolve(__dirname,'../../../..'));
 const files = ['boot.json','cafe.css','cafe.twee','street.js'];
@@ -16,13 +15,12 @@ const { visitStreet, classify } = require('./street-check.cjs');
 const studyFiles = week ? ['week.cjs','week-recipe.cjs','../../playtest.cjs',
   '../../../../scripts/dol-dev.cjs','../../../../scripts/lib/game-project-provider.cjs',
   '../../../../scripts/lib/game-goal.cjs','../../../../scripts/lib/game-runtime.cjs'] : [];
-const inputs = () => sourceSnapshot(root, [...files,'build.py','verify.cjs','street-check.cjs',...studyFiles].map(name =>
+const inputs = () => sourceSnapshot(root, [...files,'build.py','verify.cjs','../../creator-session.cjs','street-check.cjs',...studyFiles].map(name =>
   path.relative(root,path.join(__dirname,name)).split(path.sep).join('/')));
 const legacyHash = 'd0b98a38c1fbd76e41a4a1fb87fb37108a2aa1a2d1a63d5f838ee0d235caabf7';
 const boot = require('./boot.json');
 const { GE_CAFE_GAME: file, GE_CAFE_CHROME: chrome } = process.env;
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
-const expectedGame = '0e804505ee6829170936922efce86669387ea17522cd1a3c89c9058edde4e6f8';
 const sha = name => digest(fs.readFileSync(path.join(__dirname, name),'utf8').replaceAll('\r\n','\n'));
 function artifact(filename, legacy=false) {
   const zip = fs.readFileSync(filename);
@@ -51,31 +49,8 @@ async function main() {
     fs.writeFileSync(path.join(out,name+'.json'), JSON.stringify(data,null,2), {flag:'wx'});
     console.log(name,data.cafe ?? (data.passage ? data.passage : data));
   };
-  let host, browser;
-  const read = expr => browser.evaluate(expr);
-  const wait = async expr => {
-    const deadline = Date.now()+60000;
-    do {
-      if (await read(expr) === true) return;
-      await delay(200);
-    } while(Date.now()<deadline);
-    throw Error('Not ready: '+expr);
-  };
-  async function start(name, previous) {
-    host = await pc.start({file,chrome,port:'19486',mode:'headless',out:path.join(out,name),'resume-from':previous?.hostFile});
-    browser = await new ChromeHost(host.record.target,{timeoutMs:10000}).open();
-    if(previous) {
-      assert.equal(host.record.target.profileId,previous.record.target.profileId);
-      assert.notEqual(host.record.target.document.uniqueContextId,previous.record.target.document.uniqueContextId);
-    }
-    assert.equal(JSON.parse(fs.readFileSync(path.join(out,name,'resources.json'))).inventory[0].sha256,expectedGame);
-    await wait("window.SugarCube?.State?.passage==='Start' && document.querySelector('#settingsStart')!==null");
-    await delay(500);
-  }
-  async function stop() {
-    browser?.close();
-    if (host) {const running=host; host=null; await running.stop();}
-  }
+  const game = session({file,chrome,port:'19486',out});
+  const { read, wait, click, start, stop } = game;
   const snapshot = () => read(`({
     passage:SugarCube.State.passage, location:V.location, time:Time.date.timeStamp,
     hour:Time.hour, minute:Time.minute, money:V.money, cafe:V.geRainCafe??null,
@@ -86,17 +61,11 @@ async function main() {
     letter:document.querySelector('.ge-rain-letter')?.innerText,
     text:document.querySelector('.ge-rain')?.innerText,errors:[...document.querySelectorAll('#passages .error')].map(e=>e.textContent.slice(0,120))
   })`);
-  async function click(selector, text) {
-    const ok=await read(`(()=>{const hits=[...document.querySelectorAll(${JSON.stringify(selector)})].filter(a=>a.getClientRects().length && (!${JSON.stringify(text)} || a.textContent.trim()===${JSON.stringify(text)}));
-      if(hits.length!==1)return hits.length;hits[0].click();return true})()`);
-    assert.equal(ok,true,'Expected one visible control: '+selector+' '+(text??'')+' got '+ok);
-    await delay(500);
-  }
   async function install(pkg, upgrade=false) {
     const {zip,version,js,css} = pkg;
     const label = upgrade?'upgrade':'initial';
     assert.equal(inputs().sha256,source.sha256);
-    record(label+'-intent',{game:expectedGame,zip:digest(zip),version,target:targetIdentity(host.record.target)});
+    record(label+'-intent',{game:expectedGame,zip:digest(zip),version,target:targetIdentity(game.host.record.target)});
     const installed = await read(`(async()=>{
       const c=modUtils.getModLoadController(), bytes='${zip.toString('base64')}';
       const names=await c.listModIndexDB(), saves=await idb.getSaveDetails();
@@ -113,16 +82,14 @@ async function main() {
     })()`);
     record(label+'-list',{installed});
     assert.deepEqual(installed,[boot.name]);
-    const first=host;
-    await stop();
-    await start(upgrade?'upgraded':'play',first);
+    await start(upgrade?'upgraded':'play');
     const loaded=await read(`(async()=>{
       const info=modUtils.getModAndFromInfo('GERainCafe'),c=info?.mod?.cache;
       const hash=async items=>{if(items?.length!==1)return null;return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(items[0].content))),v=>v.toString(16).padStart(2,'0')).join('')};
       return {from:info?.from,version:info?.mod?.version,js:await hash(c?.scriptFileItems?.items),css:await hash(c?.styleFileItems?.items),
         shop:SugarCube.Story.has('GE Rain Cafe'),widget:SugarCube.Macro.has('geRainClose')};
     })()`);
-    record(label+'-loaded',{...loaded,target:targetIdentity(host.record.target)});
+    record(label+'-loaded',{...loaded,target:targetIdentity(game.host.record.target)});
     assert.deepEqual(loaded,{from:'IndexDB',version,js,css,shop:true,widget:true});
     await click('a,button','进入游戏');
   }
@@ -143,11 +110,7 @@ async function main() {
     record('source',source);
     await start('install');
     await install(legacy??candidate);
-    await click('#passages a,#passages button','开始游戏！');
-    await wait("SugarCube.State.passage==='Start2'");
-    await click('a[data-passage="Orphanage Intro"]');
-    await click('a[data-passage="Bedroom"]');
-    await wait("SugarCube.State.passage==='Bedroom'");
+    await game.begin();
     // Stage each visit with the game clock and explicit travel. No player save or existing profile is used.
     let visitNumber = 0;
     async function visit(minutes, expectedSign) {
@@ -155,7 +118,7 @@ async function main() {
       if (streetWeek) {
         const trace = await read('(' + visitStreet.toString() + ')(' + minutes + ')');
         const result = classify(trace);
-        record('street-' + (++visitNumber), { result, trace, minutes, target: targetIdentity(host.record.target) });
+        record('street-' + (++visitNumber), { result, trace, minutes, target: targetIdentity(game.host.record.target) });
         assert.equal(result, 'visible', 'Inspect street-' + visitNumber + '.json before continuing');
       } else {
         await read(`(()=>{Time.pass(${minutes}*60);V.eventskip=1;SugarCube.Engine.play('High Street');return true})()`);
@@ -213,11 +176,11 @@ async function main() {
     if(week) {
       const recipeSha256=digest(fs.readFileSync(require.resolve('./week-recipe.cjs')));
       const verifyInputs=()=>assert.equal(inputs().sha256,source.sha256);
-      const totals=await require('./week.cjs').study({host,root,out,read,opening:startScene,stageShop,restore,
+      const totals=await require('./week.cjs').study({host:game.host,root,out,read,opening:startScene,stageShop,restore,
         checkSale,snapshot,record,recipeSha256,verifyInputs});
-      await browser.assertBound();
+      await game.browser.assertBound();
       record('summary',{access:streetWeek?'street-evenings':'in-shop',totals,recipeSha256,version:boot.version,zip:digest(candidate.zip),
-        source:source.sha256,game:expectedGame,target:targetIdentity(host.record.target)});
+        source:source.sha256,game:expectedGame,target:targetIdentity(game.host.record.target)});
       return;
     }
     await click('[data-route="stay"] a');
@@ -270,7 +233,7 @@ async function main() {
     record('signs',signs);
     record('summary',{upgrade:!!legacy,version:boot.version,zip:digest(candidate.zip),sameNightGuard:true,dawn:true,twoRoutes:true,slotRestored:true});
   } catch(e) {
-    if(browser && host) record('failure',await snapshot().catch(()=>({observation:'unavailable'})));
+    if(game.browser && game.host) record('failure',await snapshot().catch(()=>({observation:'unavailable'})));
     throw e;
   } finally { await stop(); }
 }
