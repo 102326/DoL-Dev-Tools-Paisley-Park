@@ -1,4 +1,4 @@
-// Generated from chrome-launch.cts by TypeScript 6.0.2; source-lf-sha256=63100ff9ceac0a82cc883de781ba97f0c648912c1e718d74de562bd8acd3e2b8
+// Generated from chrome-launch.cts by TypeScript 6.0.2; source-lf-sha256=cb5393e196a43800ddc93b031b841e16308232b847932a8d7cebe67a28e97969
 "use strict";
 'use strict';
 // Owned-browser startup adapted from the MIT ACT4 host, fixed history 52a8893.
@@ -7,6 +7,24 @@ const { targets } = require('./cdp.cjs'), { ChromeHost } = require('./chrome-hos
 const pause = (ms) => new Promise(r => setTimeout(r, ms));
 function fail(code) { return Object.assign(Error(code), { code }); }
 function pcCleanup(errors) { return Object.assign(new AggregateError(errors, 'Owned PC cleanup unconfirmed', { cause: errors[0] }), { code: 'PC_CLEANUP_UNCONFIRMED' }); }
+function portStamp(file) {
+    const s = fs.statSync(file, { bigint: true, throwIfNoEntry: false });
+    return s && [s.ino, s.size, s.mtimeNs, s.ctimeNs].join(':');
+}
+function portContents(file, previous) {
+    // Opening the previous session's file in a poll can block Chrome's writer
+    // on Windows. Metadata only gates the read; it never authenticates a target.
+    try {
+        const current = portStamp(file);
+        if (current && current !== previous)
+            return fs.readFileSync(file, 'utf8');
+    }
+    catch (error) {
+        const code = error?.code;
+        if (code !== 'ENOENT' && code !== 'EBUSY')
+            throw error;
+    }
+}
 async function launch(options) {
     if (!options.out || !path.isAbsolute(options.executable || '') || !fs.statSync(options.executable).isFile() || !['visible', 'headless'].includes(options.mode))
         throw fail('PC_LAUNCH_INVALID');
@@ -41,6 +59,8 @@ async function launch(options) {
     else
         fs.mkdirSync(profile, { mode: 0o700 });
     profile = fs.realpathSync(profile);
+    const active = path.join(profile, 'DevToolsActivePort');
+    const previous = options.resume ? portStamp(active) : undefined;
     const logs = [];
     let browser, host, closed = false;
     function closeLogs() { const errors = []; for (const fd of logs.splice(0))
@@ -72,12 +92,12 @@ async function launch(options) {
         const logErrors = closeLogs();
         if (logErrors.length)
             throw pcCleanup(logErrors);
-        const active = path.join(profile, 'DevToolsActivePort');
         let endpoint, socket;
         const deadline = Date.now() + 15000;
         while (Date.now() < deadline && !failed && !closed) {
-            if (fs.existsSync(active)) {
-                const [port, websocket] = fs.readFileSync(active, 'utf8').trim().split(/\r?\n/);
+            const contents = portContents(active, previous);
+            if (contents) {
+                const [port, websocket] = contents.trim().split(/\r?\n/);
                 if (/^\d{1,5}$/.test(port) && Number(port) > 0 && Number(port) <= 65535 && websocket?.startsWith('/devtools/browser/') && websocket !== '/devtools/browser/' + options.resume?.target.browserId) {
                     endpoint = 'http://127.0.0.1:' + port;
                     socket = websocket;

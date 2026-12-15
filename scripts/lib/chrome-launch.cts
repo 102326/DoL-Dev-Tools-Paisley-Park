@@ -12,6 +12,21 @@ const {targets}:typeof import('./cdp.cjs')=require('./cdp.cjs'),{ChromeHost}:typ
 const pause=(ms:number)=>new Promise(r=>setTimeout(r,ms));
 function fail(code:string){return Object.assign(Error(code),{code})}
 function pcCleanup(errors:unknown[]){return Object.assign(new AggregateError(errors,'Owned PC cleanup unconfirmed',{cause:errors[0]}),{code:'PC_CLEANUP_UNCONFIRMED'})}
+function portStamp(file:string){
+ const s=fs.statSync(file,{bigint:true,throwIfNoEntry:false});
+ return s && [s.ino,s.size,s.mtimeNs,s.ctimeNs].join(':');
+}
+function portContents(file:string,previous:string|undefined){
+ // Opening the previous session's file in a poll can block Chrome's writer
+ // on Windows. Metadata only gates the read; it never authenticates a target.
+ try{
+  const current=portStamp(file);
+  if(current && current!==previous)return fs.readFileSync(file,'utf8');
+ }catch(error){
+  const code=(error as NodeJS.ErrnoException)?.code;
+  if(code!=='ENOENT' && code!=='EBUSY')throw error;
+ }
+}
 async function launch(options:launcher.Options){
  if(!options.out||!path.isAbsolute(options.executable||'')||!fs.statSync(options.executable).isFile()||!['visible','headless'].includes(options.mode))throw fail('PC_LAUNCH_INVALID');
  const url=new URL(options.url);if(url.protocol!=='http:'||url.hostname!=='127.0.0.1'||!url.port||url.username||url.password||url.hash)throw fail('PC_LAUNCH_INVALID');
@@ -25,6 +40,8 @@ async function launch(options:launcher.Options){
   profile=fs.realpathSync(old.profilePath);
  }else fs.mkdirSync(profile,{mode:0o700});
  profile=fs.realpathSync(profile);
+ const active=path.join(profile,'DevToolsActivePort');
+ const previous=options.resume?portStamp(active):undefined;
  const logs:number[]=[];let browser:ChildProcess|undefined,host:InstanceType<typeof ChromeHost>|undefined,closed=false;
  function closeLogs(){const errors:unknown[]=[];for(const fd of logs.splice(0))try{fs.closeSync(fd)}catch(error){errors.push(error)}return errors}
  async function stop(){if(!browser||closed)return;let timer:ReturnType<typeof setTimeout>|undefined;const end=new Promise(resolve=>browser!.once('close',resolve));try{browser.kill();await Promise.race([end,new Promise(resolve=>{timer=setTimeout(resolve,5000)})]);if(!closed)throw fail('PC_STOP_UNCONFIRMED')}finally{clearTimeout(timer)}}
@@ -35,11 +52,12 @@ async function launch(options:launcher.Options){
   let failed=false;browser.on('error',()=>{failed=true});browser.once('close',()=>{closed=true});
   fs.writeFileSync(path.join(output,'launch.json'),JSON.stringify({processId:browser.pid,profilePath:profile,executable:options.executable,resourceDigest:options.resourceDigest,scope:'Owned launch; preserve on unconfirmed termination'}),{flag:'wx',mode:0o600});
   const logErrors=closeLogs();if(logErrors.length)throw pcCleanup(logErrors);
-  const active=path.join(profile,'DevToolsActivePort');let endpoint,socket;
+  let endpoint,socket;
   const deadline=Date.now()+15000;
   while(Date.now()<deadline&&!failed&&!closed){
-   if(fs.existsSync(active)){
-    const [port,websocket]=fs.readFileSync(active,'utf8').trim().split(/\r?\n/);
+   const contents=portContents(active,previous);
+   if(contents){
+    const [port,websocket]=contents.trim().split(/\r?\n/);
     if(/^\d{1,5}$/.test(port)&&Number(port)>0&&Number(port)<=65535&&websocket?.startsWith('/devtools/browser/')&&websocket!=='/devtools/browser/'+options.resume?.target.browserId){endpoint='http://127.0.0.1:'+port;socket=websocket;break}
    }
    await pause(50);
