@@ -2,27 +2,26 @@
 
 2026-12-14 · 接手人先读[创作者计划](CREATOR_PLAN.md)和[雨夜咖啡店交接记录](cafe/mod/HANDOFF.md)。当前研究版为 `8.0.0-alpha.3`，正式版仍为 7.2.0。此轮不改主线、不升版本、不发版。
 
-**回家先做两件事。** 复查雨夜咖啡店第三晚的入口中断。再核对失物招领与原版机制，决定能否在隔离进度导入。作者方便时优先让他亲自试玩并选一次改动。设备、作者或某份固定输入暂缺时，继续其他独立项目。
+**2026-12-16 更新。** [Windows 现场记录](README.md#2026-12-16--windows-现场记录)已覆盖商业街复查与失物招领的单包、双包验证。实际结束点是[验证代码](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/1e8e2a553976afefe839ce37ebe2f8644da36843)。下次优先做第 5 节的作者复评，无需为了接手重跑游戏。以下命令留作复核。
 
 ## 从哪里接手
 
 - [固定源码](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/c118f9eb45b09edb253aa1b1eec4c28716137ddc)对应[该提交的 CI](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/actions/runs/49276101609)。用 Git 检出研究分支，自动生成的源码 ZIP 会排除本目录。
 - [Mac 记录](README.md#2026-12-14--mac-中性接续)覆盖 9 项定向测试，含 3 项隔离 Chrome 测试。另查了离线页面、长手记导入、候选包重建和拒绝覆盖。没有使用游戏、平板或采集新版作者反馈。
-- Windows 之前已验证咖啡店 0.1.1 新装和从 0.1.0 保留进度升级。店内对照 `--week` 已完成。第三晚 18:30 曾在商业街找不到门，原因仍未知。平板最后确认 0.1.0 进店可选，未观察作者结算。失物招领仅有[中性试作](lost-found/README.md)。
+- Windows 之前已验证咖啡店 0.1.1 新装和从 0.1.0 保留进度升级。店内对照 `--week` 已完成。第三晚 18:30 的新复现命中压力上限，[逐晚入口](cafe/mod/README.md#商业街入口复查)仍未完整跑通。平板最后确认 0.1.0 进店可选，未观察作者结算。
 
 ## 1　准备独立工作目录
 
-下面各段在同一个 PowerShell 7 会话中执行。先到允许存放个人测试项目的短路径父目录。示例新建隔离副本，保留现有工作树及所有未提交内容。已有干净副本可复用，先核对远端、分支和差异。需要 Git、Node ≥26、可用 `python` 调用的 Python 3 和自有 Chrome。
+下面各段在同一个 PowerShell 7 会话中执行。从已有项目根目录的指定研究分支开始。保留现有工作树及所有未提交内容。需要 Git、Node ≥26、可用 `python` 调用的 Python 3 和自有 Chrome。
 
 ```powershell
 $ErrorActionPreference = 'Stop'
 $branch = 'research/wonder-of-u-loader-20261113'
-$base = 'c118f9eb45b09edb253aa1b1eec4c28716137ddc'
-$repo = 'https://github.com/102326/DoL-Dev-Tools-Paisley-Park.git'
-$dir = 'ge-' + [guid]::NewGuid().ToString('N').Substring(0,8)
-git clone --single-branch --branch $branch $repo $dir
-if ($LASTEXITCODE) { throw '检出失败，保留现场' }
-Set-Location -LiteralPath $dir
+$base = '1e8e2a553976afefe839ce37ebe2f8644da36843'
+$current = git branch --show-current
+if ($LASTEXITCODE -or $current -ne $branch) { throw '请核对研究分支' }
+$changes = git status --porcelain
+if ($LASTEXITCODE -or $changes) { throw '先核对本地改动，不覆盖工作区' }
 $head = git rev-parse HEAD
 if ($LASTEXITCODE) { throw '读取 HEAD 失败' }
 git merge-base --is-ancestor $base $head
@@ -32,15 +31,15 @@ if ($LASTEXITCODE) { throw '无法比较源码' }
 $lab = 'experiments/wonder-of-u'
 $head
 $delta
-if ($delta | Where-Object { $_ -notin @("$lab/README.md","$lab/WINDOWS_CREATOR_HANDOFF.md") }) {
-  throw '远端已推进，先审阅变更。复现实验请另取固定源码，保留本任务书'
+if ($delta | Where-Object { $_ -notin @("$lab/README.md","$lab/WINDOWS_CREATOR_HANDOFF.md","$lab/CREATOR_PLAN.md","$lab/cafe/mod/README.md","$lab/lost-found/README.md") }) {
+  throw '当前版本已推进，先审阅变化及本轮适用范围'
 }
 node -e "if (Number(process.versions.node.split('.')[0]) < 26) process.exit(1)"
 if ($LASTEXITCODE) { throw '检查 Node 版本' }
 python -c "import sys; assert sys.version_info.major == 3"
 if ($LASTEXITCODE) { throw '检查 python 命令' }
-npm.cmd ci --ignore-scripts --no-audit --no-fund
-if ($LASTEXITCODE) { throw '检查锁文件与依赖安装' }
+npm.cmd ls --omit=dev --depth=0
+if ($LASTEXITCODE) { throw '检查锁文件与本地依赖' }
 $raw = node .agents/skills/dol-dev-tools-paisley-park/scripts/resolve.cjs
 if ($LASTEXITCODE) { throw 'Skill 定位失败' }
 $tool = $raw | ConvertFrom-Json
@@ -49,7 +48,7 @@ $version = node scripts/dol-dev.cjs --version
 if ($LASTEXITCODE -or $version -ne $tool.version) { throw 'CLI 与 Skill 版本不符' }
 ```
 
-只在新副本中运行 `npm.cmd ci`。若要复跑 Mac 的 9 项检查，按[本地复跑](lost-found/README.md#本地复跑)指定 `GE_CREATOR_CHROME`，检查退出码、失败与跳过数。浏览器用例未运行时单列。
+首次安装依赖可使用 `npm.cmd ci --ignore-scripts --no-audit --no-fund`，检查退出码后继续。若要复跑 Mac 的 9 项检查，按[本地复跑](lost-found/README.md#本地复跑)指定 `GE_CREATOR_CHROME`，检查退出码、失败与跳过数。浏览器用例未运行时单列。
 
 ## 2　从源码重建两份可安装包
 
@@ -90,7 +89,9 @@ if ($LASTEXITCODE) { throw '停止本轮，检查验证器打印的独立目录�
 - **一旦中断**保留首个异常的 `result` 和 `trace`，有 `failure.json` 时一起查看。对比渲染当时与 500 ms 后的出行链接、门牌、店内链接与错误数。按[分类器](cafe/mod/street-check.cjs)区分缺少出行链接、链接晚出现、门牌不唯一、随后被替换和不可见。查清事件、注册与渲染时序后再决定是否修改。保留特殊场景的出行限制，禁止拼接轮次。
 - **结论边界**　脚本推进时间并设置 `eventskip=1`，次晨在店内核对。即使跑完，也只能说明这轮布置下可达。旧异常未复现就记录未复现。自然赶路与街道事件另测。
 
-## 4　失物招领首次原生验证
+## 4　失物招领原生验证
+
+按[本地复跑](lost-found/README.md#本地复跑)分开验证单包和双包。预留 19487 和 19488。本轮用 PC 宿主直接操作原生测试进度，未新增自动选路配方。
 
 1. 按[源码查找](../../docs/GAME_SOURCE.md)记录版本、分支、提交和实际加载来源。核对原版失物、车站、出行事件及其他 Mod 的命名和数据归属。无法确认时保留[离线页](lost-found/index.html)，不导入。
 2. 用另一份隔离进度按[失物招领步骤](lost-found/README.md#windows-接续)从 ModLoader 导入 `$case` 并重启。使用[现场诊断](../../docs/DIAGNOSTICS.md)核对实际包、脚本与样式、`GE Lost Desk` 注册和 `geLostDesk` 状态。咖啡店验证器只接受咖啡店包。普通商业街有 `Cliff Street` 出行链接时只出现一个入口，受限事件没有额外出路。再验证两包并用，各一个入口。
