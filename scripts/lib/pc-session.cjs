@@ -1,4 +1,4 @@
-// Generated from pc-session.cts by TypeScript 6.0.2; source-lf-sha256=129a39a84aa15396bc68646b9c975ffa832c632477455fea41c15d19eb9946cf
+// Generated from pc-session.cts by TypeScript 6.0.2; source-lf-sha256=23399b4406667c4b55a45ba3abe9996a90ca61c9405ab850a567df57d01d599a
 "use strict";
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), { createHash, randomUUID } = require('node:crypto');
@@ -108,6 +108,32 @@ async function start(options) {
                 throw failure;
         } };
 }
+const { begin } = require('./browser/action-diff.cjs');
+async function beforeAction(host) {
+    const response = await host.send('Runtime.evaluate', { expression: `(${begin.toString()})()`, returnByValue: false });
+    return { id: !response.exceptionDetails && response.result?.type === 'function' ? response.result.objectId : undefined,
+        counts: host.capture.errorCounts() };
+}
+async function afterAction(host, start) {
+    let data;
+    if (start.id) {
+        const result = await host.send('Runtime.callFunctionOn', { objectId: start.id, functionDeclaration: 'function(){return this()}', returnByValue: true });
+        if (!result.exceptionDetails)
+            data = result.result?.value;
+    }
+    const counts = host.capture.errorCounts(), consoleErrors = counts.consoleErrors - start.counts.consoleErrors, exceptions = counts.exceptions - start.counts.exceptions;
+    const newErrorSites = counts.sites - start.counts.sites, unlocatedErrors = counts.unlocated - start.counts.unlocated;
+    const warnings = [];
+    if (data?.focus.fellBackToBody)
+        warnings.push('focus-returned-to-body');
+    if (newErrorSites || unlocatedErrors || data?.macroErrors.added)
+        warnings.push('errors-observed');
+    if (data?.variables.nonFinite)
+        warnings.push('non-finite-value');
+    const summary = { file: 'diff.json', status: data ? 'observed' : 'unavailable', warnings, changedVariables: data?.variables.changed ?? null };
+    return { summary, detail: { schemaVersion: 1, ...summary, ...data, consoleErrors, exceptions, newErrorSites, unlocatedErrors,
+            window: 'Received during this action window; not proof of causation or business completion' } };
+}
 async function capture(options, act = false) {
     const r = record(options['host-file']);
     const scope = options.scope || 'body';
@@ -144,12 +170,19 @@ async function capture(options, act = false) {
         if (probe)
             artifact('state-before.json', await host.evaluate(probe));
         if (act) {
+            const before = await beforeAction(host);
             // Durable intent precedes dispatch. Process death here keeps uncertainty, never an instruction to retry.
             report.status = 'dispatching-unknown';
             checkpoint();
             await require('./action.cjs').executeWeb({ assertForeground: () => host.assertBound(), ensureWebview: async () => host, client: host }, action);
             report.status = 'dispatch-acknowledged';
             checkpoint();
+            const { summary, detail } = await afterAction(host, before);
+            artifact(summary.file, detail);
+            report.diff = summary;
+            checkpoint();
+            if (before.id)
+                await host.send('Runtime.releaseObject', { objectId: before.id });
         }
         artifact('dom.json', await host.evaluate(require('./dom.cjs').expression(scope)));
         artifact('css.json', await host.evaluate(require('./css.cjs').expression(scope)));

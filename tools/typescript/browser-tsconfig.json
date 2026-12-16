@@ -18,6 +18,7 @@
   },
   "files": [
     "../../probes/typescript/dom.cts",
+    "../../probes/typescript/action-diff.cts",
     "../../probes/typescript/css.cts",
     "../../probes/typescript/inspectors.cts",
     "../../probes/typescript/journey-wait.cts",

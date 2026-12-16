@@ -10,7 +10,7 @@ declare namespace collectors {
  interface ConsoleEvent {kind:'console'|'exception';[key:string]:unknown}
  interface NetworkEvent {scheme:string;path:string;hostHash?:string;method:string;resourceType:string;timestampSeconds:number|null;startedMonotonicSeconds:number|null;status:number|null;durationMs:number|null;failed:boolean}
  interface Snapshot {console:ConsoleEvent[];network:NetworkEvent[];omittedConsole:number;omittedNetwork:number;contentPolicy:string;history:string}
- interface Capture {onEvent:cdpTypes.OnEvent;stop():void;snapshot():Snapshot}
+ interface Capture {onEvent:cdpTypes.OnEvent;stop():void;snapshot():Snapshot;errorCounts():{consoleErrors:number;exceptions:number;sites:number;unlocated:number}}
  type Runner=(file:string,args:string[],settings:CommandSettings)=>Promise<{stdout:string|Buffer}>;
 }
 interface EventView {type?:unknown;timestamp?:unknown;args?:unknown;exceptionDetails?:unknown;requestId?:unknown;request?:{url?:unknown;method?:unknown};wallTime?:unknown;response?:{status?:unknown}}
@@ -103,6 +103,16 @@ async function removeForward(ctx:collectors.Context) {
 function events():collectors.Capture {
   const consoleEvents:collectors.ConsoleEvent[] = [], network:collectors.NetworkEvent[] = [], active = new Map<unknown,collectors.NetworkEvent>();
   let omittedConsole = 0, omittedNetwork = 0, stopped = false;
+  // Count independently of the bounded event list, even if Runtime.enable filled it.
+  let consoleErrors=0,exceptions=0,unlocated=0;
+  const sites=new Set<string>();
+  function noteSite(kind:string,raw:unknown){
+    const f=raw as {scriptId?:unknown;lineNumber?:unknown;columnNumber?:unknown}|undefined;
+    if(typeof f?.scriptId!=='string'||!/^\d{1,16}$/.test(f.scriptId)||
+       !Number.isSafeInteger(f.lineNumber)||!Number.isSafeInteger(f.columnNumber)){unlocated++;return}
+    const id=[kind,f.scriptId,f.lineNumber,f.columnNumber].join('/');
+    if(sites.size<200)sites.add(id);else if(!sites.has(id))unlocated++;
+  }
   const add = <T,>(list:T[], value:T) => { if (list.length < 200) { list.push(value); return true; } return false; };
   const epoch = (value:unknown):number|null => Number.isFinite(value) && (value as number) >= 0 ? value as number : null;
   const allowed = (value:unknown, values:string[]):string => values.includes(value as string) ? value as string : 'other';
@@ -110,9 +120,15 @@ function events():collectors.Capture {
     const p=raw as EventView;
     if (stopped) return;
     if (method === 'Runtime.consoleAPICalled') {
+      if(p.type==='error'){
+        consoleErrors++;
+        noteSite('console',(p as {stackTrace?:{callFrames?:unknown[]}}).stackTrace?.callFrames?.[0]);
+      }
       if (!add(consoleEvents, { kind: 'console', level: allowed(p.type, ['error','warning','log','info','debug']),
         timestampMs: epoch(p.timestamp), argumentCount: Array.isArray(p.args) ? p.args.length : 0, content: 'omitted' })) omittedConsole++;
     } else if (method === 'Runtime.exceptionThrown') {
+      exceptions++;
+      noteSite('exception',p.exceptionDetails);
       const detail = (p.exceptionDetails || {}) as DetailView;
       if (!add(consoleEvents, { kind: 'exception', timestampMs: epoch(p.timestamp), content: 'omitted',
         exceptionClass: allowed(detail.exception?.className, ['Error','TypeError','ReferenceError','SyntaxError','RangeError','URIError','EvalError']),
@@ -138,7 +154,7 @@ function events():collectors.Capture {
       }
     }
   }
-  return { onEvent, stop: () => { stopped = true; }, snapshot: () => ({ console: consoleEvents, network, omittedConsole, omittedNetwork,
+  return { onEvent, stop: () => { stopped = true; }, errorCounts:()=>({consoleErrors,exceptions,sites:sites.size,unlocated}),snapshot: () => ({ console: consoleEvents, network, omittedConsole, omittedNetwork,
     contentPolicy: 'no console text, headers, bodies, URL paths or query; hostname hashed', history: 'received during this connection; Runtime may replay cached events; live versus replay unknown' }) };
 }
 async function cdp(ctx:collectors.Context) {

@@ -1,4 +1,4 @@
-// Generated from game-dol-provider.cts by TypeScript 6.0.2; source-lf-sha256=4f980aba89e90a6732033621010a144fd5961f73c1e6462186f160ae7a0215a3
+// Generated from game-dol-provider.cts by TypeScript 6.0.2; source-lf-sha256=d05f1b0ea95b399d8a9994922c0c66b992134a8d13b84e6267f878fa97f23c15
 "use strict";
 // Concrete DoL site provider: SugarCube/Mod observations and guarded execution.
 // Version and DOM details stay here or in its domain/native contracts.
@@ -290,7 +290,7 @@ async function observe(options, overrides = {}) {
             report.app = await collectors.app(ctx);
         const client = await ctx.ensureWebview();
         if (options.gameplay === true) {
-            const scene = await client.evaluate(`(${gameplayReader.toString()})(${controlReader.toString()})`);
+            const scene = await client.evaluate(`(${gameplayReader.toString()})(${controlReader.toString()},${options.inspectControls === true})`);
             if (!scene || !Array.isArray(scene.choices) || scene.choices.length > 64 || typeof scene.domAgrees !== 'boolean')
                 throw Error('Invalid gameplay observation');
             report.gameplay = scene;

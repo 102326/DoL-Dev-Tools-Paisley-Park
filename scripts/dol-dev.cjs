@@ -1,4 +1,4 @@
-// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=55edb857068c4328d8af04674545752e3f122ab786d8f53a629223af6916534a
+// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=5e0149a83d5deac63b63a77eb9bd100f95c4b93ba18f15c93043aa76a0c52eee
 "use strict";
 const fs = require('node:fs');
 const path = require('node:path');
@@ -23,7 +23,8 @@ const help = `${displayName} ${version}${releaseName ? ' — ' + releaseName : '
     Select an explicit page/new document in the same owned browser and origin; old effects are never settled.
   pc-observe --host-file ABS_HOST_JSON --out NEW_DIR [--scope SELECTOR] [--probe ABS_REVIEWED_JS]
   pc-action --host-file ABS_HOST_JSON --file ABS_ACTION_JSON --out NEW_DIR --test-environment yes [--scope SELECTOR] [--probe ABS_REVIEWED_JS]
-    Debug Web Action and local evidence only; no business Outcome inference, durable GER or automatic replay. See docs/PC_RUNTIME.md.
+    Debug Web Action plus local diff.json (scene, focus, errors, top-level variable changes).
+    No business Outcome inference, durable GER or automatic replay. See docs/PC_RUNTIME.md.
   game-goal-start --file REVIEWED_GOAL_JSON --serial SERIAL --package PACKAGE --out NEW_DIR --test-environment yes
     Chrome: --host chrome --host-file ABS_HOST_JSON [--store ABS_SQLITE]; Session keeps the original document, never adopts a new binding.
     Native Gameplay Goals: reach-passage, native-state conditions, or native-knowledge membership with optional return Passage; clothing Goals belong to a domain provider.
@@ -36,7 +37,8 @@ const help = `${displayName} ${version}${releaseName ? ' — ' + releaseName : '
     Development checkpoints: goal-satisfied, scene-passage or operation-occurred (settled project Recipe only). See docs/GAMEPLAY.md.
   game-observe --serial SERIAL --package PACKAGE --out NEW_DIR [--target-id ID] [--gameplay yes] [--shop yes]
     Chrome: --host chrome --host-file ABS_HOST_JSON --out NEW_DIR [--gameplay yes]
-    Gameplay view adds private bounded visible context and choice labels for Agent interpretation/replanning, never save bodies or input values.
+    Private view includes bounded scene text and choice labels, never save bodies or input values.
+    Check region and centerHit. An observationOnly entry does not enable an automated Gameplay action.
   evidence --serial SERIAL --package PACKAGE --out NEW_DIR [--scope SELECTOR] [--window-ms 1000] [--integration soft-and-wet]
     Example: evidence --serial SERIAL --package PACKAGE --out evidence-001 --scope "#passages" --css yes
     Chrome: --host chrome --host-file ABS_HOST_JSON; omit serial/package. Optional --web-performance yes.
@@ -271,7 +273,7 @@ async function main(args = process.argv.slice(2)) {
     else if (['pc-observe', 'pc-action'].includes(command)) {
         const options = parse(args, command === 'pc-observe' ? ['--host-file', '--out', '--scope', '--probe'] : ['--host-file', '--file', '--out', '--scope', '--probe', '--test-environment']);
         const report = await require('./lib/pc-session.cjs').capture(options, command === 'pc-action');
-        console.log(JSON.stringify({ status: report.status, businessOutcome: report.businessOutcome, automaticReplay: false }));
+        console.log(JSON.stringify({ status: report.status, businessOutcome: report.businessOutcome, automaticReplay: false, diff: report.diff }));
     }
     else if (command === 'dev-receipt') {
         const receipt = require('./lib/dev-receipt.cjs');
@@ -343,6 +345,7 @@ async function main(args = process.argv.slice(2)) {
         if (options.gameplay !== undefined && options.gameplay !== 'yes')
             throw Error('Invalid gameplay view');
         options.gameplay = options.gameplay === 'yes';
+        options.inspectControls = options.gameplay;
         if (options.shop !== undefined && options.shop !== 'yes')
             throw Error('Invalid shop view');
         options.shop = options.shop === 'yes';

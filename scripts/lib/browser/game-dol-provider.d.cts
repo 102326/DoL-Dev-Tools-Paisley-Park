@@ -1,4 +1,4 @@
-// Generated from game-dol-provider.cts by TypeScript 6.0.2; source-lf-sha256=45ec0c25e6844d547be91fcafd59a4bcc27e3bce3c43d8963b5817651f729881
+// Generated from game-dol-provider.cts by TypeScript 6.0.2; source-lf-sha256=cd2ba3292bd5563e936b3f5a22b3e9c615c273527e05024483cd03610584d4cd
 interface ControlView {
     safe?: unknown;
     requiresQuote?: unknown;
@@ -14,7 +14,7 @@ declare function reader(): {
     time: unknown;
     location: unknown;
 };
-declare function gameplayReader(controlProbe?: ((node: unknown) => ControlView)): {
+declare function gameplayReader(controlProbe?: ((node: unknown) => ControlView), inspectControls?: boolean): {
     source: string;
     passage: string | null;
     location: string | null;

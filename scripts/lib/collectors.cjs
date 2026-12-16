@@ -1,4 +1,4 @@
-// Generated from collectors.cts by TypeScript 6.0.2; source-lf-sha256=65d0ea5c959c70f78177626e5cda930d25a2ec4fd271341870963df7325697db
+// Generated from collectors.cts by TypeScript 6.0.2; source-lf-sha256=82452e11f4b6eb492db145f6b89c3c75c0ad1cdc25eda4fb16fdedea95380b98
 "use strict";
 const { promisify } = require('node:util');
 const { execFile } = require('node:child_process');
@@ -103,6 +103,22 @@ async function removeForward(ctx) {
 function events() {
     const consoleEvents = [], network = [], active = new Map();
     let omittedConsole = 0, omittedNetwork = 0, stopped = false;
+    // Count independently of the bounded event list, even if Runtime.enable filled it.
+    let consoleErrors = 0, exceptions = 0, unlocated = 0;
+    const sites = new Set();
+    function noteSite(kind, raw) {
+        const f = raw;
+        if (typeof f?.scriptId !== 'string' || !/^\d{1,16}$/.test(f.scriptId) ||
+            !Number.isSafeInteger(f.lineNumber) || !Number.isSafeInteger(f.columnNumber)) {
+            unlocated++;
+            return;
+        }
+        const id = [kind, f.scriptId, f.lineNumber, f.columnNumber].join('/');
+        if (sites.size < 200)
+            sites.add(id);
+        else if (!sites.has(id))
+            unlocated++;
+    }
     const add = (list, value) => { if (list.length < 200) {
         list.push(value);
         return true;
@@ -114,11 +130,17 @@ function events() {
         if (stopped)
             return;
         if (method === 'Runtime.consoleAPICalled') {
+            if (p.type === 'error') {
+                consoleErrors++;
+                noteSite('console', p.stackTrace?.callFrames?.[0]);
+            }
             if (!add(consoleEvents, { kind: 'console', level: allowed(p.type, ['error', 'warning', 'log', 'info', 'debug']),
                 timestampMs: epoch(p.timestamp), argumentCount: Array.isArray(p.args) ? p.args.length : 0, content: 'omitted' }))
                 omittedConsole++;
         }
         else if (method === 'Runtime.exceptionThrown') {
+            exceptions++;
+            noteSite('exception', p.exceptionDetails);
             const detail = (p.exceptionDetails || {});
             if (!add(consoleEvents, { kind: 'exception', timestampMs: epoch(p.timestamp), content: 'omitted',
                 exceptionClass: allowed(detail.exception?.className, ['Error', 'TypeError', 'ReferenceError', 'SyntaxError', 'RangeError', 'URIError', 'EvalError']),
@@ -156,7 +178,7 @@ function events() {
             }
         }
     }
-    return { onEvent, stop: () => { stopped = true; }, snapshot: () => ({ console: consoleEvents, network, omittedConsole, omittedNetwork,
+    return { onEvent, stop: () => { stopped = true; }, errorCounts: () => ({ consoleErrors, exceptions, sites: sites.size, unlocated }), snapshot: () => ({ console: consoleEvents, network, omittedConsole, omittedNetwork,
             contentPolicy: 'no console text, headers, bodies, URL paths or query; hostname hashed', history: 'received during this connection; Runtime may replay cached events; live versus replay unknown' }) };
 }
 async function cdp(ctx) {

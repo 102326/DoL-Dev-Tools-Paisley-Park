@@ -1,4 +1,4 @@
-// Generated from game-dol-provider.cts by TypeScript 6.0.2; source-lf-sha256=45ec0c25e6844d547be91fcafd59a4bcc27e3bce3c43d8963b5817651f729881
+// Generated from game-dol-provider.cts by TypeScript 6.0.2; source-lf-sha256=cd2ba3292bd5563e936b3f5a22b3e9c615c273527e05024483cd03610584d4cd
 "use strict";
 function reader() {
     const state = window.SugarCube?.State;
@@ -16,7 +16,7 @@ function reader() {
     return { passage, matches, blocked, turns, time,
         location: ['home', 'school', 'town'].includes(state?.variables?.location) ? state.variables.location : 'unknown' };
 }
-function gameplayReader(controlProbe) {
+function gameplayReader(controlProbe, inspectControls = false) {
     const state = window.SugarCube?.State, roots = document.querySelectorAll('#passages > .passage');
     const bounded = (value) => typeof value === 'string' && value.length <= 128 && !/[\u0000-\u001f]/.test(value) ? value : null;
     const passage = bounded(state?.passage), location = bounded(state?.variables?.location);
@@ -27,7 +27,13 @@ function gameplayReader(controlProbe) {
         return n.isConnected && r.width > 0 && r.height > 0 && s.display !== 'none' && s.visibility === 'visible';
     });
     const scope = dialog || (surfaces.length === 1 ? surfaces[0] : roots[0]);
-    const nodes = scope ? scope.querySelectorAll('a.link-internal, button, [role="button"], label:has(> input.macro-radiobutton[type="radio"])') : [];
+    // Only the standalone Debug view widens discovery. Never change a GER Decision's inputs.
+    const standard = 'a.link-internal, button, [role="button"], label:has(> input.macro-radiobutton[type="radio"])';
+    const discover = standard + (inspectControls ? ', a.macro-link, a:not([href])' : '');
+    const nodes = scope ? scope.querySelectorAll(discover) : [];
+    const rail = inspectControls && !dialog && !surfaces.length && roots.length === 1 ? document.querySelector('#ui-bar') : null;
+    const side = rail && !scope?.contains(rail) ? rail.querySelectorAll(discover) : [];
+    const total = nodes.length + side.length;
     const choices = [];
     // Explicit private Gameplay context, excluding forms/save lists and never input values.
     let narrative = '', narrativeTruncated = false;
@@ -81,20 +87,61 @@ function gameplayReader(controlProbe) {
         const selector = 'html > ' + parts.join(' > ');
         return selector.length <= 256 && document.querySelectorAll(selector).length === 1 ? selector : null;
     }
-    // Do not read passage body, input contents, save objects, inventory or credentials.
+    function region(node, sidebar) {
+        if (sidebar)
+            return '#ui-bar';
+        for (let p = node.parentElement; p && p !== scope; p = p.parentElement) {
+            if (/^[a-zA-Z_][\w-]{0,63}$/.test(p.id))
+                return '#' + p.id;
+        }
+        return dialog ? '#ui-dialog-body' : surfaces.length ? 'overlay' : '#passages';
+    }
+    // Describe only the element at the centre. Never include its text or input value.
+    function center(node, hit, inside) {
+        if (!inside)
+            return { status: 'outside-viewport' };
+        if (!hit)
+            return { status: 'no-hit' };
+        if (hit === node || node.contains(hit))
+            return { status: hit === node ? 'self' : 'descendant' };
+        const cls = hit.classList?.[0];
+        return { status: 'blocked', by: hit.tagName.toLowerCase() + (cls && /^[\w-]{1,48}$/.test(cls) ? '.' + cls : '') };
+    }
     let scanned = 0;
-    for (let i = 0; i < Math.min(nodes.length, 512) && choices.length < 64; i++) {
+    for (let i = 0; i < Math.min(total, 512) && choices.length < 64; i++) {
         scanned++;
-        const node = nodes[i], r = node.getBoundingClientRect(), style = getComputedStyle(node);
+        const sidebar = i >= nodes.length, node = sidebar ? side[i - nodes.length] : nodes[i];
+        // A visible passage may become inert behind a drawer. Its blocker is a useful fact.
+        const inert = inspectControls && !!node.closest('[inert]');
+        const observationOnly = inspectControls && (sidebar || inert || !node.matches(standard));
+        if (inspectControls && (node.closest('form,#saves,.saveList,.dgs-host,.dgs-shell,[data-save-slot],[contenteditable],[hidden],[aria-hidden="true"]') ||
+            node.querySelector('input:not(.macro-radiobutton),textarea,select,[contenteditable]')))
+            continue;
+        if (observationOnly && node.tagName === 'A' && !node.matches('a.link-internal,a.macro-link,[role=link],[role=button],[data-passage],[tabindex],[onclick]') &&
+            typeof node.onclick !== 'function')
+            continue;
+        const r = node.getBoundingClientRect(), style = getComputedStyle(node);
         if (node.tagName === 'LABEL' && (state?.variables?.combat !== 1 || node.querySelectorAll('input').length !== 1 || node.querySelector('select,textarea') || node.closest('form')))
             continue;
         if (!node.isConnected || r.width <= 0 || r.height <= 0 || style.display === 'none' || style.visibility !== 'visible' || style.opacity === '0')
             continue;
+        if (observationOnly) {
+            let transparent = false;
+            for (let p = node.parentElement; p; p = p.parentElement)
+                if (getComputedStyle(p).opacity === '0') {
+                    transparent = true;
+                    break;
+                }
+            if (transparent)
+                continue;
+        }
         const x = r.left + r.width / 2, y = r.top + r.height / 2;
-        const hit = x >= 0 && y >= 0 && x < innerWidth && y < innerHeight ? document.elementFromPoint(x, y) : null;
+        const inside = x >= 0 && y >= 0 && x < innerWidth && y < innerHeight;
+        const hit = inside ? document.elementFromPoint(x, y) : null;
         const rawLabel = node.getAttribute('aria-label') || node.textContent || '';
-        const control = controlProbe?.(node);
+        const control = observationOnly ? { safe: false, reason: 'observation-only', actionable: false } : controlProbe?.(node);
         choices.push({ index: i, selector: selectorFor(node), safe: control?.safe === true, requiresQuote: control?.requiresQuote === true, riskReason: control?.reason ?? null, tag: node.tagName.toLowerCase(), label: rawLabel.trim().slice(0, 160), labelTruncated: rawLabel.trim().length > 160,
+            ...(inspectControls ? { region: region(node, sidebar), centerHit: center(node, hit, inside), observationOnly, inert } : {}),
             destination: bounded(node.getAttribute('data-passage')),
             linkDestinationKind: node.getAttribute('href') ? node.getAttribute('href').startsWith('#') ? 'fragment' : 'requires-review' : 'not-present',
             credentialForm: !!node.closest('form')?.querySelector('input[type="password"]'),
@@ -105,7 +152,7 @@ function gameplayReader(controlProbe) {
     }
     return { source: 'original game state and current visible control metadata; choices require Agent interpretation', passage, location, domAgrees, turns: state?.turns ?? null, time: state?.variables?.timeStamp ?? null,
         surface: dialog ? 'sugarcube-dialog' : surfaces.length === 1 ? 'overlay' : surfaces.length > 1 ? 'ambiguous-overlays' : 'passage',
-        narrative, narrativeTruncated, choices, choicesTruncated: scanned < nodes.length, candidateControls: nodes.length, scannedControls: scanned,
+        narrative, narrativeTruncated, choices, choicesTruncated: scanned < total, candidateControls: total, scannedControls: scanned,
         stateReadable: Number.isSafeInteger(state?.turns) && Number.isFinite(state?.variables?.timeStamp),
         privacy: 'private bounded visible gameplay context and labels; no save body, input value or inventory' };
 }

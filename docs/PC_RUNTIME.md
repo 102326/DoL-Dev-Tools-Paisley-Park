@@ -59,6 +59,14 @@ node scripts/dol-dev.cjs pc-action --host-file "$NEW_HOST_JSON" --file "$REVIEWE
 
 Action 格式复用 `web-click`、`web-focus`、`web-input`，例如 `{"type":"web-click","selector":"#purchase"}`。不支持 Android 原生动作。按目标串行调用，避免与 CUA、手动操作或另一个进程同时派发。普通 Debug 没有跨进程业务锁或去重；重复调用可以重复点击。需要预算和未决效果仲裁时使用下述 GER，不用本命令替代。
 
+`pc-action` 在同一文档内对比派发前和收到回执后的现场。无需写探针，命令会返回简报，详情保存在本次目录的 `diff.json`。
+
+- `scene` 对照 SugarCube 的 Passage 和页面上的场景标记。`focus` 记录实际焦点及原节点是否断开。例如 `a#dynamic-3` 变成 `body` 时，先查重绘后键盘还能否继续操作。
+- `macroErrors` 比较可见的 `.error` 节点，最多检查前 128 个。另记这一步收到的控制台错误和异常次数。相同位置的重复错误仍计数，优先提示本连接新出现的位置、无法定位的错误和新增错误节点。窗口内出现的错误可能来自后台任务或缓存。
+- `variables` 比较顶层变量，最多检查 4096 个键，列出前 48 项变化。数字、布尔值和空值保留前后值，字符串只记类型，跳过访问器和疑似敏感字段。对象换引用单独计数，不追踪内部改动。`available: false` 表示没读到，`truncated: true` 表示记录不全。变量名和数值按私有数据处理。
+
+这份对比只反映即时变化。如果动作会延迟结算，等预期条件出现后用 `pc-observe` 或已审的 `--probe` 复查。不要因为当下没看到变化就再点一次。
+
 观察与动作均保存有界 DOM/CSS、截图、连接期间 Console/Network 元数据和文档身份。事件只覆盖本连接窗口，不保证捕获启动前错误。默认不读取正文或输入值；截图、URL 和可选状态探针仍可能包含私人内容。
 
 多步复现使用现有 `journey --file REVIEWED_JSON --host chrome --host-file ABS_HOST_JSON --out NEW_DIR --test-environment yes`，单步也可使用 `action` 的同一入口。计划格式与等待合同见 [ACTIONS](ACTIONS.md)。Chrome 支持 screenshot、dom、css、console、network、storage、environment、web-performance 八类检查点；其它请求明确记为 unsupported，并停止后续步骤。共享截止预算适用，超时不重放动作。派发前在 manifest 写保守 Unknown，正常 ACK 后更新；进程中断不代表取消或零副作用，没有断电 fsync 或业务去重保证。

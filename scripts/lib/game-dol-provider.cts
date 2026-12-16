@@ -4,7 +4,7 @@ interface ObserveReport {experimental:boolean;toolVersion:unknown;incidentId:str
 import type actionTypes from './action.cjs';
 import type executionTypes from './execution-context.cjs';
 import type journeyTypes from './journey.cjs';
-type Options=actionTypes.Options & {out:string;plan?:boolean;timeoutMs?:number};
+type Options=actionTypes.Options & {out:string;plan?:boolean;timeoutMs?:number;inspectControls?:boolean};
 // Local property views describe accessed external values, not validated schemas.
 interface SemanticView {passage?:unknown;matches?:unknown;blocked?:unknown;location?:unknown;turns?:unknown;time?:unknown}
 interface ChoiceView {centerActionable?:unknown;scrollEligible?:unknown;[key:string]:unknown}
@@ -203,7 +203,7 @@ async function observe(options:Options, overrides:Overrides = {}) {
     if(options.host==='chrome')report.host='chrome';else report.app = await collectors.app(ctx);
     const client = await ctx.ensureWebview();
     if (options.gameplay === true) {
-      const scene = await client.evaluate(`(${gameplayReader.toString()})(${controlReader.toString()})`) as SceneView|null;
+      const scene = await client.evaluate(`(${gameplayReader.toString()})(${controlReader.toString()},${options.inspectControls===true})`) as SceneView|null;
       if (!scene || !Array.isArray(scene.choices) || scene.choices.length > 64 || typeof scene.domAgrees !== 'boolean') throw Error('Invalid gameplay observation');
       report.gameplay = scene; report.requiresPrivateReview = true;
       report.observation={source:scene.source,passage:scene.passage??'unknown',location:scene.location??'unknown',domAgrees:scene.domAgrees,

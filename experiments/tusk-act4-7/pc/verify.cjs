@@ -25,6 +25,51 @@ async function stopServer(){
 function cli(args){return execFileSync(process.execPath,[root+'/scripts/dol-dev.cjs',...args],{encoding:'utf8',timeout:20000})}
 async function until(fn){const until=Date.now()+15000;while(Date.now()<until){try{const value=await fn();if(value)return value}catch{}await pause(50)}throw Error('Fixture readiness unavailable')}
 function check(name){results.checks.push(name)}
+// In-memory neutral controls; the existing reload below retires this document.
+async function checkDebugStep(hostFile){
+ const read=file=>JSON.parse(fs.readFileSync(path.join(out,file),'utf8'));
+ await admin.evaluate(`(()=>{
+   document.body.insertAdjacentHTML('afterbegin',
+     '<div id="passages"><div class="passage" data-passage="First"><div id="parts">'+
+     '<a id="dynamic-3" tabindex="0">Upper</a> <a class="macro-link">More</a> <a>Plain</a> <a class="selected">Current</a>'+
+     '<a hidden class="macro-link">Hidden</a><div id="saves"><a class="macro-link">PRIVATE_SLOT</a></div></div>'+
+     '<div inert><a class="link-internal" id="covered">Behind<span>!</span></a></div><div class="error">Existing</div></div></div>'+
+     '<div id="ui-bar"><button>Panel</button></div><canvas class="cover" style="position:fixed;z-index:5"></canvas>');
+   document.querySelector('#parts .selected').onclick=()=>{};
+   const box=document.querySelector('#covered').getBoundingClientRect();
+   Object.assign(document.querySelector('.cover').style,{left:box.x+'px',top:box.y+'px',width:box.width+'px',height:box.height+'px'});
+   const state={passage:'First',turns:1,variables:{money:50,timeStamp:0,token:'PRIVATE_TOKEN',memo:'PRIVATE_BEFORE'}};
+   window.SugarCube={State:state};
+   const n=document.querySelector('#dynamic-3');n.focus();
+   console.error('PRIVATE_CACHED');
+   n.onclick=()=>{state.variables.money-=5;state.variables.memo='PRIVATE_AFTER';state.passage='Second';
+     document.querySelector('.passage').dataset.passage=state.passage;n.remove();
+     document.querySelector('.error').outerHTML='<div class="error">PRIVATE_MESSAGE</div>';console.error('PRIVATE_ERROR')};
+   return true;
+ })()`);
+ cli(['game-observe','--host','chrome','--host-file',hostFile,'--gameplay','yes','--out',path.join(out,'discover')]);
+ const {choices}=read('discover/semantic.json').gameplay,find=name=>choices.find(c=>c.label===name);
+ const upper=find('Upper');assert(upper.observationOnly&&!upper.safe&&upper.selector);assert.equal(upper.region,'#parts');
+ assert(find('Current').observationOnly && !find('Current').safe);
+ assert.equal(require(root+'/scripts/lib/game-native-provider.cjs').candidates({choices},1).length,0);
+ assert.equal(upper.centerHit.status,'self');assert(find('More').observationOnly);assert.equal(find('Panel').region,'#ui-bar');
+ assert(find('Behind!').inert && find('Behind!').observationOnly && !find('Behind!').safe);
+ assert.deepEqual(find('Behind!').centerHit,{status:'blocked',by:'canvas.cover'});
+ assert(!find('Plain')&&!find('Hidden')&&!find('PRIVATE_SLOT'));
+ const file=path.join(out,'step.json');fs.writeFileSync(file,JSON.stringify({type:'web-click',selector:upper.selector}));
+ const result=JSON.parse(cli(['pc-action','--host-file',hostFile,'--file',file,'--out',path.join(out,'step'),'--test-environment','yes']));
+ const d=read('step/diff.json'),m=read('step/manifest.json');
+ assert.equal(result.businessOutcome,'not-inferred');assert.equal(m.status,'dispatch-acknowledged');
+ assert.deepEqual(m.diff,result.diff);assert.equal(result.diff.status,'observed');
+ assert.equal(m.artifacts.find(e=>e.file==='diff.json').sha256,require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(out,'step/diff.json'))).digest('hex'));
+ assert.equal(d.scene.before.passage,'First');assert.equal(d.scene.after.dom,'Second');
+ assert.equal(d.focus.before,'a#dynamic-3');assert.equal(d.focus.after,'body');assert(d.focus.previousDetached);
+ assert(result.diff.warnings.includes('focus-returned-to-body'));assert.equal(d.macroErrors.added,1);assert.equal(d.consoleErrors,1);
+ assert(result.diff.warnings.includes('errors-observed'));assert.equal(d.newErrorSites,1);
+ assert.deepEqual(d.variables.changes.find(c=>c.key==='money'),{key:'money',before:50,after:45});
+ assert.equal(await admin.evaluate('window.SugarCube.State.variables.money'),45);
+ assert(!JSON.stringify(d).includes('PRIVATE_'));check('Debug discovers observation-only links and compares scene, focus, errors and scalar changes without replay');
+}
 async function main(){
  if(!chrome||!outArg||!['visible','headless'].includes(mode))throw Error('Usage: verify.cjs ABS_CHROME NEW_OUTPUT [headless|visible]');fs.mkdirSync(out,{mode:0o700});
  const fixture=path.join(__dirname,'fixture'),resources=path.join(out,'resources.json'),probe=path.join(out,'probe.js');
@@ -41,12 +86,15 @@ async function main(){
  assert.equal(JSON.parse(fs.readFileSync(path.join(out,'before/state-after.json'))).credits,100);check('CLI launch, external JS/CSS and private observation');
  const action=path.join(out,'action.json');fs.writeFileSync(action,JSON.stringify({type:'web-click',selector:'#purchase'}));
  cli(['pc-action','--host-file',hostFile,'--file',action,'--probe',probe,'--out',path.join(out,'purchase'),'--test-environment','yes']);
+ const ordinaryDiff=JSON.parse(fs.readFileSync(path.join(out,'purchase/diff.json')));
+ assert.equal(ordinaryDiff.variables.available,false);assert.equal(ordinaryDiff.changedVariables,null);
  const after=JSON.parse(fs.readFileSync(path.join(out,'purchase/state-after.json')));assert.deepEqual({credits:after.credits,tokens:after.tokens},{credits:90,tokens:1});
  assert.equal(await admin.evaluate('Number(document.querySelector("#tokens").textContent)'),1);check('shared Web Action dispatch and independent fixture state/DOM verify one effect');
  const journey=path.join(out,'journey.json');fs.writeFileSync(journey,JSON.stringify({schemaVersion:1,scope:'main',timeoutMs:20000,steps:[{type:'web-click',selector:'#save'},{type:'wait',selector:'#tokens',condition:'visible',timeoutMs:1000},{type:'checkpoint',capture:['dom','css','console','network','storage','environment','web-performance','screenshot']}]}));
  cli(['journey','--host','chrome','--host-file',hostFile,'--file',journey,'--out',path.join(out,'journey'),'--test-environment','yes']);
  const journeyResult=JSON.parse(fs.readFileSync(path.join(out,'journey/manifest.json')));assert.equal(journeyResult.status,'complete');assert.equal(journeyResult.steps[2].artifacts.length,8);check('shared Journey executes Web Action, waits and captures eight bound Chrome checkpoints');
  const {ChromeHost}=require(root+'/scripts/lib/chrome-host.cjs');let held=await new ChromeHost(r.target).open();held.close();await assert.rejects(held.evaluate('window.neutralWorkshop.read()'));await held.open();assert.equal((await held.evaluate('window.neutralWorkshop.read()')).tokens,1);held.close();check('explicit reconnect retains the same document; disconnected operation refuses dispatch');
+ await checkDebugStep(hostFile);
  // Keep the duplicate behind the selected page: background screenshot scheduling is a separate Chrome limit.
  const decoy=(await admin.send('Target.createTarget',{url:info.url,background:true})).targetId;
  await until(async()=>JSON.parse(cli(['pc-pages','--host-file',hostFile])).length===2);

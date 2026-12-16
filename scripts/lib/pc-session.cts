@@ -1,8 +1,9 @@
 import type targetsType from './runtime-target.cjs';
 declare namespace pcSession {
+ interface DiffSummary {file:'diff.json';status:'observed'|'unavailable';warnings:string[];changedVariables:number|null}
  interface OwnedRecord {format:'paisley-owned-chrome';version:1;profilePath:string;executable:string;resourceDigest:string;target:targetsType.Chrome&{document:targetsType.Document};[key:string]:unknown}
  interface Options {out?:string;file?:string;chrome?:string;mode?:string;port?:string;resources?:string;scope?:string;probe?:string;'host-file'?:string;'resume-from'?:string;'allow-resource-update'?:string;'test-environment'?:string;[key:string]:unknown}
- interface CaptureReport {schemaVersion:number;incidentId:string;capturedAt:string;status:'not-dispatched'|'dispatching-unknown'|'dispatch-acknowledged'|'observed'|'failed';identity:unknown;action:unknown;businessOutcome:'not-inferred';automaticReplay:false;remoteCancellationGuaranteed:false;probeSha256?:string;artifacts:{file:string;sha256:string}[];privacy:string;failure?:{code:string;cause:string}}
+ interface CaptureReport {schemaVersion:number;incidentId:string;capturedAt:string;status:'not-dispatched'|'dispatching-unknown'|'dispatch-acknowledged'|'observed'|'failed';identity:unknown;action:unknown;businessOutcome:'not-inferred';automaticReplay:false;remoteCancellationGuaranteed:false;probeSha256?:string;artifacts:{file:string;sha256:string}[];diff?:DiffSummary;privacy:string;failure?:{code:string;cause:string}}
 }
 'use strict';
 const fs:typeof import('node:fs')=require('node:fs'),path:typeof import('node:path')=require('node:path'),{createHash,randomUUID}:typeof import('node:crypto')=require('node:crypto');
@@ -52,6 +53,31 @@ async function start(options:pcSession.Options){
  return {...browser,url:server.url,async stop(){let failed=false,failure:unknown;try{await browser!.stop()}catch(e){failed=true;failure=e}
   try{await server.close()}catch(cleanup){throw pcCleanup([...(failed?[failure]:[]),cleanup])}if(failed)throw failure}};
 }
+const {begin}:typeof import('./browser/action-diff.cjs')=require('./browser/action-diff.cjs');
+type StepDiff=ReturnType<ReturnType<typeof begin>>;
+async function beforeAction(host:InstanceType<typeof ChromeHost>){
+ const response=await host.send('Runtime.evaluate',{expression:`(${begin.toString()})()`,returnByValue:false}) as
+   {exceptionDetails?:unknown;result?:{objectId?:string;type?:string}};
+ return {id:!response.exceptionDetails&&response.result?.type==='function'?response.result.objectId:undefined,
+   counts:host.capture.errorCounts()};
+}
+async function afterAction(host:InstanceType<typeof ChromeHost>,start:Awaited<ReturnType<typeof beforeAction>>){
+ let data:StepDiff|undefined;
+ if(start.id){
+  const result=await host.send('Runtime.callFunctionOn',{objectId:start.id,functionDeclaration:'function(){return this()}',returnByValue:true}) as
+    {exceptionDetails?:unknown;result?:{value?:StepDiff}};
+  if(!result.exceptionDetails)data=result.result?.value;
+ }
+ const counts=host.capture.errorCounts(),consoleErrors=counts.consoleErrors-start.counts.consoleErrors,exceptions=counts.exceptions-start.counts.exceptions;
+ const newErrorSites=counts.sites-start.counts.sites,unlocatedErrors=counts.unlocated-start.counts.unlocated;
+ const warnings:string[]=[];
+ if(data?.focus.fellBackToBody)warnings.push('focus-returned-to-body');
+ if(newErrorSites||unlocatedErrors||data?.macroErrors.added)warnings.push('errors-observed');
+ if(data?.variables.nonFinite)warnings.push('non-finite-value');
+ const summary:pcSession.DiffSummary={file:'diff.json',status:data?'observed':'unavailable',warnings,changedVariables:data?.variables.changed??null};
+ return {summary,detail:{schemaVersion:1,...summary,...data,consoleErrors,exceptions,newErrorSites,unlocatedErrors,
+   window:'Received during this action window; not proof of causation or business completion'}};
+}
 async function capture(options:pcSession.Options,act=false){
  const r=record(options['host-file']);
  const scope=options.scope||'body';if(typeof scope!=='string'||!scope.trim()||scope.length>256||!options.out)throw invalid();
@@ -70,10 +96,14 @@ async function capture(options:pcSession.Options,act=false){
   host=await new ChromeHost(r.target).open();
   if(probe)artifact('state-before.json',await host.evaluate(probe));
   if(act){
+   const before=await beforeAction(host);
    // Durable intent precedes dispatch. Process death here keeps uncertainty, never an instruction to retry.
    report.status='dispatching-unknown';checkpoint();
    await (require('./action.cjs') as typeof import('./action.cjs')).executeWeb({assertForeground:()=>host!.assertBound(),ensureWebview:async()=>host,client:host},action);
    report.status='dispatch-acknowledged';checkpoint();
+   const {summary,detail}=await afterAction(host,before);
+   artifact(summary.file,detail);report.diff=summary;checkpoint();
+   if(before.id)await host.send('Runtime.releaseObject',{objectId:before.id});
   }
   artifact('dom.json',await host.evaluate((require('./dom.cjs') as typeof import('./dom.cjs')).expression(scope)));
   artifact('css.json',await host.evaluate((require('./css.cjs') as typeof import('./css.cjs')).expression(scope)));
