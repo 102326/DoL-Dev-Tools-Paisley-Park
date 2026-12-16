@@ -50,7 +50,7 @@ function validate(options:evidenceAPI.Options) {
   if (options.timelineMs !== undefined && (!options.scope || !Number.isInteger(options.timelineMs) || options.timelineMs < 1 || options.timelineMs > 10000)) throw new Error('Timeline requires scope and 1..10000 ms');
   if (options.observerInstrumentation !== undefined && (typeof options.observerInstrumentation !== 'boolean' || options.observerInstrumentation && options.timelineMs === undefined)) throw new Error('Observer instrumentation requires timeline');
   if (options.inspectors !== undefined && (!options.scope || !Array.isArray(options.inspectors) || options.inspectors.length < 1 || options.inspectors.length > 6 || new Set(options.inspectors).size !== options.inspectors.length || options.inspectors.some(mode => !require('./inspectors.cjs').domModes.includes(mode)))) throw Error('Invalid scoped inspectors');
-  if (options.webPerformance && options.host !== 'chrome') throw Error('Web performance selection requires Chrome');
+  if (options.webPerformance && options.host !== 'chrome') throw Object.assign(Error('Web performance selection requires Chrome'),{code:'CLI_WEB_PERFORMANCE_HOST'});
   if (options.webPerformance !== undefined && typeof options.webPerformance !== 'boolean') throw Error('Invalid web performance selection');
   if (options.storage !== undefined && typeof options.storage !== 'boolean') throw Error('Invalid storage selection');
   if(options.processes!==undefined&&typeof options.processes!=='boolean')throw Error('Invalid process selection');

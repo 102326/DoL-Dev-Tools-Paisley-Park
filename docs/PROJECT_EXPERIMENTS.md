@@ -87,7 +87,7 @@ A completed execution phase is retained when a subsequent state read fails, but 
 
 ### 本次操作证明
 
-Wonder of U 研究分支增加 `operation-occurred`。仅用于 `mode: "development"` 的 `project-experiment`。例如，要验收一次指定保存，在启动时声明 `requiredCheckpoints: ["save-witness"]`，让初始状态已经满足的目标仍能等待验证。沿用当前授权的保存流程，无需为检查再次保存。
+8.0 增加 `operation-occurred`。仅用于 `mode: "development"` 的 `project-experiment`。例如，要验收一次指定保存，在启动时声明 `requiredCheckpoints: ["save-witness"]`，让初始状态已经满足的目标仍能等待验证。沿用当前授权的保存流程，无需为检查再次保存。
 
 1. 在原会话的 `decision.outcomes` 中找到这次尝试。核对 `kind`、`evidence.operation` 和本次审查过的 Recipe 文件摘要。多个结果同名时按实际动作和准确的 `attemptId` 区分。不能确定对应关系就保留未知。
 2. 将下面两处占位符替换为真实值，保存为本地检查文件。授权范围和输入来自原会话，不能在检查文件里改槽位、传入 `passed` 或补造结果。
@@ -112,7 +112,7 @@ Wonder of U 研究分支增加 `operation-occurred`。仅用于 `mode: "developm
 
 ## 从同一起点试玩两条路线
 
-Wonder of U 研究分支支持在同一个 development Session 里比较项目分支。例如咖啡店打烊前，先接外带单，回到同一晚，再坐下听阿梨说话。作者只需告诉 Agent 想比较什么。
+8.0 支持在同一个 development Session 里比较项目分支。例如咖啡店打烊前，先接外带单，回到同一晚，再坐下听阿梨说话。作者只需告诉 Agent 想比较什么。
 
 项目 Recipe 可以给操作加一段可选的 `playtest` 说明。地点、角色和预期由作品定义。沿用原来的 `id`、`label`、`intent` 和报价。旧 Recipe 无需修改。
 
@@ -134,7 +134,7 @@ playtest: {
 
 创作者可以说“先看能不能听到阿梨的故事，再算少赚了多少”。Agent 把这两个问题排好顺序，核实哪些分支受本次改动影响，再用当前场景提供的操作试玩。无需让作者提供按钮名或编写测试。
 
-研究分支的 `role: 'choice'` 可以带公开的 `forecast`，例如 `{net: 3, backstory: 1}`。作品自行定义这些指标。本例的 `backstory` 用 1 表示预计能听到故事，0 表示预计听不到。最多 8 项，键用小写英文字母开头，限 32 位小写字母、数字或连字符，值用安全整数。别把私有状态写进预测。没有此字段的操作仍可按原合同使用。
+8.0 的 `role: 'choice'` 可以带公开的 `forecast`，例如 `{net: 3, backstory: 1}`。作品自行定义这些指标。本例的 `backstory` 用 1 表示预计能听到故事，0 表示预计听不到。最多 8 项，键用小写英文字母开头，限 32 位小写字母、数字或连字符，值用安全整数。别把私有状态写进预测。没有此字段的操作仍可按原合同使用。
 
 在研究源码中，`experiments/wonder-of-u/playtest.cjs` 的 `suggest(brief, opening, current)` 接收初次和最新的 CLI 结果。它只建议下一步。优先检查每个目标的预期最高项，再补查受影响的其他选项。改动涉及哪些指标由 Agent 根据源码差异和作者问题指定。预测不能代替实际回读，也不能给故事趣味打分。
 

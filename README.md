@@ -1,6 +1,8 @@
 # DoL Dev Tools — Gold Experience
 
-**8.0.0-alpha.3 · Wonder of U 创作预览版**　[当前范围](docs/CURRENT_STATUS.md) · [安装与升级](docs/SKILL_INSTALL.md) · [稳定版 7.2.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v7.2.0)
+**8.0.0 · Wonder of U**　[English](README.en.md) · [下载工具包](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.0.0) · [安装与升级](docs/SKILL_INSTALL.md) · [反馈](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/issues/new?template=feedback.md)
+
+Gold Experience 是一套在本机开发和试玩《Degrees of Lewdity》Mod 的工具。你可以自己用命令行，也可以把工程交给 Agent 协作。下载 `DoL-Dev-Tools-8.0.0.zip` 后在电脑上解压，游戏的 ModLoader 只导入另行制作的 Mod。
 
 想做一个 DoL Mod，可以从一个选择开始。比如，打烊前最后十分钟，你会接下外带单，还是坐下来听一位熟客讲故事？
 
@@ -8,7 +10,7 @@
 
 **接手已有工程。** Gold Experience 可以对照 Android 和 WebView 现场、独立 Chrome、源码和构建结果。已有研发回执时，在回执目录运行 `node "$CLI" dev-receipt resume --receipt . --format text`，其中 `$CLI` 指向本版解压目录的 `scripts/dol-dev.cjs`。[接手方法](docs/DEV_RECEIPT.md)
 
-研发回执是 8.0 预览功能。旧 Skill 标识、Windows 启动器和数据路径仍可用。[查看已合并和移除的命令](docs/GAMEPLAY.md#从旧入口迁移)。工具可以独立使用，也可交给 Agent 调用。实际玩法和兼容性要在目标游戏中核对。
+**试玩时卡住了？** 例如，衣柜分类还在，按键却没有反应。`game-observe --gameplay yes` 可以看选项在哪、中心被谁挡住。PC 上的 `pc-action` 还会把动作前后的场景、焦点、报错和变量变化写入 [diff.json](docs/PC_RUNTIME.md#动作与结果)，方便确认界面重绘后焦点去了哪里。
 
 ## 它能帮你做什么
 
@@ -28,7 +30,7 @@
 
 ### 1. 解压并确认版本
 
-拿到 `DoL-Dev-Tools-8.0.0-alpha.3.zip` 后，用随包的 `SHA256SUMS.txt` 核对 SHA-256，解压到新目录。`artifact-manifest.json` 记录源码提交和包内文件，供需要追溯时查阅。保留现用 Tools、Skill 和执行记录，确认新包可用后再切换。
+在 [8.0 下载页](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.0.0) 选择 `DoL-Dev-Tools-8.0.0.zip`。日常使用只下载这个文件即可。另附的 `SHA256SUMS.txt` 用于校验下载，`artifact-manifest.json` 列出源码提交和包内文件。解压到新目录，保留现用工具、Skill 和执行记录。
 
 命令行要求 **Node.js 26.0.0+**。在实际 Tools 根目录运行：
 
@@ -37,7 +39,7 @@
 .\DoL-Dev.cmd --help
 ```
 
-版本输出应为 `8.0.0-alpha.3`，帮助首行应包含 `Wonder of U`。`Paisley-Park.cmd` 仍可使用；其它平台使用 `node scripts/dol-dev.cjs`。查看全部命令用 `--help all`，查看单个命令用 `命令名 --help`。
+版本输出应为 `8.0.0`，帮助首行应包含 `Wonder of U`。`Paisley-Park.cmd` 仍可使用。其他平台用 `node scripts/dol-dev.cjs`。查看全部命令用 `--help all`，查看单个命令用 `命令名 --help`。
 
 ### 2. 选一个起点
 
@@ -110,22 +112,11 @@ Chrome Inspect/CDP 是 Agent 进入真实 WebView 的桥梁。通用诊断不要
 
 Component Lab 由目标 UI 工程维护，不在 Tools ZIP 中。它用于组件开发与预览，不代表游戏内热替换、自动部署或业务验证。
 
-## 从 7.2 沿用的能力
+## 从 7.2 迁移
 
-- Android 工具指南补齐 input、profiler 与 device hub 的选择；原生控件用原生能力，WebView 内部继续用 CDP。工具不会在普通采集中自动升级。
-- 安装解析器识别新的英文显示名，同时保留旧名称；发布包只有一份项目 Skill，历史公告和多余收口流水留在源码历史。
-- 开发 Recipe 说明如何接续有效授权、处理变化的目标，以及按准确范围清理可重建的自有产物。
-- 在 Windows 与现有 Android 测试 App 中核对实际工具入口和只读文档绑定，保留每项证据自己的适用范围。
+旧 Skill 标识、Windows 启动器和数据路径继续可用。用 `game-session --goal GOAL_DIR --operation status` 替换 `game-goal-status`。专用衣柜命令 `game-open-wardrobe` 已移除，先观察当前页面的入口再导航。依赖旧命令的脚本可先留在 [7.2](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v7.2.0)。[查看迁移说明](docs/GAMEPLAY.md#从旧入口迁移)
 
-## 继承的 7.0 能力
-
-7.0 将独立 PC Chrome 接入已有开发流程：准确选择页面，拒绝重载后的旧文档绑定，用同一套工具做诊断、复现、受支持业务操作和证据保存。持久业务仍使用 GER，不把普通点击补记成已结算动作。参见 [PC 使用说明](docs/PC_RUNTIME.md)。
-
-需要调查原游戏实现时，可以用 `source-find` 查指定版本，组合 Passage、文字、路径或符号线索。达到预算或缺少 Git 对象会如实返回部分结果，不隐式联网补全。候选源码与设备实际采用的代码仍要分别核对。参见 [源码查询](docs/GAME_SOURCE.md)。
-
-内部代码改为 TypeScript 维护，运行包继续提供预生成 CommonJS。使用者不需要安装 TypeScript 或额外 loader。部分页面函数保持原文，以兼容已有执行摘要；这不代表所有页面代码都有静态类型保证。
-
-Android 继续使用 Android CLI、ADB 和 CDP。Kotlin 设备探针只保留为实验，没有接入生产，也不要求安装 helper。此前 White Snake 的 Mod 知识、按需 Patch 观测、行为保持配方，以及 Debug、Gameplay 和恢复能力继续保留，见[历史说明](docs/HISTORY.md)。
+Android 采样遇到非标准标题时，先核对 App 进程和 WebView，再用 `--target-id` 指定页面。PC 和 Android 的性能参数不同，见[性能采样](docs/PERFORMANCE.md)。Android 工具和可选实验组件不会随包自动安装。
 
 ## 当前验证范围
 
@@ -158,6 +149,10 @@ Integration 是经审查的本地代码，Worker 用于故障隔离，不是权�
 | 接入项目诊断或公共格式 | [Integration](docs/INTEGRATIONS.md) · [格式](docs/FORMATS.md) |
 | 查询验证与限制 | [当前状态](docs/CURRENT_STATUS.md) · [7.0验证基线](docs/CLOSEOUT_7_0.md) · [历史索引](docs/HISTORY.md) |
 | 贡献与打包 | [项目规则](AGENTS.md) · [架构](docs/ARCHITECTURE.md) · [包清单](docs/RELEASE_PACKAGE.md) |
+
+## 遇到问题或有改进建议
+
+欢迎用中文或英文[说说你卡在哪一步](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/issues/new?template=feedback.md)。写下你想做什么、实际发生了什么，以及工具和游戏平台版本。找不到入口也值得反馈。请先删去本机路径、设备编号和账号信息，别上传存档、游戏资源或原始日志。
 
 ## 贡献与开发
 

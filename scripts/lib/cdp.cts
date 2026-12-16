@@ -1,5 +1,5 @@
 declare namespace cdp {
-  type ErrorCode = 'CDP_DISCOVERY_TIMEOUT'|'CDP_CONNECT_TIMEOUT'|'ETIMEDOUT'|'CDP_TARGET_MISSING'|'CDP_TARGET_AMBIGUOUS'|'CDP_CONNECTION_CLOSED'|'CDP_INVALID_RESPONSE_LIMIT'|'CDP_INVALID_RESPONSE'|'CDP_RESPONSE_TOO_LARGE'|'CDP_COMMAND_REJECTED';
+  type ErrorCode = 'CDP_DISCOVERY_TIMEOUT'|'CDP_CONNECT_TIMEOUT'|'ETIMEDOUT'|'CDP_TARGET_MISSING'|'CDP_TARGET_TITLE_MISMATCH'|'CDP_TARGET_AMBIGUOUS'|'CDP_CONNECTION_CLOSED'|'CDP_INVALID_RESPONSE_LIMIT'|'CDP_INVALID_RESPONSE'|'CDP_RESPONSE_TOO_LARGE'|'CDP_COMMAND_REJECTED';
   type OnEvent = (method:string, params:unknown)=>void;
   interface Client { send(method:string,params?:unknown,options?:unknown):Promise<unknown>; close(reason?:unknown):void; isOpen():boolean; evaluate(expression:string):Promise<unknown> }
 }
@@ -26,7 +26,10 @@ async function targets(endpoint:string|URL, timeoutMs = 10000):Promise<unknown[]
 async function connect(endpoint:string|URL, timeoutMs = 10000, onEvent:cdp.OnEvent = () => {}, targetId:unknown = null):Promise<cdp.Client> {
   if (targetId !== null && (typeof targetId !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(targetId))) throw new Error('Invalid CDP target ID');
   const list = await targets(endpoint, timeoutMs);
-  const pages = (list as ({type?:unknown;title?:unknown;id?:unknown;webSocketDebuggerUrl?:unknown}|null|undefined)[]).filter(item => item?.type === 'page' && (targetId === null ? item.title === 'Degrees of Lewdity' : item.id === targetId));
+  const inventory = (list as ({type?:unknown;title?:unknown;id?:unknown;webSocketDebuggerUrl?:unknown}|null|undefined)[]).filter(item => item?.type === 'page');
+  const pages = inventory.filter(item => targetId === null ? item!.title === 'Degrees of Lewdity' : item!.id === targetId);
+  if (targetId === null && inventory.length && !pages.length)
+    throw Object.assign(new Error('No page matches the default game title'), {code:'CDP_TARGET_TITLE_MISMATCH'});
   if (pages.length !== 1) throw Object.assign(new Error(`Expected one game page, found ${pages.length}`),
     {code:pages.length === 0 ? 'CDP_TARGET_MISSING' : 'CDP_TARGET_AMBIGUOUS'});
   const socketUrl = new URL(pages[0]!.webSocketDebuggerUrl as string);

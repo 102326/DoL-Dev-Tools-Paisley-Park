@@ -1,6 +1,6 @@
 # 研发回执
 
-Wonder of U 预览版在构建生成的 `scripts/dol-dev.cjs` 中提供 `dev-receipt`。用于在本地负责源码、制品和独立 Chrome 的开发者或 Codex，将构建、派发、实载和行为留在同一个回执目录。
+Gold Experience 8.0 在随包提供的 `scripts/dol-dev.cjs` 中提供 `dev-receipt`。用于在本地负责源码、制品和独立 Chrome 的开发者或 Codex，将构建、派发、实载和行为留在同一个回执目录。
 
 ```sh
 node scripts/dol-dev.cjs --help

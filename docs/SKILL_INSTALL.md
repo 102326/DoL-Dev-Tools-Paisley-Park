@@ -2,7 +2,7 @@
 
 Tools保存采集器、CLI和格式；Skill选择诊断/复现/开发路径，调用同一份Tools与目标项目自己的构建部署命令。仓库内Skill可直接使用，也可装入本机Codex Skill目录，不复制Runtime或第三方项目。
 
-**创作预览版 8.0.0-alpha.3**　[讨论创意或给出试玩意见](CREATOR.md)无需安装 Skill。要让 Codex 调用工具，请将 `DoL-Dev-Tools-8.0.0-alpha.3.zip` 解压到新目录。在解压根目录执行 `node scripts/dol-dev.cjs --version`，应显示 `8.0.0-alpha.3`。需要正式版时仍可下载 [7.2.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v7.2.0)。[当前范围](CURRENT_STATUS.md) · [工具链](TOOLCHAIN.md)
+**8.0.0 · Wonder of U**　[讨论创意或给出试玩意见](CREATOR.md)无需安装 Skill。要让 Codex 调用工具，请将 `DoL-Dev-Tools-8.0.0.zip` 解压到新目录。在解压根目录执行 `node scripts/dol-dev.cjs --version`，应显示 `8.0.0`。需沿用旧命令时可下载 [7.2.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v7.2.0)。[当前范围](CURRENT_STATUS.md) · [工具链](TOOLCHAIN.md)
 
 ```powershell
 $skill = Join-Path $HOME '.codex/skills/dol-dev-tools-paisley-park'
@@ -15,9 +15,9 @@ node "$skill/scripts/resolve.cjs"
 
 ## 从旧版升级
 
-保留旧 Tools 和原有 Store/执行记录。将旧 Skill 备份到宿主不会扫描的位置，使原安装目标为空，再从预览包运行上方安装命令。安装器不会覆盖、删除或迁移旧安装；本次发布也不自动替换本机全局 Skill。
+保留旧 Tools 和原有 Store/执行记录。将旧 Skill 备份到宿主不会扫描的位置，确认原安装路径已不存在，再从新包运行上方安装命令。安装器不会覆盖、删除或迁移旧安装；本次发布也不自动替换本机全局 Skill。
 
-不要只改旧 resolver 的 tool-location.json 来升级。部分旧 resolver 不识别新的英文显示名；使用本版完整安装器生成 Skill、resolver 和位置记录，再确认解析版本为 8.0.0-alpha.3、root 为新包目录。若仍指向旧包，请先检查当前进程的 `DOL_DEV_TOOLS_HOME`，它优先于安装记录。旧名称、Skill 标识及 Paisley-Park.cmd 仍兼容，名称变化不要求更换账本。
+不要只改旧 resolver 的 tool-location.json 来升级。部分旧 resolver 不识别新的英文显示名；使用本版完整安装器生成 Skill、resolver 和位置记录，再确认解析版本为 8.0.0、root 为新包目录。若仍指向旧包，请先检查当前进程的 `DOL_DEV_TOOLS_HOME`，它优先于安装记录。旧名称、Skill 标识及 Paisley-Park.cmd 仍兼容，名称变化不要求更换账本。
 
 Windows 也可用 `node scripts/dol-dev.cjs`；macOS/Linux 使用同一入口，但本轮没有新增这些平台的安装实测。宿主发现新 Skill 后再开始新任务；保留旧 Tools/Skill 可供选择回退。已有 Store 的数据兼容条件见本页后文，不能用降级写入试探恢复。
 
@@ -27,7 +27,7 @@ Windows 也可用 `node scripts/dol-dev.cjs`；macOS/Linux 使用同一入口，
 
 ## 当前 resolver 诊断与维护
 
-**检查旧安装（8.0 预览）**。在已核对的新版工具根目录运行。第一条检查项目自带入口，第二条把指定安装当作文件读取，不执行旧安装的代码。
+**检查旧安装（8.0）**。在已核对的新版工具根目录运行。第一条检查项目自带入口，第二条把指定安装当作文件读取，不执行旧安装的代码。
 
 ```powershell
 node .agents/skills/dol-dev-tools-paisley-park/scripts/resolve.cjs --diagnose

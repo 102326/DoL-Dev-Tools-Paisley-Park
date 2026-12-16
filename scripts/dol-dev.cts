@@ -69,6 +69,7 @@ const help = `${displayName} ${version}${releaseName ? ' — '+releaseName : ''}
   record --serial SERIAL --package PACKAGE --out NEW_DIR [--seconds N]
   perf --deep --serial SERIAL --package PACKAGE --out NEW_DIR --seconds 10 --sensitive yes
   perf-series --serial SERIAL --package PACKAGE --out NEW_DIR --samples 3 --interval-ms 1000 [--webview yes]
+    With --webview yes: [--target-id ID] [--webview-socket VERIFIED_PID_SOCKET]. Select a verified page for nonstandard titles.
   bugreport --serial SERIAL --package PACKAGE --out NEW_DIR --sensitive yes
   native-layout --serial SERIAL --package PACKAGE --out NEW_DIR --allow-helper yes
   process-memory --serial SERIAL --package PACKAGE --out NEW_DIR
@@ -175,6 +176,7 @@ function errorMessage(value:unknown) {
     INVALID_CLI_ARGUMENTS:['cli.parse','Unknown, duplicate or incomplete option; use --help. Supplied arguments omitted.'],
     UNSUPPORTED_CHECKPOINT_NAME:['journey.validate','field=name: Action/Journey checkpoints do not accept name. See docs/ACTIONS.md.'],
     CLI_OPTION_NOT_APPLICABLE:['cli.validate','field=seconds: omit --seconds for this command. Use logcat, record or perf --deep for supported timed collection; see --help.'],
+    CLI_WEB_PERFORMANCE_HOST:['cli.validate','--web-performance requires a Chrome host. For Android, omit it from evidence and use perf-series --webview yes for WebView metrics.'],
     SKILL_TARGET_EXISTS:['install.preflight','field=out: Existing target preserved. Select a target path that does not exist and is named dol-dev-tools-paisley-park; see docs/SKILL_INSTALL.md.'],
     INVALID_SKILL_TARGET:['install.preflight','field=out: Select a target path that does not exist and is named dol-dev-tools-paisley-park; see docs/SKILL_INSTALL.md.'],
     SKILL_SOURCE_INCOMPLETE:['install.preflight','Required Skill source files are missing, unreadable or invalid. Recheck the complete toolkit from its verified package; no installation was published.'],
@@ -200,17 +202,20 @@ async function main(args:string[] = process.argv.slice(2)) {
     if (args.length === 1 && args[0] === 'all') { console.log(help); return; }
     if (args.length) throw Object.assign(Error('Invalid help'), {code:'INVALID_CLI_ARGUMENTS'});
     console.log(`${help.split('\n', 1)[0]}
-  查看用法      <命令> --help  ·  --help all  ·  --version
-  安装与自检    install-skill  doctor
-  查看现场      inspect  capture  environment  dom-inspect  timeline
-  本地 Chrome   pc-start  pc-pages  pc-bind  pc-observe  pc-action
-  隔离试玩      game-observe  action  journey
-  持久任务      game-goal-start  game-goal-step  game-session
-  接续与源码    dev-receipt  source-find
-  收集与比较    evidence  evidence-compare  visual-diff  support
-  性能与日志    perf  logcat  record
+  查看用法    Help          <command> --help  ·  --help all  ·  --version
+  安装与自检  Setup         install-skill  doctor
+  查看现场    Inspect       inspect  capture  environment  dom-inspect  timeline
+  本地浏览器  PC Chrome     pc-start  pc-pages  pc-bind  pc-observe  pc-action
+  隔离试玩    Playtest      game-observe  action  journey
+  持久任务    Sessions      game-goal-start  game-goal-step  game-session
+  接续与源码  Development   dev-receipt  source-find
+  收集与比较  Evidence      evidence  evidence-compare  visual-diff  support
+  性能与日志  Performance   perf  perf-series  logcat  record
 
-先观察目标，再操作。隔离试玩可直接使用 Debug。需要核对未决动作时，用原任务的 game-session --operation status。`);
+入门指南 README.md  ·  English quick start: README.en.md
+先观察目标，再操作。隔离试玩可直接使用 Debug。核对未决动作请查看原任务。
+Inspect the target first. For pending actions, check the original session:
+  game-session --goal GOAL_DIR --operation status`);
     return;
   }
   if (args.length === 1 && args[0] === '--help' && command !== 'dev-receipt' && commandHelp(command)) return;
@@ -321,6 +326,8 @@ async function main(args:string[] = process.argv.slice(2)) {
     const manifest = await evidence(options as unknown as Parameters<typeof evidence>[0], { integrations });
     console.log(`Evidence ${manifest.status}; manifest: ${path.resolve(options.out!, 'manifest.json')}`);
     console.log('Status describes requested collection steps, not complete content coverage or a functional test verdict.');
+    const targetProblem=manifest.steps.find(step=>step.diagnostic?.stage==='cdp.target')?.diagnostic;
+    if(targetProblem)console.error(errorMessage(targetProblem));
     const domCoverage = manifest.steps.find(step => step.name === 'dom-contract')?.coverage;
     if (domCoverage?.truncated) console.log(`DOM coverage truncated: ${domCoverage.reasons.length ? domCoverage.reasons.join(', ') : 'reason unknown'}; inspect dom-contract.json limits.`);
     if (manifest.completed.includes('console')) console.log('Console receive window may include cached Runtime events; timestamps are target event time, not receipt time or a live-event rate. Inspect console.json omitted/truncated counts.');

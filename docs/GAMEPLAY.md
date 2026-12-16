@@ -27,7 +27,7 @@
 
 ## 接手时先看什么
 
-在原任务目录对应的工具包中运行 `node scripts/dol-dev.cjs game-session --goal GOAL_DIR --operation status`，把 `GOAL_DIR` 换为原任务目录。Wonder of U 研究分支可在末尾加 `--format text` 查看简短中文说明，默认 JSON 保留完整字段。以下文本选项和操作证明均未收入正式 7.2。
+在原任务目录对应的工具包中运行 `node scripts/dol-dev.cjs game-session --goal GOAL_DIR --operation status`，把 `GOAL_DIR` 换为原任务目录。8.0 可在末尾加 `--format text` 查看简短中文说明，默认 JSON 保留完整字段。以下文本选项和操作证明均未收入正式 7.2。
 
 - 本地状态只说明记录。零动作完成可能表示初始条件已经满足。要证明这次确实做过某事，见[项目操作证明](PROJECT_EXPERIMENTS.md#本次操作证明)。
 - 未决数量按目标汇总。核对 JSON 的 `pendingEffects.items`、归属和截断标记。其他会话后来的未决动作不会推翻本次历史结果。另列的旧代次记录按原合同保留。

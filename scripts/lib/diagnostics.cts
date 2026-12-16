@@ -40,6 +40,7 @@ const entries = {
   SOURCE_OUTPUT_INCOMPLETE: ['source.cleanup','Result publication or owned temporary cleanup could not be confirmed; an output may already exist. Preserve unknown leftovers; inspect the selected parent before retrying a new output name.'],
   ANDROID_DOCUMENT_URL_UNAVAILABLE: ['context.identity','The complete document URL could not be verified. Check the original peer capabilities and binding; do not weaken identity checks or replay an uncertain operation.'],
   CDP_TARGET_MISSING: ['cdp.target','The selected page is absent. Check the original target identity; do not select another page by title.'],
+  CDP_TARGET_TITLE_MISMATCH: ['cdp.target','Pages are present but none match the default title "Degrees of Lewdity". Verify the app PID and WebView socket, run inspect on the verified endpoint, then use --target-id with the intended page ID. No page was selected.'],
   CDP_TARGET_AMBIGUOUS: ['cdp.target','Page selection is ambiguous. Inspect the target inventory and bind the reviewed target ID.'],
   CDP_CONNECTION_CLOSED: ['cdp.transport','The transport closed. Check the original target and pending execution evidence. Do not blindly replay an operation.'],
   CDP_COMMAND_REJECTED: ['cdp.command','The protocol rejected the command. Check supported capabilities and the original target; raw protocol content omitted.'],

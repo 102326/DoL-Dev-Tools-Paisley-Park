@@ -1,10 +1,12 @@
-# DoL Dev Tools — Gold Experience（黄金体验） — 性能重复采样
+# DoL Dev Tools — Gold Experience — 性能重复采样
 
 开发入口复用 gfxinfo/meminfo 解析器，增加热状态、电池与可选 CDP 数值指标。单次 2..20 组、间隔 0..5000ms，计划等待总量 ≤50 秒、采样截止 60 秒。顺序与每组实际耗时分别记录，间隔不是保证的固定周期。
 
 ```powershell
 node scripts/dol-dev.cjs perf-series --serial DEVICE_SERIAL --package YOUR.APP.PACKAGE --out artifacts/perf-series --samples 3 --interval-ms 1000 --webview yes
 ```
+
+采样页面标题与游戏默认标题不同时，把 `--target-id ID` 加到上面的命令。若同一进程有多个调试 socket，还要用 `--webview-socket VERIFIED_PID_SOCKET` 明确指定已核对的名称。先看[如何确认目标](DIAGNOSTICS.md#webview-target)。这些参数配合 `--webview yes` 使用。`evidence --web-performance yes` 只适用于 PC Chrome。
 
 每组核对当前唯一 PID 与最初 PID；变化则停止、保留前组。采集 PSS/RSS、累计帧/采样帧统计，以及支持时的 thermal severity、电池 level/scale/温度/电压/充电枚举。权限或格式未知如实 unsupported；请求能力不完整时 Evidence partial。
 

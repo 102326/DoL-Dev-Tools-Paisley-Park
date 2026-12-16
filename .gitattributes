@@ -9,6 +9,7 @@ docs/PAISLEY_PARK_5_0_MAC.md export-ignore
 docs/PAISLEY_PARK_5_0_C_REVIEW.md export-ignore
 docs/PAISLEY_PARK_5_0_C_FOLLOWUP.md export-ignore
 .github/workflows/check.yml export-ignore
+.github/ISSUE_TEMPLATE export-ignore
 docs/TOOLCHAIN_7_1.md export-ignore
 docs/handoff/7.1-windows export-ignore
 docs/SKILL_ROUTING_5_1.md export-ignore

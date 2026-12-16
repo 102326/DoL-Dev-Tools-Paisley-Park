@@ -21,10 +21,14 @@ async function ready(previous){const end=Date.now()+4000;while(Date.now()<end){t
   const port=fs.readFileSync(portFile,'utf8').split('\n')[0],endpoint='http://127.0.0.1:'+port;
   report.browser=(await(await fetch(endpoint+'/json/version')).json()).Browser;
   const target=await(await fetch(endpoint+'/json/new?'+encodeURIComponent(origin+'/fixture'),{method:'PUT'})).json();
+  await assert.rejects(connect(endpoint,1500),e=>describe(e)?.code==='CDP_TARGET_TITLE_MISMATCH');
   client=await connect(endpoint,1500,()=>{},target.id);await ready();
+  report.cases.push({case:'nonstandard-title-needs-exact-id',status:'passed'});
   let forwarded=false;
   const adb=async(...args)=>{const k=args.join(' ');return Buffer.from(
    k==='get-state'?'device':k==='shell am get-current-user'?'0':k==='shell pidof com.example.fixture'?'1':
+   k.includes('dumpsys meminfo')?'TOTAL PSS: 12\nTOTAL RSS: 20':k.includes('dumpsys gfxinfo')?'Total frames rendered: 5\nJanky frames: 1':
+   k.includes('dumpsys thermalservice')?'Thermal Status: 0':k.includes('dumpsys battery')?'level: 50\nscale: 100':
    k.startsWith('shell dumpsys package')?'Package [com.example.fixture]\n versionCode=1\n User 0: installed=true':
    k==='shell cat /proc/net/unix'?'@webview_devtools_remote_1':
    k==='forward tcp:0 localabstract:webview_devtools_remote_1'?(forwarded=true,port):
@@ -32,6 +36,19 @@ async function ready(previous){const end=Date.now()+4000;while(Date.now()<end){t
    k.startsWith('forward --remove')?(forwarded=false,''):
    k.includes('activity')?'mResumedActivity: Record{ u0 com.example.fixture/.Main }':'mCurrentFocus=Window{ u0 com.example.fixture/.Main }')};
   const options={serial:'owned-fixture',package:'com.example.fixture',targetId:target.id};
+  const {evidence}=require('../scripts/lib/evidence.cjs');
+  const sample=(name,targetId)=>evidence({...options,targetId,webviewSocket:'webview_devtools_remote_1',
+    profile:'series',out:path.join(out,name),windowMs:0,seriesWebview:true,samples:2,intervalMs:0},
+    {adb,collectors:{provider:async()=>({source:'substituted'})}});
+  const partial=await sample('by-title',undefined);
+  assert.equal(partial.status,'partial');assert.equal(forwarded,false);
+  assert.equal(partial.steps.find(s=>s.name==='cdp').diagnostic.code,'CDP_TARGET_TITLE_MISMATCH');
+  const exact=await sample('by-id',target.id);
+  assert.equal(exact.status,'complete');assert.equal(forwarded,false);
+  const series=JSON.parse(fs.readFileSync(path.join(out,'by-id',exact.steps.find(s=>s.name==='performance-series').artifact.filename)));
+  assert.equal(series.incidentId,exact.incidentId);
+  assert.deepEqual(series.data.samples.map(s=>s.webview.status),['available','available']);
+  report.cases.push({case:'exact-id-series-after-title-mismatch',status:'passed',host:'substituted'});
   let marks=0;const ordinary={options,adb,ensureWebview:async()=>client,markSideEffect:()=>marks++};
   for(const [selector,type,reason] of [['#absent','web-click','missing'],['.duplicate','web-click','ambiguous'],['#password','web-input','unsupported-type']]){
    await assert.rejects(action.execute(ordinary,{type,selector,...(type==='web-input'?{value:'synthetic'}:{})}),e=>e.code==='WEB_ACTION_REJECTED'&&e.actionReason===reason&&e.notDispatched!==true);

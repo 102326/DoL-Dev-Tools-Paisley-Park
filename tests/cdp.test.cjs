@@ -30,6 +30,20 @@ test('CDP missing and ambiguous selection are distinct and never open a socket',
   try{
     global.fetch=async()=>({ok:true,json:async()=>rows});
     global.WebSocket=class {constructor(){sockets++}};
+    const endpoint='http://127.0.0.1',describe=require('../scripts/lib/diagnostics.cjs').describe;
+    await assert.rejects(connect(endpoint,30),{code:'CDP_TARGET_MISSING'});
+    rows=[{type:'page',title:'PRIVATE_TITLE',url:'about:blank',id:'PRIVATE_ID'}];
+    await assert.rejects(connect(endpoint,30),e=>{
+      const d=describe(e);
+      assert.equal(d.code,'CDP_TARGET_TITLE_MISMATCH');
+      assert.equal(d.stage,'cdp.target');
+      assert.match(d.hint,/inspect.*--target-id/);
+      assert.doesNotMatch(JSON.stringify(d)+e.message,/PRIVATE_|about:blank/);
+      return true;
+    });
+    await assert.rejects(connect(endpoint,30,()=>{},'other'),{code:'CDP_TARGET_MISSING'});
+    rows=[{type:'page',title:'Degrees of Lewdity',id:'a'},{type:'page',title:'Degrees of Lewdity',id:'b'}];
+    await assert.rejects(connect(endpoint,30),{code:'CDP_TARGET_AMBIGUOUS'});
     await assert.rejects(connect('http://127.0.0.1',5,()=>{},'owned'),e=>e.code==='CDP_TARGET_MISSING');
     rows=[{type:'page',id:'owned'},{type:'page',id:'owned'}];
     await assert.rejects(connect('http://127.0.0.1',5,()=>{},'owned'),e=>e.code==='CDP_TARGET_AMBIGUOUS');

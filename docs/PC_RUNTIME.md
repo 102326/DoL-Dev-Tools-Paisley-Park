@@ -1,6 +1,6 @@
-# PC 本地测试入口（7.0）
+# PC 本地测试入口
 
-本页对应 Gold Experience 7.0。PC Debug、共享 Action/Journey、GER Goal/Session 和标准 Evidence 已接入 owned Chrome。需要持久预算、受保护业务动作和原回执恢复时，使用共享 GER，不能把普通点击补记成 GER 派发。
+Gold Experience 8.0 沿用 7.0 引入的独立 Chrome。调试时用 `pc-observe` 看现场，用 `pc-action` 查看[单步变化](#动作与结果)。需要反复复现时用 Action/Journey。持久预算、受保护业务动作和原回执恢复由共享 GER 处理，不能把普通点击补记成 GER 派发。
 
 ## 启动与资源
 

@@ -16,7 +16,7 @@
 
 ## 想在 DoL 里经营这家店？
 
-[雨夜咖啡店](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/research/wonder-of-u-loader-20261113/experiments/wonder-of-u/cafe)是单独的示例作品。拿到创作包后解压一次，保留「作品工程」，只把里面的 `GERainCafe-0.1.1.mod.zip` 导入 DoL 0.5.12.13 的 ModLoader。开发工具 ZIP 无需导入游戏。
+[雨夜咖啡店](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/v8.0.0/experiments/wonder-of-u/cafe)是单独的示例作品，工具 ZIP 不含该作品。拿到创作包后解压一次，保留「作品工程」，只把里面的 `GERainCafe-0.1.1.mod.zip` 导入 DoL 0.5.12.13 的 ModLoader。开发工具 ZIP 无需导入游戏。
 
 在测试进度中，18:00 到 20:50 去商业街，每天可接一次单。次日 06:00 起回去看结果。要比较两条路线，事先另存一份营业前的测试进度。遇到街道事件时先看原版出行选项是否也消失了。
 

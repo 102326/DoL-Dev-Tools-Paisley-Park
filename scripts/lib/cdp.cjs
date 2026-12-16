@@ -1,4 +1,4 @@
-// Generated from cdp.cts by TypeScript 6.0.2; source-lf-sha256=3569188eb47cb25f8c99abac636131d779cbfa4500947bf63977a1b821b9076b
+// Generated from cdp.cts by TypeScript 6.0.2; source-lf-sha256=0209a50419edfa9498e7bca8009a4b5021661aebcac4dc592d1f3025fc0fa6bb
 "use strict";
 // Shared local CDP transport; target selection stays explicit and unambiguous.
 const { cdpTimeout } = require('./diagnostics.cjs');
@@ -29,7 +29,10 @@ async function connect(endpoint, timeoutMs = 10000, onEvent = () => { }, targetI
     if (targetId !== null && (typeof targetId !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(targetId)))
         throw new Error('Invalid CDP target ID');
     const list = await targets(endpoint, timeoutMs);
-    const pages = list.filter(item => item?.type === 'page' && (targetId === null ? item.title === 'Degrees of Lewdity' : item.id === targetId));
+    const inventory = list.filter(item => item?.type === 'page');
+    const pages = inventory.filter(item => targetId === null ? item.title === 'Degrees of Lewdity' : item.id === targetId);
+    if (targetId === null && inventory.length && !pages.length)
+        throw Object.assign(new Error('No page matches the default game title'), { code: 'CDP_TARGET_TITLE_MISMATCH' });
     if (pages.length !== 1)
         throw Object.assign(new Error(`Expected one game page, found ${pages.length}`), { code: pages.length === 0 ? 'CDP_TARGET_MISSING' : 'CDP_TARGET_AMBIGUOUS' });
     const socketUrl = new URL(pages[0].webSocketDebuggerUrl);

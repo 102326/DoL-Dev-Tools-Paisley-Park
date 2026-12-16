@@ -1,6 +1,6 @@
 # DoL Dev Tools — Gold Experience — 诊断工作流
 
-8.0 预览版 沿用通用诊断/Schema 1、共享 [Gameplay Runtime](GAMEPLAY.md) 和 7.0 引入的 PC Chrome 入口，当前范围见[版本说明](CURRENT_STATUS.md)。[7.0 收口](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/381cc56392f4d66b42a196be858a37a518f94edc/docs/CLOSEOUT_7_0.md)与[5.0 收口](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/d85b7e275881b8c78ce66432b4e988511f748655/docs/CLOSEOUT_5_0.md)保留原版本证据。通用核心不要求 Soft & Wet 或 Gameplay 依赖；Integration 为可选增强，业务 Scene/Memory 不自动进入 Evidence/Support。历史记录不改写为本轮实测。
+8.0 沿用通用诊断/Schema 1、共享 [Gameplay Runtime](GAMEPLAY.md) 和 7.0 引入的 PC Chrome 入口，当前范围见[版本说明](CURRENT_STATUS.md)。[7.0 收口](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/381cc56392f4d66b42a196be858a37a518f94edc/docs/CLOSEOUT_7_0.md)与[5.0 收口](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/d85b7e275881b8c78ce66432b4e988511f748655/docs/CLOSEOUT_5_0.md)保留原版本证据。通用核心不要求 Soft & Wet 或 Gameplay 依赖；Integration 为可选增强，业务 Scene/Memory 不自动进入 Evidence/Support。历史记录不改写为本轮实测。
 历史首批说明见 [0.3.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cf405fdf132468a8ca9dbb8a3a2c7efbf8e874b1/docs/FIRST_BATCH.md)，长期约束见 [架构](ARCHITECTURE.md)。本文描述当前入口。
 
 仓库Skill可通过`install-skill --out NEW_DIRECTORY_NAMED_dol-dev-tools-paisley-park`独立安装；已有安装不覆盖，位置解析器指向同一份Tools。见[安装与搬迁](SKILL_INSTALL.md)。
@@ -27,7 +27,20 @@ Doctor的ADB `unavailable / ENOENT`优先检查已有SDK/platform-tools位置；
 Doctor 检查可选工具缺失不阻断必需环境；没有设备或显式设备不匹配会标记 partial，不自动选另一台设备。
 Doctor 只查询工具版本、设备、App、socket、run-as 可用性、已有转发、Perfetto 与输出目录权限；run-as 只执行 id，不读取私有数据。不创建转发、不修环境、不安装辅助 APK。
 Doctor的`complete`只表示其必需检查满足；App进程与WebView socket检查可能仍不可用。进入CDP前分别核对这些检查，不能仅凭不可用推断崩溃或调试被关闭。是否恢复运行现场由本轮Done决定，纯源码任务不为补覆盖而启动App。
-默认CDP选择恰好一个标题为`Degrees of Lewdity`的page；可用`--target-id`明确选择inspect确认的page，不自动猜目标。转发绑定已验证主PID的标准/browser WebView socket；多个候选需显式`--webview-socket`，未知命名保留不支持，详见下方目标选择。
+<a id="webview-target"></a>
+
+### WebView 页面存在，为什么没选中？
+
+默认只连接标题恰好为 `Degrees of Lewdity` 的唯一页面。`CDP_TARGET_TITLE_MISMATCH` 表示发现了页面，但标题没有匹配。即使只看到一个页面，工具也不会代你选中它。`CDP_TARGET_MISSING` 表示没有可选页面或指定 ID 已经不在列表里。
+
+先确认当前 App 的 PID 和 WebView 调试 socket。已为该 socket 建立自己的本地转发时，把下面的 `PORT` 换成实际端口，查看目标清单。
+
+```sh
+node scripts/dol-dev.cjs inspect --endpoint http://127.0.0.1:PORT --out artifacts/targets.json
+```
+
+核对清单里的页面 ID 和调试目标，再给 `evidence` 或 `perf-series --webview yes` 加上 `--target-id ID`。同一主进程存在多个 socket 时，用 `--webview-socket VERIFIED_PID_SOCKET` 指定已核对的名称。独立端口不能单独证明 App 身份。旧目标消失时，重新检查现场，保留未决动作。
+
 需要现有 CDP 转发时可给 Doctor `--endpoint http://127.0.0.1:PORT`；独立端点的 App 关联标为未验证，不自动创建转发来让检测通过。
 scrcpy 只检测，不启动；人工需要时自行选择设备运行 scrcpy，并用 Chrome 的 `chrome://inspect/#devices` 调查。工具不替代 DevTools。
 

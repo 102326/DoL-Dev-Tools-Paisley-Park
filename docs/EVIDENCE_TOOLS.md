@@ -14,7 +14,7 @@ node scripts/dol-dev.cjs evidence-compare --before artifacts/reference --after a
 
 比较目录中的结构化结果是`compare.json`；Issue Report目录保存`report.json`与`report.md`。
 
-研究分支的 `evidence-compare` 会列出实际可比项。基线要求的快照缺失或无法比较时，该项为 `unknown`，整体为 `partial`，退出码 1。例如 `css-contract (missing-after)` 表示后一次没有该快照。选定基线以外的额外采集不要求补齐。仅比较文件时仍可 `complete`，但 `Comparable checks: 0` 表示没有完成任何内容检查，不能据此判断样式没变。正式 7.2 用户请直接核对 `comparisons` 是否含所需项目及其状态。
+8.0 的 `evidence-compare` 会列出实际可比项。基线要求的快照缺失或无法比较时，该项为 `unknown`，整体为 `partial`，退出码 1。例如 `css-contract (missing-after)` 表示后一次没有该快照。选定基线以外的额外采集不要求补齐。仅比较文件时仍可 `complete`，但 `Comparable checks: 0` 表示没有完成任何内容检查，不能据此判断样式没变。正式 7.2 用户请直接核对 `comparisons` 是否含所需项目及其状态。
 
 Evidence的顶层manifest由采集核心维护。版本观察只投影`gameVersion`、`gameVersionSources`与`loaderVersion`，不能替换incidentId、schemaVersion、steps或privacy等字段。完整脱敏版本观察仍保留在原`versions.json`制品中；自定义collector的其它版本元数据应从该制品读取，不能依赖旧的任意顶层合并。版本观察和采集状态都不代表游戏功能验收。Optional Integration描述仅投影标准`name`、`version`、`supportedApiVersion`与`capabilities`；索引和状态由核心维护，自定义解释内容应放入经脱敏的data制品。
 

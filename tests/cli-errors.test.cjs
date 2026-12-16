@@ -16,6 +16,7 @@ test('overview points to detailed help; retired commands cannot dispatch',()=>{
   const brief=run(['--help']), full=run(['--help','all']);
   assert.equal(brief.status,0);assert.equal(full.status,0);
   assert.match(brief.stdout,/--help all/);
+  assert.match(brief.stdout,/README\.en\.md/);
   assert.match(brief.stdout,/game-session/);
   assert.ok(brief.stdout.length<full.stdout.length);
   assert.equal((full.stdout.match(/action \| journey --file/g)||[]).length,1);
@@ -24,6 +25,22 @@ test('overview points to detailed help; retired commands cannot dispatch',()=>{
     assert.equal(run([name,'--help']).status,1);
   }
   assert.match(run(['game-session','--help']).stdout,/--operation status/);
+});
+
+test('performance help distinguishes Android target selection from Chrome evidence',t=>{
+  const perf=run(['perf-series','--help']);
+  assert.equal(perf.status,0);
+  assert.match(perf.stdout,/--webview yes/);
+  assert.match(perf.stdout,/--target-id ID/);
+  assert.match(perf.stdout,/--webview-socket/);
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'pp-private-option-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const out=path.join(root,'new-output');
+  const bad=run(['evidence','--serial','PRIVATE_DEVICE','--package','local.private','--web-performance','yes','--out',out]);
+  assert.equal(bad.status,1);
+  assert.match(bad.stderr,/stage=cli\.validate.*--web-performance.*Chrome.*perf-series --webview yes/);
+  assert.doesNotMatch(bad.stderr,/PRIVATE_DEVICE|local\.private|pp-private-option-/);
+  assert(!fs.existsSync(out));
 });
 
 test('existing output is identified before device checks, with no path disclosure or overwrite',t=>{

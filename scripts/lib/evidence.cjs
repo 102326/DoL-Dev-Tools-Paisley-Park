@@ -1,4 +1,4 @@
-// Generated from evidence.cts by TypeScript 6.0.2; source-lf-sha256=0503ee397213eb314852008b68f8d9ce68412327752339a5baf766715fb29059
+// Generated from evidence.cts by TypeScript 6.0.2; source-lf-sha256=972cf05490fe10269b713d1899299aba936c40b5051ac3cacdfabfb0fc4e8dfc
 "use strict";
 const fs = require('node:fs');
 const path = require('node:path');
@@ -43,7 +43,7 @@ function validate(options) {
     if (options.inspectors !== undefined && (!options.scope || !Array.isArray(options.inspectors) || options.inspectors.length < 1 || options.inspectors.length > 6 || new Set(options.inspectors).size !== options.inspectors.length || options.inspectors.some(mode => !require('./inspectors.cjs').domModes.includes(mode))))
         throw Error('Invalid scoped inspectors');
     if (options.webPerformance && options.host !== 'chrome')
-        throw Error('Web performance selection requires Chrome');
+        throw Object.assign(Error('Web performance selection requires Chrome'), { code: 'CLI_WEB_PERFORMANCE_HOST' });
     if (options.webPerformance !== undefined && typeof options.webPerformance !== 'boolean')
         throw Error('Invalid web performance selection');
     if (options.storage !== undefined && typeof options.storage !== 'boolean')
