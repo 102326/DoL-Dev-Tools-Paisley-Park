@@ -1,9 +1,9 @@
-// Generated from game-native-profile.cts by TypeScript 6.0.2; source-lf-sha256=d60240a273f700324032999743619bd82e18d94888ef4f0e4b7799b6af478e7c
+// Generated from game-native-profile.cts by TypeScript 6.0.2; source-lf-sha256=a36e099d32afaff1c1dbb01d57cf52c6ab37691157f453774f847a47b08e09b2
 "use strict";
 'use strict';
 const { bind } = require('./game-native-environment.cjs');
 const profile = require('./game-native-profile.json');
-const nativeIntro = require('./game-native-intro-profile.json');
+const nativeIntro = require('./game-native-intro-profile.cjs');
 const nativeBedroom = require('./game-native-bedroom-profile.json');
 const nativeBedroomReturn = { ...nativeBedroom, id: 'dol051213-native-bedroom-return-minute-v1', before: 'Orphanage', payload: '<<pass 1>>', timeSeconds: 60 };
 const nativeBedroomFromWardrobe = { ...nativeBedroom, id: 'dol051213-native-bedroom-wardrobe-return-v1', before: 'Wardrobe', payload: '<<cleanupOnWardrobeExit>>', timeSeconds: 0,
@@ -263,11 +263,4 @@ async function review(client, held, allowSave = false) {
     ${environment.guard}`;
     return environment;
 }
-// Read-only recovery reuses the same receiver/source review. It cannot dispatch
-// a control or certify a different legacy contract.
-async function reviewClosedStreet(client, held) {
-    if (held.legacyContract !== 'native-passage-8128aafb01db')
-        throw Error('Unreviewed legacy street contract');
-    return reviewNativeLanding(client, held, nativeStreet);
-}
-module.exports = { review, reviewClosedStreet };
+module.exports = { review };

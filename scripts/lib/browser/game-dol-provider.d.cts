@@ -1,4 +1,4 @@
-// Generated from game-dol-provider.cts by TypeScript 6.0.2; source-lf-sha256=6491f1b5d5ee228abcbf4608bd366112d4a977e9ce87bdcd92b096528f127d89
+// Generated from game-dol-provider.cts by TypeScript 6.0.2; source-lf-sha256=45ec0c25e6844d547be91fcafd59a4bcc27e3bce3c43d8963b5817651f729881
 interface ControlView {
     safe?: unknown;
     requiresQuote?: unknown;
@@ -10,8 +10,6 @@ declare function reader(): {
     passage: unknown;
     matches: boolean;
     blocked: boolean;
-    links: number;
-    entryActionable: boolean;
     turns: unknown;
     time: unknown;
     location: unknown;

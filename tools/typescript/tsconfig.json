@@ -102,7 +102,7 @@
     "../../scripts/dol-dev.cts",
     "../../scripts/lib/game-native-generic-landing.cts",
     "../../scripts/lib/game-native-time.cts",
-    "../../scripts/lib/game-native-street-recovery.cts",
+    "../../scripts/lib/game-native-intro-profile.cts",
     "../../scripts/lib/game-native-profile.cts",
     "../../scripts/lib/game-native-radio.cts",
     "../../scripts/lib/game-shop-menu-native.cts",

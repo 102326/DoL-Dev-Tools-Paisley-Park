@@ -6,7 +6,7 @@ interface Remote {exceptionDetails?:unknown;result?:{objectId?:unknown;value?:un
 import type cdp from './cdp.cjs';
 import type environmentType from './game-native-environment.cjs';
 const {createHash}:typeof import('node:crypto')=require('node:crypto'),contracts:typeof import('./game-contract.cjs')=require('./game-contract.cjs'),environment:typeof import('./game-native-environment.cjs')=require('./game-native-environment.cjs');
-const profile=require('./game-native-intro-profile.json') as {handlerSha256:{effects:string};effectsSha256:string},sha=(s:string)=>createHash('sha256').update(s).digest('hex');
+const profile=require('./game-native-intro-profile.cjs') as {handlerSha256:{effects:string};effectsSha256:string},sha=(s:string)=>createHash('sha256').update(s).digest('hex');
 // Combat is an observed gameplay state, not an environment owner. Navigation
 // may enter or leave it; domain activity contracts keep their stricter flags.
 const {navigationFlags,check}:typeof import('./browser-abi/native-generic-landing.cjs')=require('./browser-abi/native-generic-landing.cjs');

@@ -101,13 +101,18 @@ test('street diagnostics distinguish missing anchors from late travel and remove
     return { file };
   }, '19347');
   const read = expr => page.evaluate(expr);
-  const notebook = fs.readFileSync(path.resolve(__dirname, '../../examples/creator/cafe.html'), 'utf8');
-  for (const [hour, minute, day] of [[18,30,null],[18,40,1],[20,51,null],[6,0,0]]) {
+  for (const [hour, minute, day, expected] of [
+    [18,30,null,'现在可接单'],
+    [18,40,1,'今晚已打烊，明早 06:00 可看回信，明晚 18:00 再接单'],
+    [20,51,null,'已错过末单，明晚 18:00 再来'],
+    [5,59,0,'今晚 18:00 开始接单 · 早上 06:00 可看回信'],
+    [6,0,0,'今晚 18:00 开始接单 · 可进店看回信']
+  ]) {
     await read('Object.assign(Time,' + JSON.stringify({hour,minute}) + ') && true');
     await read(day === null ? 'delete SugarCube.State.variables.geRainCafe' : 'SugarCube.State.variables.geRainCafe={day:' + day + '}');
     await read('SugarCube.Engine.play("High Street")');
     const sign = await read('document.querySelector("#ge-rain-door small:last-child").textContent');
-    assert.ok(notebook.includes(sign), 'The author preview must match the original door text');
+    assert.equal(sign, expected);
   }
   await read('delete SugarCube.State.variables.geRainCafe');
   for (const [scenario, reason] of [['absent','travel-anchor-absent'],['late','travel-anchor-appeared-late'],

@@ -7,7 +7,6 @@ interface Family {bathroom:ProfileData;brush:ProfileData;continued:ProfileOverla
 interface GardenFamily {garden:ProfileData;flowers:ProfileData;till:ProfileOverlay;seeds:ProfileData}
 interface HourProfile {widgets:Record<string,string>;handlerSha256:Record<string,string>;functionMacros:Record<string,string>;globalFunctions:Record<string,string>}
 interface Held {objectGroup:string;before:{passage:unknown};destination:unknown;payload:string;payloadSha256?:unknown;objects:{state:unknown}}
-interface ClosedHeld {objectGroup:string;before:{passage:unknown};destination:unknown;payload:string;legacyContract:unknown}
 type Client=Pick<cdp.Client,'send'|'evaluate'>;
 type Extended=environmentType.Binding & {monitorIndex?:number;monitorDigest?:string;sceneEpochSha256?:string};
 interface Remote {exceptionDetails?:unknown;result?:{type?:unknown;objectId?:unknown;value?:unknown}}
@@ -15,7 +14,7 @@ interface Metadata {body?:unknown;tags?:unknown;source?:unknown;handlers?:{name:
 'use strict';
 const {bind}:typeof import('./game-native-environment.cjs')=require('./game-native-environment.cjs');
 const profile=require('./game-native-profile.json');
-const nativeIntro=(require('./game-native-intro-profile.json') as ProfileData);
+const nativeIntro=(require('./game-native-intro-profile.cjs') as ProfileData);
 const nativeBedroom=(require('./game-native-bedroom-profile.json') as ProfileData);
 const nativeBedroomReturn={...nativeBedroom,id:'dol051213-native-bedroom-return-minute-v1',before:'Orphanage',payload:'<<pass 1>>',timeSeconds:60};
 const nativeBedroomFromWardrobe={...nativeBedroom,id:'dol051213-native-bedroom-wardrobe-return-v1',before:'Wardrobe',payload:'<<cleanupOnWardrobeExit>>',timeSeconds:0,
@@ -66,7 +65,7 @@ const sha=(s:string)=>createHash('sha256').update(s).digest('hex');
 
 // Finite native landings independent of UI/Maple. This is a receiving envelope,
 // not a Journey controller; other scenes need their own relevant evidence.
-async function reviewNativeLanding(client:Client,held:ClosedHeld|Held,landing:ProfileData,allowSave=false) {
+async function reviewNativeLanding(client:Client,held:Held,landing:ProfileData,allowSave=false) {
   const port=client as unknown as {send(method:string,params?:unknown):Promise<Remote>};
   const duration=(landing.timeSeconds||0)/60;
   const crossHour=duration>0&&await client.evaluate(`Time.minute+${duration}>=60`);
@@ -244,10 +243,4 @@ async function review(client:Client,held:Held,allowSave=false) {
     ${environment.guard}`;
   return environment;
 }
-// Read-only recovery reuses the same receiver/source review. It cannot dispatch
-// a control or certify a different legacy contract.
-async function reviewClosedStreet(client:Client,held:ClosedHeld){
-  if(held.legacyContract!=='native-passage-8128aafb01db')throw Error('Unreviewed legacy street contract');
-  return reviewNativeLanding(client,held,nativeStreet);
-}
-export = {review,reviewClosedStreet};
+export = {review};

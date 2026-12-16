@@ -2,7 +2,7 @@
 
 Tools保存采集器、CLI和格式；Skill选择诊断/复现/开发路径，调用同一份Tools与目标项目自己的构建部署命令。仓库内Skill可直接使用，也可装入本机Codex Skill目录，不复制Runtime或第三方项目。
 
-**创作预览版 8.0.0-alpha.3**　只想记录想法或体验咖啡店时，请直接打开[创作手记](../examples/creator/cafe.html)，无需安装 Skill。要让 Codex 调用工具，请将 `DoL-Dev-Tools-8.0.0-alpha.3.zip` 解压到新目录。在解压根目录执行 `node scripts/dol-dev.cjs --version`，应显示 `8.0.0-alpha.3`。需要正式版时仍可下载 [7.2.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v7.2.0)。[当前范围](CURRENT_STATUS.md) · [工具链](TOOLCHAIN.md)
+**创作预览版 8.0.0-alpha.3**　[讨论创意或给出试玩意见](CREATOR.md)无需安装 Skill。要让 Codex 调用工具，请将 `DoL-Dev-Tools-8.0.0-alpha.3.zip` 解压到新目录。在解压根目录执行 `node scripts/dol-dev.cjs --version`，应显示 `8.0.0-alpha.3`。需要正式版时仍可下载 [7.2.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v7.2.0)。[当前范围](CURRENT_STATUS.md) · [工具链](TOOLCHAIN.md)
 
 ```powershell
 $skill = Join-Path $HOME '.codex/skills/dol-dev-tools-paisley-park'
@@ -64,7 +64,7 @@ node tools/typescript/build.cjs --write-production
 
 ## 运行前提
 
-本预览工具包与维护源码最低 Node.js 26.0.0，Windows 本轮使用26.13.0；已发布6.1.0工具包保持原Node22.12.0要求，不能用新分支要求改写旧包验收。普通诊断、help/version、Skill 安装和 resolver 不需要 XState/SQLite。Gameplay 另需在实际 Tools 根目录执行 `npm ci --ignore-scripts --no-audit --no-fund`，安装锁定 XState 5.33.2。Node26提供内置SQLite；直接运行Gameplay CLI的现有示例仍使用 `node --experimental-sqlite scripts/dol-dev.cjs ...`，两个Windows launcher也保留该参数，不需修改系统配置。最低版本声明不是新的设备授权、Store迁移或自动环境安装。
+本预览工具包与维护源码最低 Node.js 26.0.0，Windows 本轮使用26.13.0；已发布6.1.0工具包保持原Node22.12.0要求，不能用新分支要求改写旧包验收。普通诊断、help/version、Skill 安装和 resolver 不需要 XState/SQLite。用独立 Chrome 观察选项或执行普通 Debug 操作也无需安装 XState。持久任务（GER）另需在实际 Tools 根目录执行 `npm ci --ignore-scripts --no-audit --no-fund`，安装锁定 XState 5.33.2。Node26提供内置SQLite；直接运行Gameplay CLI的现有示例仍使用 `node --experimental-sqlite scripts/dol-dev.cjs ...`，两个Windows launcher也保留该参数，不需修改系统配置。最低版本声明不是新的设备授权、Store迁移或自动环境安装。
 
 缺依赖拒绝不表示设备故障。只使用自有临时库做环境 smoke，不打开旧 Store 来测试是否加载成功。
 
@@ -85,13 +85,13 @@ node tools/typescript/build.cjs --write-production
 
 撤销依据已记录的 inode 与预期字节，只处理检查时仍符合记录的本轮文件及空目录；检查发现身份或内容变化、资源归属不明确时保留残留，不递归删除未知目录。这些检查与 unlink/rmdir 不是同一原子操作，不能保证对其它进程在检查后持续替换或修改路径的原子保护。暂存目录创建成功但首次身份记录失败时，目录保留并返回 SKILL_INSTALL_INCOMPLETE，不在缺少归属依据时补做删除。父目录可能保留。安装完成但暂存清理无法确认时报告明确警告，不谎称临时资源已全部撤销。
 
-这不是整个目录事务或断电保证。进程在入口发布前退出时，可能留下隐藏暂存及没有 SKILL.md 的最终目录，下一次安装会拒绝覆盖；resolver 拒绝其不完整清单。入口发布后退出时，安装可能已经完整但命令没有返回成功，先独立核验，不盲目重装。Mac 已测写入/权限/竞争/实际子进程中断；[Windows 补验](WINDOWS_5_1.md)已覆盖 NTFS 中文/空格路径、hard link、真实文件占用、竞争、失败及实际子进程中断，不外推其它文件系统。
+这不是整个目录事务或断电保证。进程在入口发布前退出时，可能留下隐藏暂存及没有 SKILL.md 的最终目录，下一次安装会拒绝覆盖；resolver 拒绝其不完整清单。入口发布后退出时，安装可能已经完整但命令没有返回成功，先独立核验，不盲目重装。Mac 已测写入/权限/竞争/实际子进程中断；[Windows 补验](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/381cc56392f4d66b42a196be858a37a518f94edc/docs/WINDOWS_5_1.md)已覆盖 NTFS 中文/空格路径、hard link、真实文件占用、竞争、失败及实际子进程中断，不外推其它文件系统。
 
 <a id="gold-experience-install"></a>
 
 ## 历史安装参考
 
-旧版安装实测保留在 [7.0 固定源码](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/8c5628fc2bd93cf6116e5cef3fe597315a2525f1/docs/SKILL_INSTALL.md)；需要旧包时使用对应 Release。Windows 的 NTFS/hard link、失败回滚及文件占用依据见 [5.1 平台参考](WINDOWS_5_1.md)，6.1 的边界见 [平台参考](WINDOWS_6_1.md)。这些旧版本命令和次数不是当前安装步骤。
+旧版安装实测保留在 [7.0 固定源码](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/8c5628fc2bd93cf6116e5cef3fe597315a2525f1/docs/SKILL_INSTALL.md)；需要旧包时使用对应 Release。Windows 的 NTFS/hard link、失败回滚及文件占用依据见 [5.1 平台参考](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/381cc56392f4d66b42a196be858a37a518f94edc/docs/WINDOWS_5_1.md)，6.1 的边界见 [平台参考](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/381cc56392f4d66b42a196be858a37a518f94edc/docs/WINDOWS_6_1.md)。这些旧版本命令和次数不是当前安装步骤。
 
 ## 解压包的依赖隔离检查
 
@@ -99,28 +99,10 @@ node tools/typescript/build.cjs --write-production
 
 缺依赖试验应在确认没有祖先 XState 的独立目录执行，保留原失败和解析结果。正常安装按原锁文件进行，再核对依赖解析到候选包自己的目录。使用自有 smoke Store，成功或失败都先关闭句柄，再删除本轮拥有的文件；不改全局依赖、旧 Store 或原安装。
 
-5.0 RC.1 验货实际遇到这一问题：初次解压借到源码树依赖，改用独立目录后真正缺依赖的拒绝成立，安装后自有 Runtime smoke 通过。这是验货条件修正，不要求每个诊断任务额外测缺依赖，也未改 Runtime。关联与限制见 [C 后续记录](PAISLEY_PARK_5_0_C_FOLLOWUP.md)。
+5.0 RC.1 验货实际遇到这一问题：初次解压借到源码树依赖，改用独立目录后真正缺依赖的拒绝成立，安装后自有 Runtime smoke 通过。这是验货条件修正，不要求每个诊断任务额外测缺依赖，也未改 Runtime。关联与限制见 [C 后续记录](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/381cc56392f4d66b42a196be858a37a518f94edc/docs/PAISLEY_PARK_5_0_C_FOLLOWUP.md)。
 
-## 历史：4.0.1 安装与升级
+## 升级前的执行记录
 
-正式产品名为 DoL Dev Tools，版本代号 Bites the Dust。CLI 文件名和 Skill 标识仍使用原名称，已有入口继续有效。正式 ZIP 见 [4.0.1 Release](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v4.0.1)；历史 3.0.3 下载不是 4.0。
+保留原有 SQLite 库。首次使用原生重建前，按[数据重建与旧记录](RESOURCE_GENERATIONS.md#数据重建与旧记录)做一致备份。升级安装不会清除未决，也不能据此判定过去的操作成功。
 
-1. 将 `DoL-Dev-Tools-4.0.1.zip` 解压到新的长期保留目录，核对发布时随附的 SHA-256。
-2. 在该 Tools 根目录运行 `.\DoL-Dev.cmd --version` 和 `.\DoL-Dev.cmd --help`，确认 `--version` 返回 `4.0.1`，`--help` 首行显示 `DoL Dev Tools 4.0.1 — Bites the Dust` 及用途说明。Node.js 要求 22.12+。
-3. 仅使用普通诊断时无需 npm 依赖。使用 Gameplay 时，在同一 Tools 根目录运行 `npm ci --ignore-scripts --no-audit --no-fund`，按锁文件安装 XState 5.33.2。缺少依赖时 Gameplay 会在启动阶段明确拒绝，不会静默使用另一份 Runtime。
-4. 完整备份旧 Skill 并将其移出原路径，保留旧 Tools；首次安装则直接使用空目标。按下面命令安装，再检查 resolver 指向新的 Tools 根目录与 4.0.1。安装器拒绝覆盖已有目录。
-
-```powershell
-.\DoL-Dev.cmd install-skill --out "$env:USERPROFILE/.codex/skills/dol-dev-tools-paisley-park"
-node "$env:USERPROFILE/.codex/skills/dol-dev-tools-paisley-park/scripts/resolve.cjs"
-```
-
-更新前保留旧 Tools 与 Skill 副本，安装后核对 resolver。依赖命令仅影响所选 Tools 目录，不全局安装工具。Android 现场另需已有 ADB、USB 调试及支持调试的目标 WebView；详见 [连接说明](DIAGNOSTICS.md#快速入口)。
-
-升级不迁移旧私有 journal、不清空共享执行记录，也不自动结清结果未知的动作。使用 4.0 原生数据重建功能前，对 SQLite 执行记录做一致备份；一旦升级为 schema 3，3.0.3 不得继续写入同一 Store，也不得用它恢复 4.0 的新 Session。直接复制正在写入的 SQLite 主文件可能遗漏 WAL 数据，不能当成一致备份；可在所有写入者关闭后保留数据库及相关文件，或使用 SQLite 备份 API。没有验证过的自动降级或历史合并流程。详见 [技术兼容说明](CLOSEOUT_4_0.md)。
-
-旧 v3.0.0 Foundation 与[撤版记录](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cf405fdf132468a8ca9dbb8a3a2c7efbf8e874b1/docs/WITHDRAWAL_3.0.0.md)保留；3.0.3 [收口](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/d85b7e275881b8c78ce66432b4e988511f748655/docs/CLOSEOUT_3_0_3.md)是历史依据，不代表 4.0 的新通过数。
-
-移动Tools或恢复安装时，先核对新路径，再在当前进程设置`DOL_DEV_TOOLS_HOME`；它优先于安装记录和仓库相对位置。旧记录失效会停止，不扫描私有目录或自行下载替代包。搬迁后说明中的机器专属链接也可能过期，以解析结果中的docs为准；更新安装前保留旧目录，再向新的空目标安装。
-
-更早的 1.x 安装、宿主显式调用和配方记录留在[历史安装文档](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/8c5628fc2bd93cf6116e5cef3fe597315a2525f1/docs/SKILL_INSTALL.md)。它们不证明当前机器已安装本版本或宿主已热重载。
+移动 Tools 时核对新根目录，再在当前进程设置 `DOL_DEV_TOOLS_HOME`。它优先于安装记录和仓库相对位置。搬迁后机器专属链接可能过期，以解析结果为准。需要[历史安装步骤](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/381cc56392f4d66b42a196be858a37a518f94edc/docs/SKILL_INSTALL.md)时请配合对应版本阅读。

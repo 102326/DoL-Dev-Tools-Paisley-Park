@@ -4,15 +4,11 @@
 
 想做一个 DoL Mod，可以从一个选择开始。比如，打烊前最后十分钟，你会接下外带单，还是坐下来听一位熟客讲故事？
 
-**先玩一分钟。** 解压后双击 [examples/creator/cafe.html](examples/creator/cafe.html)，试试两个选择，看看第二天有什么不同。只用浏览器就够了。已有点子可以直接选「我有自己的想法」。已经在游戏里试过某个 Mod，可以选「反馈游戏里的 Mod」，写下遇到的情况和希望保留的部分。
-
-**把想法交给开发者或 Agent。** 点「带到下一轮」可以接着写。也可以保存为文本，或直接告诉对方最想改哪一处。拿到修改版再选「接着上次改」，打开旧文本，写下这次的取舍。网页不会发送内容，也不会自行生成安装包。可以请对方先做一小段能玩的内容，试过再决定下一步。[第一次做 Mod](docs/CREATOR.md)
-
-**比较长期玩法。** 咖啡店里每晚多赚 £6，连开七晚就会少听多少新故事？展开手记中的「连续开七晚」，看看游戏里的实际结果，再决定先改收益还是剧情。
+**想做自己的 Mod？** 把想法直接告诉开发者或 Agent。先请对方做出这一晚，第二天回到店里，看看昨天的选择留下了什么。拿到作品后，保留安装包和可编辑工程，下一版就能从你想改的那一处继续。[第一次做 Mod](docs/CREATOR.md)
 
 **接手已有工程。** Gold Experience 可以对照 Android 和 WebView 现场、独立 Chrome、源码和构建结果。已有研发回执时，在回执目录运行 `node "$CLI" dev-receipt resume --receipt . --format text`，其中 `$CLI` 指向本版解压目录的 `scripts/dol-dev.cjs`。[接手方法](docs/DEV_RECEIPT.md)
 
-7.2.0 正式版不含上述创作页和研发回执。旧 Skill 标识、启动命令和数据路径继续兼容。工具可以独立使用，也可交给 Agent 调用。实际玩法和兼容性要在目标游戏中核对。
+研发回执是 8.0 预览功能。旧 Skill 标识、Windows 启动器和数据路径仍可用。[查看已合并和移除的命令](docs/GAMEPLAY.md#从旧入口迁移)。工具可以独立使用，也可交给 Agent 调用。实际玩法和兼容性要在目标游戏中核对。
 
 ## 它能帮你做什么
 
@@ -41,7 +37,7 @@
 .\DoL-Dev.cmd --help
 ```
 
-版本输出应为 `8.0.0-alpha.3`，帮助首行应包含 `Wonder of U`。`Paisley-Park.cmd` 仍可使用；其它平台使用 `node scripts/dol-dev.cjs`。
+版本输出应为 `8.0.0-alpha.3`，帮助首行应包含 `Wonder of U`。`Paisley-Park.cmd` 仍可使用；其它平台使用 `node scripts/dol-dev.cjs`。查看全部命令用 `--help all`，查看单个命令用 `命令名 --help`。
 
 ### 2. 选一个起点
 
@@ -82,7 +78,7 @@ if ($LASTEXITCODE) { throw '安装没有完成，请检查已有 Skill' }
 node "$env:USERPROFILE/.codex/skills/dol-dev-tools-paisley-park/scripts/resolve.cjs"
 ```
 
-仅当任务使用Gameplay时，再在实际Tools根目录安装锁定依赖：
+在独立 Chrome 里用 `game-observe --gameplay yes` 和 `pc-action` 试玩无需安装 XState。运行持久游戏任务（GER）时，在工具根目录安装锁定依赖。
 
 ```powershell
 npm ci --ignore-scripts --no-audit --no-fund
@@ -133,13 +129,13 @@ Android 继续使用 Android CLI、ADB 和 CDP。Kotlin 设备探针只保留为
 
 ## 当前验证范围
 
-[当前状态](docs/CURRENT_STATUS.md)列出了网页版、游戏内作品、设备和安装的验证边界。[咖啡店创作包](docs/CREATOR.md#cafe-kit)另含可改工程。游戏只导入其中的 `.mod.zip`。尚未验证从零开始的作者独立走完创作、安装、改版和评价的全过程。
+[当前状态](docs/CURRENT_STATUS.md)列出了游戏内作品、设备和安装的验证边界。[咖啡店创作包](docs/CREATOR.md#cafe-kit)另含可改工程。游戏只导入其中的 `.mod.zip`。尚未验证从零开始的作者独立走完创作、安装、改版和评价的全过程。
 
 ## 已知限制
 
 Integration 是经审查的本地代码，Worker 用于故障隔离，不是权限沙箱。Evaluator 可以执行传入的 JavaScript，“只读”是 Probe 和工作流约束。
 
-存档、覆盖、删除和数据重建必须属于用户实际授权。结果未知的动作保留原记录，不盲重放，不通过换 Store、Profile 或游戏实例隐藏。旧 Session 的 Store 缺失时停止，避免创建空库冒充恢复；新库不能还原遗失历史。升级后的 Store 不允许3.0.3继续写入，见[数据兼容提醒](docs/CLOSEOUT_4_0.md#数据重建与旧记录)。
+存档、覆盖、删除和数据重建必须属于用户实际授权。结果未知的动作保留原记录，不盲重放，不通过换 Store、Profile 或游戏实例隐藏。旧 Session 的 Store 缺失时停止，避免创建空库冒充恢复；新库不能还原遗失历史。升级后的 Store 不允许3.0.3继续写入，见[数据兼容提醒](docs/RESOURCE_GENERATIONS.md#数据重建与旧记录)。
 
 部分历史原目标的账本恢复仍受缺失数据与身份差异阻挡。这是该目标的恢复限制，不表示独立测试副本已经替它结清未决。详细边界见[覆盖账本](docs/CLOSEOUT_7_0.md#coverage-ledger)。
 
@@ -165,6 +161,6 @@ Integration 是经审查的本地代码，Worker 用于故障隔离，不是权�
 
 ## 贡献与开发
 
-按改动风险选择最小充分检查。离线入口是 `npm test` 和 `python -m unittest discover -s tests -p "test_*.py"`；修改权威 TypeScript 后按[维护说明](docs/SKILL_INSTALL.md#resolver-maintenance)生成并核对 CommonJS。离线通过不能代替真机或业务证明。
+解压包可用 `npm run check` 确认版本和 Skill 的位置。完整回归请在 Git 工作区运行 `npm test` 和 `python -m unittest discover -s tests -p "test_*.py"`；修改权威 TypeScript 后按[维护说明](docs/SKILL_INSTALL.md#resolver-maintenance)生成并核对 CommonJS。离线通过不能代替真机或业务证明。
 
 源码使用 [MIT](LICENSE)，许可不涵盖游戏、加载器和其它 Mod。不要提交真实存档、日志、截图、凭据、第三方资源或 APK。

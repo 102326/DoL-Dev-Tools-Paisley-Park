@@ -48,7 +48,9 @@ function fixture(t,config={}) {
       if(method==='Runtime.evaluate')return{result:{objectId:config.project&&params.expression.includes('#passages > .passage')?'project-root':'node'}};
       if(method!=='Runtime.callFunctionOn')return{};
       if(config.commerceDrift&&params.functionDeclaration.includes('const observedRoot'))quoted=true;
-      const result=await vm.runInNewContext(`(${params.functionDeclaration})`,globals).call(params.objectId==='project-root'?root:node);
+      const args=(params.arguments||[]).map(a=>a.objectId==='passage-root'?root:a.value);
+      const result=await vm.runInNewContext(`(${params.functionDeclaration})`,globals).call(params.objectId==='project-root'?root:node,...args);
+      if(params.returnByValue===false && result===root)return {result:{objectId:'passage-root'}};
       if(config.nativeAckLost&&result?.receipt&&!lost){lost=true;throw Error('Native acknowledgement lost')}
       if(config.nativeContextLost&&result?.receipt&&!lost){lost=true;globals.window={SugarCube:globals.window.SugarCube}}
       if(config.userDrift && !params.functionDeclaration.includes('observedRoot'))user='1';
@@ -536,6 +538,7 @@ test('cleanup reader shares the bounded transport and rejects a late terminal re
 
 test('a non-returning cleanup hook times out, releases its transport and retains the pending effect',async t=>{
   let now=Date.now();const f=fixture(t);f.overrides.runtime={clock:()=>now};await goal.start(f.options,f.request,f.overrides);await goal.advance(f.options.out,step(f),f.overrides);
+  assert.equal(goal.status(f.options.out).openEffects.length,1,'a pending effect is required before waiting for reconciliation');
   now=goal.status(f.options.out).deadline+1;t.mock.timers.enable({apis:['setTimeout','Date'],now:Date.now()});
   let entered,closed=false;const started=new Promise(resolve=>{entered=resolve});
   t.mock.method(require('../scripts/lib/game-receipts.cjs'),'recover',async()=>[]);

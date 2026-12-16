@@ -33,14 +33,12 @@ const help = `${displayName} ${version}${releaseName ? ' — '+releaseName : ''}
     Gameplay: reviewed native navigation/activity/combat selection; dol-shop browse/return/buy-one, native simple-head or optional sw-wardrobe. Host Agent supplies Decisions. No file: observe/check original Goal state.
     Unknown results stay pending until a reviewed terminal Outcome reader verifies closure and original effects.
     --store ABSOLUTE_SQLITE selects an isolated Store at start; normal use shares the local target ledger. --resume yes renews the binding at step.
-  game-goal-status --goal GOAL_DIR
   game-session --goal GOAL_DIR --operation request|propose|dispatch|resume|reconcile|checkpoint|cancel|status [--file PROPOSAL_OR_CHECKPOINT_JSON] [--test-environment yes]
     Local status: game-session --goal GOAL_DIR --operation status [--format text|json]
     Development checkpoints: goal-satisfied, scene-passage or operation-occurred (settled project Recipe only). See docs/GAMEPLAY.md.
   game-observe --serial SERIAL --package PACKAGE --out NEW_DIR [--target-id ID] [--gameplay yes] [--shop yes]
+    Chrome: --host chrome --host-file ABS_HOST_JSON --out NEW_DIR [--gameplay yes]
     Gameplay view adds private bounded visible context and choice labels for Agent interpretation/replanning, never save bodies or input values.
-  game-open-wardrobe --serial SERIAL --package PACKAGE --out NEW_DIR --test-environment yes [--plan]
-    Gameplay: verified Bedroom entry only; original controls, no direct inventory/save writes or automatic retry.
   evidence --serial SERIAL --package PACKAGE --out NEW_DIR [--scope SELECTOR] [--window-ms 1000] [--integration soft-and-wet]
     Example: evidence --serial SERIAL --package PACKAGE --out evidence-001 --scope "#passages" --css yes
     Chrome: --host chrome --host-file ABS_HOST_JSON; omit serial/package. Optional --web-performance yes.
@@ -48,7 +46,9 @@ const help = `${displayName} ${version}${releaseName ? ' — '+releaseName : ''}
     Optional: --css yes --environment yes --target-id ID --webview-socket VERIFIED_PID_SOCKET
     Optional: --timeline-ms 1000 --scope SELECTOR [--observer-instrumentation yes]
     Optional: --inspectors selector-health,accessibility,overlays,scroll,ownership,hitboxes --storage yes
-  action | journey --file LOCAL_JSON --serial SERIAL --package PACKAGE --out NEW_DIR --test-environment yes
+  action | journey --file REVIEWED_JSON --serial SERIAL --package PACKAGE --out NEW_DIR --test-environment yes
+    Chrome: --host chrome --host-file ABS_HOST_JSON --out NEW_DIR --test-environment yes
+    --plan creates a static plan only; --target-id and --webview-socket are optional Android target overrides
     Optional: --authorization-file HOST_GRANTED_SCOPE_JSON --store ORIGINAL_SHARED_SQLITE
     data-reset clears scoped App data and records native generation proof; no Store/TargetKey substitution.
   dev-receipt resume --receipt DIR  (read-only local development handoff)
@@ -90,9 +90,6 @@ const help = `${displayName} ${version}${releaseName ? ' — '+releaseName : ''}
   dom-inspect --mode selector-health|accessibility|overlays|scroll|ownership|hitboxes --endpoint LOCAL_HTTP_CDP --scope SELECTOR --out NEW_JSON
   storage-snapshot --endpoint LOCAL_HTTP_CDP --out NEW_JSON
   storage-diff --before JSON --after JSON --out NEW_JSON
-  action | journey --file REVIEWED_JSON --serial SERIAL --package PACKAGE --out NEW_DIR --test-environment yes
-    Chrome: --host chrome --host-file ABS_HOST_JSON --out NEW_DIR --test-environment yes
-    --plan creates a static plan only; --target-id and --webview-socket are optional Android target overrides
   journey-record --endpoint LOCAL_HTTP_CDP --scope SELECTOR --milliseconds 1000 --out NEW_JSON
   matrix --file REVIEWED_JSON --out NEW_DIR --test-environment yes [--plan]
   animation-frames --input LOCAL_MP4_OR_WEBM --out NEW_DIR [--interval-ms 250] [--max-frames 30]
@@ -197,7 +194,23 @@ function write(out:string, source:string, data:unknown) {
 }
 async function main(args:string[] = process.argv.slice(2)) {
   const command = args.shift();
-  if (!command || command === '--help') { console.log(help); return; }
+  if (!command || command === '--help') {
+    if (args.length === 1 && args[0] === 'all') { console.log(help); return; }
+    if (args.length) throw Object.assign(Error('Invalid help'), {code:'INVALID_CLI_ARGUMENTS'});
+    console.log(`${help.split('\n', 1)[0]}
+  查看用法      <命令> --help  ·  --help all  ·  --version
+  安装与自检    install-skill  doctor
+  查看现场      inspect  capture  environment  dom-inspect  timeline
+  本地 Chrome   pc-start  pc-pages  pc-bind  pc-observe  pc-action
+  隔离试玩      game-observe  action  journey
+  持久任务      game-goal-start  game-goal-step  game-session
+  接续与源码    dev-receipt  source-find
+  收集与比较    evidence  evidence-compare  visual-diff  support
+  性能与日志    perf  logcat  record
+
+先观察目标，再操作。隔离试玩可直接使用 Debug。需要核对未决动作时，用原任务的 game-session --operation status。`);
+    return;
+  }
   if (args.length === 1 && args[0] === '--help' && command !== 'dev-receipt' && commandHelp(command)) return;
   if (command === '--version' && !args.length) { console.log(version); return; }
   if(command==='pc-start'){
@@ -237,38 +250,33 @@ async function main(args:string[] = process.argv.slice(2)) {
     options.testEnvironment=options['test-environment']==='yes';let result;
     try{result=await (require('./lib/game-goal.cjs') as typeof import('./lib/game-goal.cjs')).session(options.goal!,options.operation!,options as Parameters<typeof import('./lib/game-goal.cjs').session>[2])}catch(error){if(error&&typeof error==='object')(error as {cliOperation?:unknown}).cliOperation=options.operation;throw error}
     console.log(options.format==='text'?sessionSummary(result):JSON.stringify(result,null,2));if(['paused','exhausted','failed'].includes((result as StatusView).status))process.exitCode=1;
-  } else if (['game-goal-start','game-goal-step','game-goal-status'].includes(command)) {
+  } else if (['game-goal-start','game-goal-step'].includes(command)) {
     const goal = require('./lib/game-goal.cjs') as typeof import('./lib/game-goal.cjs'); let result;
-    if (command === 'game-goal-status') {
-      const options = parse(args, ['--goal']); if (!options.goal) throw Error('Provide Goal directory'); result = goal.view(goal.status(options.goal));
-    } else {
-      const options = parse(args, command === 'game-goal-start' ? ['--file','--serial','--package','--out','--test-environment','--target-id','--webview-socket','--store','--host','--host-file'] : ['--goal','--file','--intent','--test-environment','--resume']);
-      if(options.host!==undefined&&options.host!=='chrome'||options.host===undefined&&options['host-file']!==undefined)throw Object.assign(Error('Invalid host'),{code:'PC_INPUT_INVALID'});
-      if (options['test-environment'] !== 'yes') throw Error('Explicit test environment required'); options.testEnvironment = true;
-      if (command === 'game-goal-start') {
-        if (!options.file || fs.statSync(options.file).size > 65536) throw Error('Provide bounded Goal request');
-        options.targetId = options['target-id']; options.webviewSocket = options['webview-socket'];
-        result = await goal.start(options, JSON.parse(fs.readFileSync(options.file, 'utf8')));
-      } else { if (!options.goal) throw Error('Provide Goal directory'); if(options.resume!==undefined&&options.resume!=='yes')throw Error('Invalid resume option'); options.resume=options.resume==='yes';result = await goal.advance(options.goal, options as Parameters<typeof goal.advance>[1]); }
-    }
+    const options = parse(args, command === 'game-goal-start' ? ['--file','--serial','--package','--out','--test-environment','--target-id','--webview-socket','--store','--host','--host-file'] : ['--goal','--file','--intent','--test-environment','--resume']);
+    if(options.host!==undefined&&options.host!=='chrome'||options.host===undefined&&options['host-file']!==undefined)throw Object.assign(Error('Invalid host'),{code:'PC_INPUT_INVALID'});
+    if (options['test-environment'] !== 'yes') throw Error('Explicit test environment required'); options.testEnvironment = true;
+    if (command === 'game-goal-start') {
+      if (!options.file || fs.statSync(options.file).size > 65536) throw Error('Provide bounded Goal request');
+      options.targetId = options['target-id']; options.webviewSocket = options['webview-socket'];
+      result = await goal.start(options, JSON.parse(fs.readFileSync(options.file, 'utf8')));
+    } else { if (!options.goal) throw Error('Provide Goal directory'); if(options.resume!==undefined&&options.resume!=='yes')throw Error('Invalid resume option'); options.resume=options.resume==='yes';result = await goal.advance(options.goal, options as Parameters<typeof goal.advance>[1]); }
     console.log(JSON.stringify(result, null, 2));
     if (['paused','exhausted','failed'].includes((result as StatusView).status)) process.exitCode = 1;
-  } else if (['game-observe','game-open-wardrobe'].includes(command)) {
-    const options = parse(args, ['--serial','--package','--out','--target-id','--webview-socket','--host','--host-file', ...(command === 'game-open-wardrobe' ? ['--test-environment','--plan'] : ['--gameplay','--shop'])]);
+  } else if (command === 'game-observe') {
+    const options = parse(args, ['--serial','--package','--out','--target-id','--webview-socket','--host','--host-file', '--gameplay','--shop']);
     if(options.host!==undefined&&options.host!=='chrome'||options.host===undefined&&options['host-file']!==undefined)throw Object.assign(Error('Invalid host'),{code:'PC_INPUT_INVALID'});
-    if (options['test-environment'] !== undefined && options['test-environment'] !== 'yes') throw Error('Invalid test environment');
-    options.testEnvironment = options['test-environment'] === 'yes'; options.targetId = options['target-id']; options.webviewSocket = options['webview-socket'];
+    options.targetId = options['target-id']; options.webviewSocket = options['webview-socket'];
     if (options.gameplay !== undefined && options.gameplay !== 'yes') throw Error('Invalid gameplay view');
     options.gameplay = options.gameplay === 'yes';
     if(options.shop!==undefined && options.shop!=='yes')throw Error('Invalid shop view');
     options.shop=options.shop==='yes';
     const site = require('./lib/game-dol-provider.cjs') as typeof import('./lib/game-dol-provider.cjs');
-    const report = await site[command === 'game-observe' ? 'observe' : 'openWardrobe'](options as Parameters<typeof site.observe>[0],options.shop?{probeCapabilities:(client:import('./lib/execution-context.cjs').BoundClient)=>(require('./lib/game-clothing-provider.cjs') as typeof import('./lib/game-clothing-provider.cjs')).observe(client,{kind:'purchase-one'})}:{}) as {status:string;shop?:unknown;capabilities?:{shop?:unknown}};
+    const report = await site.observe(options as Parameters<typeof site.observe>[0],options.shop?{probeCapabilities:(client:import('./lib/execution-context.cjs').BoundClient)=>(require('./lib/game-clothing-provider.cjs') as typeof import('./lib/game-clothing-provider.cjs')).observe(client,{kind:'purchase-one'})}:{}) as {status:string;shop?:unknown;capabilities?:{shop?:unknown}};
     // Preserve the explicit domain CLI view while the shared collector uses a
     // generic provider hook instead of importing shop semantics itself.
     if(options.shop){report.shop=report.capabilities?.shop;fs.writeFileSync(path.join(options.out!,'semantic.json'),JSON.stringify(report,null,2))}
     console.log(`Experimental game semantic operation ${report.status}; inspect semantic.json and original-state proof limits.`);
-    if (!['observed','completed','planned'].includes(report.status)) process.exitCode = 1;
+    if (report.status !== 'observed') process.exitCode = 1;
   } else if (['evidence','capture','perf','logcat','record','bugreport','environment','perf-series','native-layout','process-memory','app-lifecycle'].includes(command)) {
     const allowed = command === 'evidence' ? ['--serial','--package','--out','--scope','--window-ms','--integration','--integration-file','--logcat-seconds','--record-seconds','--repro','--full','--sensitive','--css','--environment','--target-id','--webview-socket','--timeline-ms','--observer-instrumentation','--inspectors','--storage','--layout','--allow-helper','--processes','--lifecycle']
       : ['--serial','--package','--out', ...(command === 'logcat' || command === 'record' ? ['--seconds'] : []),

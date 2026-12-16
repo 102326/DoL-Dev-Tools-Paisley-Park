@@ -1,8 +1,8 @@
-// Generated from game-native-generic-landing.cts by TypeScript 6.0.2; source-lf-sha256=8e403bc23ffd5a76fe846bbc0b445f9ab056c9ec8d5f5ac8c3b66bc1fee3ef0e
+// Generated from game-native-generic-landing.cts by TypeScript 6.0.2; source-lf-sha256=417759b62e89d065262433f5f19a1ca78732272478263d34e44aeb7f23d3b02c
 "use strict";
 'use strict';
 const { createHash } = require('node:crypto'), contracts = require('./game-contract.cjs'), environment = require('./game-native-environment.cjs');
-const profile = require('./game-native-intro-profile.json'), sha = (s) => createHash('sha256').update(s).digest('hex');
+const profile = require('./game-native-intro-profile.cjs'), sha = (s) => createHash('sha256').update(s).digest('hex');
 // Combat is an observed gameplay state, not an environment owner. Navigation
 // may enter or leave it; domain activity contracts keep their stricter flags.
 const { navigationFlags, check } = require('./browser-abi/native-generic-landing.cjs');

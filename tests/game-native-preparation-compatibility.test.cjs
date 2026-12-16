@@ -2,6 +2,9 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const hash=value=>createHash('sha256').update(value).digest('hex');
 function load(name,old,stubs={}){
  const entry=path.resolve(__dirname,'../scripts/lib/'+name+'.cjs'),loaded=new Module(entry,module);loaded.filename=entry;loaded.paths=Module._nodeModulePaths(path.dirname(entry));
+ // Only the old source requests the original JSON path. The reconstructed
+ // bytes have independent pre-migration hashes in game-native-profile.test.
+ if(old)stubs={...stubs,'./game-native-intro-profile.json':require('../scripts/lib/game-native-intro-profile.cjs')};
  loaded.require=id=>Object.hasOwn(stubs,id)?stubs[id]:Module.prototype.require.call(loaded,id);
  loaded._compile(fs.readFileSync(old?path.join(__dirname,'fixtures/typed-native-preparation-baseline',name+'.cjs'):entry,'utf8'),entry);return loaded.exports;
 }

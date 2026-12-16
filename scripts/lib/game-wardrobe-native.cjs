@@ -1,4 +1,4 @@
-// Generated from game-wardrobe-native.cts by TypeScript 6.0.2; source-lf-sha256=14fbee9e3200d1267a28dc1af50930c777d93b05f52bd8786eea77a44ac29d44
+// Generated from game-wardrobe-native.cts by TypeScript 6.0.2; source-lf-sha256=71a5756b7be8cabb816723e134ce3ee11fb969d4ad7dc97548597b643bc93293
 "use strict";
 const { createHash } = require('node:crypto'), mapping = require('./game-wardrobe.cjs'), contracts = require('./game-contract.cjs');
 const { functionSource } = contracts, environment = require('./game-native-environment.cjs'), receipts = require('./game-receipts.cjs');
@@ -25,7 +25,7 @@ async function prepare(client, raw, attemptId, { attestOnly = false, scope } = {
         const saveWatch = await require('./game-native-save.cjs').bind(client, scope, held.objectGroup);
         if (await client.evaluate(`(${mapping.branchGuard.toString()})('before',${JSON.stringify(request)},${saveWatch !== null})`) !== undefined)
             throw Error('Native clothing branch unavailable');
-        const env = await environment.bind(client, held, require('./game-native-intro-profile.json'), undefined, saveWatch !== null);
+        const env = await environment.bind(client, held, require('./game-native-intro-profile.cjs'), undefined, saveWatch !== null);
         const business = await bindBusiness(client, held, profile, groups);
         const compiled = `function(phase,inputs){
       const nativeEnvInputs=[inputs[1]],bindingReason=(${checkBindings.toString()})(inputs[0]);if(bindingReason!==undefined)return bindingReason;

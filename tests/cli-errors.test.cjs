@@ -12,6 +12,20 @@ test('focused help recognizes shared syntax and leaves dev-receipt help with its
   assert.equal(run(['unknown-command','--help']).status,1);
 });
 
+test('overview points to detailed help; retired commands cannot dispatch',()=>{
+  const brief=run(['--help']), full=run(['--help','all']);
+  assert.equal(brief.status,0);assert.equal(full.status,0);
+  assert.match(brief.stdout,/--help all/);
+  assert.match(brief.stdout,/game-session/);
+  assert.ok(brief.stdout.length<full.stdout.length);
+  assert.equal((full.stdout.match(/action \| journey --file/g)||[]).length,1);
+  for(const name of ['game-goal-status','game-open-wardrobe']){
+    assert.ok(!full.stdout.includes(name));
+    assert.equal(run([name,'--help']).status,1);
+  }
+  assert.match(run(['game-session','--help']).stdout,/--operation status/);
+});
+
 test('existing output is identified before device checks, with no path disclosure or overwrite',t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'PRIVATE_EXISTING_'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
@@ -27,7 +41,7 @@ test('missing original Session Stores are refused without replacement or private
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'paisley-store-missing-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const dir=path.join(root,'goal'),store=path.join(root,'PRIVATE_STORE','sessions.sqlite');fs.mkdirSync(dir);
   fs.writeFileSync(path.join(dir,'goal.json'),JSON.stringify({format:'paisley-session-link',version:2,store,sessionId:'00000000-0000-4000-8000-000000000001'}));
-  for(const args of [['game-goal-status','--goal',dir],['game-session','--goal',dir,'--operation','resume','--test-environment','yes']]){
+  for(const args of [['game-session','--goal',dir,'--operation','status'],['game-session','--goal',dir,'--operation','resume','--test-environment','yes']]){
     const result=run(args);assert.equal(result.status,1);assert.match(result.stderr,/SESSION_STORE_UNAVAILABLE stage=game-session.store/);
     assert.match(result.stderr,/original Store|verified backup/);assert(!result.stderr.includes(root));assert(!result.stderr.includes('PRIVATE_STORE'));
     assert.equal(fs.existsSync(path.dirname(store)),false);assert.deepEqual(fs.readdirSync(dir),['goal.json']);
@@ -80,7 +94,7 @@ test('seconds help and validation match the controlled evidence boundary without
     const r=run([command,...common,'--seconds','2',...extra],['-r',shim]);assert.equal(r.status,0,r.stderr);
     assert.deepEqual(JSON.parse(r.stdout.split('\n').find(v=>v.startsWith('BOUNDARY:')).slice(9)),expected);
   }
-  const help=run(['--help']);assert.equal(help.status,0);
+  const help=run(['--help','all']);assert.equal(help.status,0);
   for(const line of help.stdout.split('\n').filter(v=>/^  (?:capture|perf |logcat|record)/.test(v))){
     if(/^  capture|^  perf --serial/.test(line))assert(!line.includes('--seconds'));
   }

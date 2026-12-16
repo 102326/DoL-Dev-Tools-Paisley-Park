@@ -1,13 +1,12 @@
 interface ControlView {domAgrees?:unknown;turns?:unknown;time?:unknown;passage?:unknown;safe?:unknown;reason?:unknown;requiresQuote?:unknown;scrollEligible?:unknown;actionable?:unknown}
 interface ActReport {experimental:boolean;operation:unknown;scope:string;status:string;dispatch:string;mapping?:unknown;before?:{passage:unknown;domAgrees:unknown};after?:SceneView|null;reason?:unknown;viewportPreparation?:{scroll:number;gameActions:number;status:string};execution?:unknown;goalProof?:unknown;effectReceipts?:unknown;capabilities?:unknown;invocationCleanup?:string;mappingCleanup?:string;objectCleanup?:string;incidentId?:string;journeyManifest?:string;cleanup?:executionTypes.CleanupResult[]}
 interface ObserveReport {experimental:boolean;toolVersion:unknown;incidentId:string;operation:string;actions:boolean;status:string;observedAt:string;cleanup:executionTypes.CleanupResult[];host?:string;app?:unknown;gameplay?:unknown;requiresPrivateReview?:boolean;observation?:unknown;goalProof?:unknown;effectReceipts?:unknown;capabilities?:unknown;reason?:string}
-interface WardrobeReport {experimental:boolean;operation:string;scope:string;status:string;dispatch:string;privacy:string;remoteCancellationGuaranteed:boolean;before?:ReturnType<typeof project>;after?:ReturnType<typeof project>;reason?:string;objectCleanup?:string;incidentId?:string;journeyManifest?:string;cleanup?:executionTypes.CleanupResult[]}
 import type actionTypes from './action.cjs';
 import type executionTypes from './execution-context.cjs';
 import type journeyTypes from './journey.cjs';
 type Options=actionTypes.Options & {out:string;plan?:boolean;timeoutMs?:number};
 // Local property views describe accessed external values, not validated schemas.
-interface SemanticView {passage?:unknown;matches?:unknown;blocked?:unknown;entryActionable?:unknown;links?:unknown;location?:unknown;turns?:unknown;time?:unknown}
+interface SemanticView {passage?:unknown;matches?:unknown;blocked?:unknown;location?:unknown;turns?:unknown;time?:unknown}
 interface ChoiceView {centerActionable?:unknown;scrollEligible?:unknown;[key:string]:unknown}
 interface SceneView {choices:ChoiceView[];domAgrees?:unknown;passage?:unknown;location?:unknown;surface?:unknown;stateReadable?:unknown;source?:unknown}
 interface Mapping {action:unknown;interpretation?:unknown;executionBinding?:unknown;projectExperiment?:unknown;operation?:actionTypes.Operation;arguments?:unknown[];source?:string;objectIds?:unknown[];objectGroups?:unknown[];clickReceiverObjectId?:unknown}
@@ -25,10 +24,8 @@ const action = (require('./action.cjs') as typeof import('./action.cjs'));
 const journey = (require('./journey.cjs') as typeof import('./journey.cjs'));
 const { version } = require('../../package.json') as {version:unknown};
 const rootSelector = '#passages > .passage';
-const wardrobeSelector = `${rootSelector} a.link-internal[data-passage="Wardrobe"]`;
 
 // Reviewed DoL reader: original SugarCube state, never a UI/Adapter inventory.
-// ponytail: only Bedroom -> Wardrobe; add another verified route when a real goal needs it.
 const {reader,gameplayReader,controlReader}:typeof import('./browser/game-dol-provider.cjs')=require('./browser/game-dol-provider.cjs');
 
 const expression = () => `(${reader.toString()})()`;
@@ -37,26 +34,13 @@ const expression = () => `(${reader.toString()})()`;
 function project(raw:unknown) {
   const value=raw as SemanticView;
   if (!value || !['Bedroom', 'Wardrobe', 'unknown'].includes(value.passage as string) || typeof value.matches !== 'boolean' ||
-    typeof value.blocked !== 'boolean' || typeof value.entryActionable !== 'boolean' || !Number.isSafeInteger(value.links) || (value.links as number) < 0 ||
+    typeof value.blocked !== 'boolean' ||
     !['home', 'school', 'town', 'unknown'].includes(value.location as string) ||
     value.turns !== null && !Number.isSafeInteger(value.turns) || value.time !== null && !Number.isFinite(value.time)) throw Error('Invalid semantic observation');
   return { source: 'original SugarCube state and passage DOM', passage: value.passage, location: value.location,
     domAgrees: value.matches, blockingSurface: value.blocked,
     originalStateReadable: value.turns !== null && value.time !== null,
-    availableActions: value.passage === 'Bedroom' && value.location === 'home' && value.matches && !value.blocked && value.links === 1 && value.entryActionable &&
-      value.turns !== null && value.time !== null ? ['open-wardrobe'] : [] };
-}
-function guard(raw:unknown) {
-  const before=raw as SemanticView;
-  if (!project(before).availableActions.includes('open-wardrobe')) throw Error('Unsupported wardrobe entry');
-  return `
-    const current = (${reader.toString()})();
-    const reject = () => ({ok:false, guardRejected:true});
-    if (document.querySelector(${JSON.stringify(rootSelector)}) !== observedRoot || !observedRoot.isConnected ||
-        current.passage !== 'Bedroom' || current.location !== 'home' || !current.matches || current.blocked || current.links !== 1 || !current.entryActionable ||
-        current.turns !== ${JSON.stringify(before.turns)} || current.time !== ${JSON.stringify(before.time)} ||
-        node.getAttribute('data-passage') !== 'Wardrobe') return reject();
-  `;
+    availableActions: [] };
 }
 function validateTarget(options:Options) {
   if(options.host==='chrome'){(require('./host-options.cjs') as typeof import('./host-options.cjs')).chrome(options,{gameplay:options.gameplay===true});if(!options.out)throw Error('Explicit output required');return}
@@ -85,7 +69,7 @@ async function act(options:Options, selected:unknown, intent:unknown, overrides:
   const result = await journey.run(options, { plan, sha256: createHash('sha256').update(JSON.stringify(plan)).digest('hex') }, {
     ...overrides,
     async executeAction(ctx, step) {
-      const client = await ctx.ensureWebview(); let objectId:unknown, mapping:Mapping|undefined, invocation:Awaited<ReturnType<typeof import('./game-native-invocation.cjs').bind>>|undefined;
+      const client = await ctx.ensureWebview(); let objectId:unknown, passageId:string|undefined, mapping:Mapping|undefined, invocation:Awaited<ReturnType<typeof import('./game-native-invocation.cjs').bind>>|undefined;
       try {
         if (overrides.prepareAction) {
           mapping = await overrides.prepareAction(client) as Mapping;
@@ -106,6 +90,16 @@ async function act(options:Options, selected:unknown, intent:unknown, overrides:
               JSON.stringify((${gameplayReader.toString()})(${controlReader.toString()}))!==${JSON.stringify(JSON.stringify(scene))})return {ok:false,guardRejected:true};
           `};
         }else{
+        // A re-render can move the same control into an identical-looking new passage.
+        // Pin that ancestor too, before observing or scrolling the selected control.
+        if (intent === 'navigation' && (overrides.expectedScene as SceneView|undefined)?.surface === 'passage') {
+          const ancestor = await client.send('Runtime.callFunctionOn', {
+            objectId, functionDeclaration: `function(){return this.closest(${JSON.stringify(rootSelector)})}`, returnByValue:false
+          }) as RemoteView;
+          // Even a thrown exception can own a remote object that must be released.
+          if (typeof ancestor.result?.objectId === 'string') passageId = ancestor.result.objectId;
+          if (ancestor.exceptionDetails || !passageId) throw Error('Current passage binding unavailable');
+        }
         const raw = await client.send('Runtime.callFunctionOn', { objectId, functionDeclaration: `function() { return (${controlReader.toString()})(this); }`, returnByValue: true }) as RemoteView;
         const before = raw?.result?.value as ControlView|null|undefined;
         if (raw.exceptionDetails || !before || !before.domAgrees || before.turns === null || before.time === null) throw Error('Scene observation unavailable');
@@ -137,9 +131,10 @@ async function act(options:Options, selected:unknown, intent:unknown, overrides:
         }
         else if (!before.actionable) { report.reason = 'target-not-actionable'; throw Error('Target unavailable'); }
         if(step.type==='web-click'&&mapping&&(mapping.clickReceiverObjectId||!mapping.operation))invocation=await (require('./game-native-invocation.cjs') as typeof import('./game-native-invocation.cjs')).bind(client,mapping.clickReceiverObjectId||objectId);
-        ctx.webGuard = { objectId, ...(invocation?{invocation}:{}), arguments: mapping?.arguments, ...(mapping?.operation?{operation:mapping.operation}:{}), source: `
+        ctx.webGuard = { objectId, ...(invocation?{invocation}:{}), arguments: passageId ? [...(mapping?.arguments || []), {objectId:passageId}] : mapping?.arguments, ...(mapping?.operation?{operation:mapping.operation}:{}), source: `
           ${guardScene?`if(JSON.stringify((${gameplayReader.toString()})(${controlReader.toString()}))!==${JSON.stringify(JSON.stringify(guardScene))})return {ok:false,guardRejected:true};`:''}
           ${guardMoney===undefined?'':`if(window.SugarCube?.State?.variables?.money!==${JSON.stringify(guardMoney)})return {ok:false,guardRejected:true};`}
+          ${passageId?`if(document.querySelector(${JSON.stringify(rootSelector)})!==observedInputs[${mapping?.arguments?.length ?? 0}])return {ok:false,guardRejected:true};`:''}
           const current=(${controlReader.toString()})(node);
           if(node!==observedRoot || !current.safe || !current.actionable || !current.domAgrees ||
              current.requiresQuote&&${costAuthorized?'false':'true'} ||
@@ -184,8 +179,9 @@ async function act(options:Options, selected:unknown, intent:unknown, overrides:
           catch { report.mappingCleanup = 'failed'; }
         }
         if ((mapping?.objectIds?.length || mapping?.objectGroups?.length) && report.mappingCleanup !== 'failed') report.mappingCleanup = 'completed';
-        if (objectId) {
-          try { await client.send('Runtime.releaseObject', { objectId }); report.objectCleanup = 'completed'; }
+        for (const id of [passageId, objectId]) {
+          if (!id) continue;
+          try { await client.send('Runtime.releaseObject', { objectId:id }); report.objectCleanup ??= 'completed'; }
           catch { report.objectCleanup = 'failed'; }
         }
       }
@@ -226,62 +222,5 @@ async function observe(options:Options, overrides:Overrides = {}) {
   }
   return report;
 }
-async function openWardrobe(options:Options, overrides:Overrides = {}) {
-  validateTarget(options);
-  const plan = { schemaVersion: 1, name: 'semantic-open-wardrobe', timeoutMs: 30000, steps: [{ type: 'web-click', selector: wardrobeSelector }] };
-  const report:WardrobeReport = { experimental: true, operation: 'open-wardrobe', scope: 'one execution fragment; not overall Goal completion', status: 'replan-required', dispatch: 'not-dispatched',
-    privacy: 'game values, inventory, save content and text omitted', remoteCancellationGuaranteed: false };
-  const result = await journey.run(options, { plan, sha256: createHash('sha256').update(JSON.stringify(plan)).digest('hex') }, {
-    ...overrides,
-    async executeAction(ctx, step) {
-      const client = await ctx.ensureWebview();
-      let before = await client.evaluate(expression()) as SemanticView; report.before = project(before);
-      if (before.passage === 'Wardrobe' && before.matches && !before.blocked) { report.status = 'completed'; report.dispatch = 'not-required'; return; }
-      if (!report.before.availableActions.includes('open-wardrobe')) { report.status = 'unsupported'; report.reason = 'verified-entry-unavailable'; throw Error('Unsupported entry'); }
-      let objectId;
-      try {
-        const bound = await client.send('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(rootSelector)})`, returnByValue: false }) as RemoteView;
-        objectId = bound?.result?.objectId;
-        if (bound?.exceptionDetails || !objectId) throw Error('Root binding unavailable');
-        const observation = await client.send('Runtime.callFunctionOn', { objectId,
-          functionDeclaration: `function() { if (document.querySelector(${JSON.stringify(rootSelector)}) !== this) return null; return (${reader.toString()})(); }`, returnByValue: true }) as RemoteView;
-        if (observation?.exceptionDetails) throw Error('Bound observation failed');
-        before = observation?.result?.value as SemanticView; report.before = project(before);
-        ctx.webGuard = { objectId, source: guard(before) };
-        const mark = ctx.markSideEffect;
-        ctx.markSideEffect = () => { mark(); report.dispatch = 'unknown'; };
-        try { await action.execute(ctx, step); report.dispatch = 'acknowledged'; }
-        catch (error) {
-          if ((error as ErrorView).notDispatched === true) { report.dispatch = 'not-dispatched'; report.reason = 'guard-rejected'; }
-          else {
-            report.reason = report.dispatch === 'unknown' ? 'action-outcome-unknown' : 'target-unavailable';
-            if (report.dispatch === 'unknown') report.status = 'outcome-undetermined';
-          }
-          throw error;
-        } finally { ctx.markSideEffect = mark; delete ctx.webGuard; }
-        const until = Date.now() + 5000;
-        do {
-          ctx.assertActive();
-          const after = await client.evaluate(expression()) as SemanticView; report.after = project(after);
-          if (after.passage === 'Wardrobe' && after.matches && !after.blocked) { report.status = 'completed'; return; }
-          if (after.passage !== 'Bedroom' || !after.matches || after.blocked) break;
-          await new Promise(resolve => setTimeout(resolve, 100));
-        } while (Date.now() < until);
-        report.reason = 'original-postcondition-unconfirmed'; throw Error('Postcondition unconfirmed');
-      } finally {
-        if (objectId) {
-          try { await client.send('Runtime.releaseObject', { objectId }); report.objectCleanup = 'completed'; }
-          catch { report.objectCleanup = 'failed'; report.status = 'paused'; }
-        }
-      }
-    },
-  });
-  report.incidentId = result.incidentId; report.journeyManifest = 'manifest.json';
-  report.cleanup = result.cleanup;
-  if (options.plan) { report.status = 'planned'; report.dispatch = 'not-dispatched'; }
-  else if (!report.before) { report.status = 'paused'; report.reason = 'reliable-observation-unavailable'; }
-  else if (result.status !== 'complete' && report.status === 'completed') report.status = 'paused';
-  save(options.out, report);
-  return report;
-}
-export = { reader, gameplayReader, controlReader, expression, project, guard, observe, openWardrobe, act };
+
+export = { reader, gameplayReader, controlReader, expression, project, observe, act };

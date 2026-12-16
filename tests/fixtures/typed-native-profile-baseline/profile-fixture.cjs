@@ -82,7 +82,7 @@ function fixture({cleanupFails=false,primaryEnabled=false,primaryValue=undefined
     sameObject:async(_c,a,b)=>objects[a]===objects[b]};
   const localRequire=name=>name==='./game-native-environment.cjs'?{bind:async()=>({arguments:[{objectId:'environment'}],guard:'return undefined'})}:
     name==='./game-native-generic-landing.cjs'?{review:async()=>({id:'generic-navigation-fixture'})}:
-    name==='./game-native-intro-profile.json'?profile:name==='./game-native-bedroom-profile.json'?bedroomProfile:
+    ['./game-native-intro-profile.json','./game-native-intro-profile.cjs'].includes(name)?profile:name==='./game-native-bedroom-profile.json'?bedroomProfile:
     name==='./game-native-kitchen-profile.json'?kitchenProfile:
     name==='./game-native-hall-profile.json'?hallProfile:
     name==='./game-native-daily-profile.json'?dailyProfile:

@@ -20,6 +20,17 @@ test('context instrumentation is bounded and recovery never recreates missing or
   assert.deepEqual(Array.from(await receipts.recover(restarted.client, effects)), []);
   assert.equal(Object.hasOwn(restarted.globals.window, receipts.namespace), false);
 });
+test('retired passage recovery leaves the original started record untouched', async () => {
+  const f = fixture(), contextNonce = await receipts.context(f.client);
+  const binding = { provider: 'native-dol', contract: 'native-passage-8128aafb01db', contextNonce, requestDigest: 'a'.repeat(64) };
+  const effects = [{ id: attemptId, status: 'acknowledged', executionBinding: binding }];
+  const records = f.globals.window[receipts.namespace].records;
+  records[attemptId] = { ...binding, attemptId, status: 'started' };
+  const before = JSON.stringify({effects, records});
+  assert.equal((await receipts.recover(f.client, effects)).length, 0);
+  assert.equal(JSON.stringify({effects, records}), before);
+});
+
 test('a matching durable terminal receipt survives a new host; identity, cost and status changes cannot settle it', async () => {
   const f = fixture(), nonce = await receipts.context(f.client);
   const binding = { provider: 'soft-and-wet-native-head', contract: 'head-wear-v1', contextNonce: nonce, requestDigest: 'a'.repeat(64) };

@@ -1,6 +1,6 @@
 # DoL Dev Tools — Gold Experience — 诊断工作流
 
-8.0 预览版 沿用通用诊断/Schema 1、共享 [Gameplay Runtime](GAMEPLAY.md) 和 7.0 引入的 PC Chrome 入口，当前范围见[版本说明](CURRENT_STATUS.md)。[7.0 收口](CLOSEOUT_7_0.md)与[5.0 收口](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/d85b7e275881b8c78ce66432b4e988511f748655/docs/CLOSEOUT_5_0.md)保留原版本证据。通用核心不要求 Soft & Wet 或 Gameplay 依赖；Integration 为可选增强，业务 Scene/Memory 不自动进入 Evidence/Support。历史记录不改写为本轮实测。
+8.0 预览版 沿用通用诊断/Schema 1、共享 [Gameplay Runtime](GAMEPLAY.md) 和 7.0 引入的 PC Chrome 入口，当前范围见[版本说明](CURRENT_STATUS.md)。[7.0 收口](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/381cc56392f4d66b42a196be858a37a518f94edc/docs/CLOSEOUT_7_0.md)与[5.0 收口](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/d85b7e275881b8c78ce66432b4e988511f748655/docs/CLOSEOUT_5_0.md)保留原版本证据。通用核心不要求 Soft & Wet 或 Gameplay 依赖；Integration 为可选增强，业务 Scene/Memory 不自动进入 Evidence/Support。历史记录不改写为本轮实测。
 历史首批说明见 [0.3.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cf405fdf132468a8ca9dbb8a3a2c7efbf8e874b1/docs/FIRST_BATCH.md)，长期约束见 [架构](ARCHITECTURE.md)。本文描述当前入口。
 
 仓库Skill可通过`install-skill --out NEW_DIRECTORY_NAMED_dol-dev-tools-paisley-park`独立安装；已有安装不覆盖，位置解析器指向同一份Tools。见[安装与搬迁](SKILL_INSTALL.md)。

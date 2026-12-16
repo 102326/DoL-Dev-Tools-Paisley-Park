@@ -2,6 +2,19 @@ const test=require('node:test'),assert=require('node:assert/strict'),vm=require(
 const {readFileSync}=require('node:fs'),{resolve}=require('node:path'),{createRequire}=require('node:module'),{createHash}=require('node:crypto');
 const sha=s=>createHash('sha256').update(s).digest('hex');
 
+test('shared native functions preserve both serialized contracts, including Mod absence and row order',()=>{
+  const base=require('../scripts/lib/game-native-profile.json');
+  const intro=require('../scripts/lib/game-native-intro-profile.cjs');
+  assert.equal(sha(JSON.stringify(base)),'6f252e3ada88e64f90fb173e218e570aa80c91fe0a4e3dbc21a0056b2840bc4a');
+  assert.equal(sha(JSON.stringify(intro)),'9cac6408ffb4a1afa5044c8d930ef314fd2e75fc6a076b6abfa5c3dd7485a80e');
+  assert.equal(new Set(base.functions.map(r=>r.name)).size,base.functions.length);
+  assert.equal(intro.functions.filter(r=>base.functions.includes(r)).length,155);
+  for(const name of ['macro.maplebirchHeader','macro.CE_CheatExtendedVersion']){
+    assert.match(base.functions.find(r=>r.name===name).sha256,/^[a-f0-9]{64}$/);
+    assert.equal(intro.functions.find(r=>r.name===name).sha256,null);
+  }
+});
+
 function fixture({cleanupFails=false,changedHandler=false,changedEffects=false,bedroom=false,bedroomReturn=false,wardrobeReturn=false,kitchen=false,hall=false,eventContinue=false,timeBindFails=false,changedFunction=false,changedRandom=false,changedCapture=false,brush=false,bathroom=false,brushContinue=false,hallSettled=false,changedPool=false,changedFloat=false,changedState=false,nestedCapture=false,changedNestedCapture=false,globalCapture=false}={}){
   const daily=brush||bathroom||brushContinue;
   hall=hall||daily||hallSettled;
@@ -82,7 +95,7 @@ function fixture({cleanupFails=false,changedHandler=false,changedEffects=false,b
     sameObject:async(_c,a,b)=>objects[a]===objects[b]};
   const localRequire=name=>name==='./game-native-environment.cjs'?{bind:async()=>({arguments:[{objectId:'environment'}],guard:'return undefined'})}:
     name==='./game-native-generic-landing.cjs'?{review:async()=>({id:'generic-navigation-fixture'})}:
-    name==='./game-native-intro-profile.json'?profile:name==='./game-native-bedroom-profile.json'?bedroomProfile:
+    name==='./game-native-intro-profile.cjs'?profile:name==='./game-native-bedroom-profile.json'?bedroomProfile:
     name==='./game-native-kitchen-profile.json'?kitchenProfile:
     name==='./game-native-hall-profile.json'?hallProfile:
     name==='./game-native-daily-profile.json'?dailyProfile:

@@ -1,4 +1,4 @@
-// Generated from game-dol-provider.cts by TypeScript 6.0.2; source-lf-sha256=6491f1b5d5ee228abcbf4608bd366112d4a977e9ce87bdcd92b096528f127d89
+// Generated from game-dol-provider.cts by TypeScript 6.0.2; source-lf-sha256=45ec0c25e6844d547be91fcafd59a4bcc27e3bce3c43d8963b5817651f729881
 "use strict";
 function reader() {
     const state = window.SugarCube?.State;
@@ -11,21 +11,9 @@ function reader() {
             const s = getComputedStyle(n), r = n.getBoundingClientRect();
             return n.isConnected && r.width > 0 && r.height > 0 && s.display !== 'none' && s.visibility === 'visible';
         });
-    const links = document.querySelectorAll('#passages > .passage a.link-internal[data-passage="Wardrobe"]');
-    let entryActionable = false;
-    if (links.length === 1) {
-        const node = links[0], r = node.getBoundingClientRect(), style = getComputedStyle(node);
-        const x = r.left + r.width / 2, y = r.top + r.height / 2;
-        if (node instanceof HTMLElement && node.isConnected && !node.matches(':disabled, [aria-disabled="true"]') && !node.closest('[inert]') &&
-            r.width > 0 && r.height > 0 && x >= 0 && y >= 0 && x < innerWidth && y < innerHeight &&
-            style.display !== 'none' && style.visibility === 'visible' && style.opacity !== '0' && style.pointerEvents !== 'none') {
-            const hit = document.elementFromPoint(x, y);
-            entryActionable = !!hit && (hit === node || node.contains(hit));
-        }
-    }
     const turns = Number.isSafeInteger(state?.turns) ? state.turns : null;
     const time = Number.isFinite(state?.variables?.timeStamp) ? state.variables.timeStamp : null;
-    return { passage, matches, blocked, links: links.length, entryActionable, turns, time,
+    return { passage, matches, blocked, turns, time,
         location: ['home', 'school', 'town'].includes(state?.variables?.location) ? state.variables.location : 'unknown' };
 }
 function gameplayReader(controlProbe) {

@@ -1,4 +1,4 @@
-# DoL Dev Tools — Gold Experience（黄金体验） — Public Integration Contract 1
+# DoL Dev Tools — Gold Experience — Public Integration Contract 1
 
 1.1.0 提供显式本地 `.cjs` 接入。Soft & Wet 与外置集成使用同一执行路径；不依赖 UI 源码、自动下载、插件扫描或某个 Mod 的内部对象。
 
@@ -47,7 +47,7 @@ Android及未指定Chrome owned host的历史Contract 1普通evaluate，不自�
 
 manifest 的 observationsAreSequential、步骤时段与 incidentId 关联本次采集文件；它们不能证明跨钩子文档连续。模块 describe 版本是桥版本；Support 的 compatibility 是来源状态摘要，不能据此断言 Mod 在同一文档内始终存在或因果关系已经成立。旧结果没有文档身份时就是未知，不反推同一文档。
 
-5.1 用自有 Chrome 夹具验证三种情况：稳定页面 detect/collect 同代；导航时两次结果异代；同 URL reload 时 URL 相同而 loader/uniqueContext 改变。Worker 均按原 Contract 1 返回实际 collect 结果；现有 Generic/Support 消费不声明同文档连续性，因此本轮补清边界，没有放宽或重写 Android 执行绑定。可用已安装 Chrome 运行：
+5.1 用自有 Chrome 夹具验证三种情况：稳定页面 detect/collect 同代；导航时两次结果异代；同 URL reload 时 URL 相同而 loader/uniqueContext 改变。Worker 均按原 Contract 1 返回实际 collect 结果；现有 Generic/Support 消费不声明同文档连续性，因此本轮补清边界，没有放宽或重写 Android 执行绑定。可在 Git 工作区用已安装的 Chrome 运行。
 
 ```sh
 DOL_TEST_CHROME=/ABS/INSTALLED_CHROME node tests/integration-document.browser.cjs
@@ -74,7 +74,7 @@ Chrome成功入口不表示所有第三方模块或其私有API已验收。模�
 
 ## 最小验收
 
-作者应覆盖：目标缺失、未知 API、正常结果、诊断方法报错、redact 报错/改变状态、超时、敏感值过滤。验证 Generic 制品保留、manifest/artifact 状态一致、防覆盖及临时资源清理。当前工具的回归见 [integration.test.cjs](../tests/integration.test.cjs)；这不代替每个第三方项目自己的运行验收。
+作者应覆盖：目标缺失、未知 API、正常结果、诊断方法报错、redact 报错/改变状态、超时、敏感值过滤。验证 Generic 制品保留、manifest/artifact 状态一致、防覆盖及临时资源清理。当前工具的回归见 [integration.test.cjs](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/381cc56392f4d66b42a196be858a37a518f94edc/tests/integration.test.cjs)；这不代替每个第三方项目自己的运行验收。
 
 原有模块对象注入是内部测试钩子，不作为外部作者的公共主机 API。公共接入走 CLI 文件入口与 Contract 1。
 

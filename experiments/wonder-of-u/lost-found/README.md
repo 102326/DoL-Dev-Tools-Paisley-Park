@@ -2,7 +2,7 @@
 
 从研究分支检出本目录，双击 [index.html](index.html)。女孩赶着上末班车。两把黑伞的手柄上都缠着黄线，柜台上还剩三分钟。你会先问她，先翻看伞面，还是先替她保管？
 
-这是开发侧为测试线索、决定和回访设计的中性试作。题材、对白及取舍都待作者评价。先试一次，记下哪条信息改变了决定。点「从头再试一次」，换个顺序，看看少一条线索会怎样。页面下方可打开[创作手记](../../../examples/creator/cafe.html#idea)另写意见，选择与记录由作者自己决定。
+这是开发侧为测试线索、决定和回访设计的中性试作。题材、对白及取舍都待作者评价。先试一次，记下哪条信息改变了决定。点「从头再试一次」，换个顺序，看看少一条线索会怎样。把改变决定的那条线索直接告诉开发者或 Agent。
 
 ## 在游戏里试玩
 
@@ -74,5 +74,5 @@ if ($LASTEXITCODE) { throw '双包验证中断' }
 从仓库根目录设置 `GE_CREATOR_CHROME` 为自有 Chrome 可执行文件的绝对路径，运行以下命令。测试为浏览器创建临时目录，未指定 Chrome 时显式跳过浏览器用例。
 
 ```sh
-node --test experiments/wonder-of-u/creator-browser.test.cjs tests/creator-feedback.test.cjs experiments/wonder-of-u/playtest.test.cjs experiments/wonder-of-u/cafe/mod/week.test.cjs
+node --test experiments/wonder-of-u/creator-browser.test.cjs experiments/wonder-of-u/playtest.test.cjs experiments/wonder-of-u/cafe/mod/week.test.cjs
 ```

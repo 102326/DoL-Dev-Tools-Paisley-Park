@@ -17,7 +17,9 @@ function generic(file){
   return{result:{value:{destination:'Target',text:'text',tags:'[]'}}};}};
  const contracts={functionSource:async(_client,id)=>id==='getter'?'()=>_active.variables':'effects-source',captured:async()=> 'effects',member:async()=> 'getter'};
  const environment={bind:async()=>({id:'before',terminalReviewed:true,arguments:[{objectId:'environment'}],objects:{jq:'jq',footer:'footer'},guard:'return undefined;'})};
- const module=load(file,{'node:crypto':crypto,'./game-contract.cjs':contracts,'./game-native-environment.cjs':environment,'./game-native-intro-profile.json':{handlerSha256:{effects:digest},effectsSha256:digest}});
+ const intro={handlerSha256:{effects:digest},effectsSha256:digest};
+ const module=load(file,{'node:crypto':crypto,'./game-contract.cjs':contracts,'./game-native-environment.cjs':environment,
+  './game-native-intro-profile.json':intro,'./game-native-intro-profile.cjs':intro});
  return {frames,result:module.review(client,{objectGroup:'owned',objects:{state:'state'},before:{passage:'Start'},destination:'Target'})};
 }
 function time(file,minutes,allowHourCrossing){

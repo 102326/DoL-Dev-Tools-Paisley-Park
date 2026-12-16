@@ -8,7 +8,8 @@
     "node": ">=26.0.0"
   },
   "scripts": {
-    "test": "node --experimental-sqlite --test tests/*.test.cjs experiments/gold-runtime/test/*.test.cjs"
+    "check": "node scripts/dol-dev.cjs --version && node .agents/skills/dol-dev-tools-paisley-park/scripts/resolve.cjs",
+    "test": "node -e \"if (!['tests/game-goal.test.cjs','experiments/gold-runtime/test/runtime.test.cjs'].every(p=>require('node:fs').existsSync(p))) { console.error('Full tests require the Git checkout. For this ZIP use npm run check.'); process.exit(1) }\" && node --experimental-sqlite --test tests/*.test.cjs experiments/gold-runtime/test/*.test.cjs"
   },
   "dependencies": {
     "xstate": "5.33.2"

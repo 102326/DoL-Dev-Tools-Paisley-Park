@@ -31,7 +31,7 @@ Lab 复用真实 Vue 组件、样式和项目自己的 Vite，用于编辑与 HM
 
 跨现场、源码、构建/加载或复盘已有轨迹时，按需使用 [development-flow Recipe](DEVELOPMENT_FLOW.md)。保留正确设备与文档身份，读取新状态，区分源码、构建、存储包、加载资源和业务结果。普通任务不强建 Goal；Unknown 仍由原链路恢复。
 
-旧打赏调查已复核原因与证据限制；新的平板只读任务验证生产文档绑定与制品正反例，发现同版本 UI 实际仍加载旧包。没有重演打赏或制作第三方修复。见 [C 报告](PAISLEY_PARK_5_0_C_REVIEW.md)。
+旧打赏调查已复核原因与证据限制；新的平板只读任务验证生产文档绑定与制品正反例，发现同版本 UI 实际仍加载旧包。没有重演打赏或制作第三方修复。见 [C 报告](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/381cc56392f4d66b42a196be858a37a518f94edc/docs/PAISLEY_PARK_5_0_C_REVIEW.md)。
 
 ## 状态与边界
 

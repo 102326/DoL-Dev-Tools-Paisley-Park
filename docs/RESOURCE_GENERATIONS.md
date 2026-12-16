@@ -22,7 +22,13 @@ This refusal means continuity has not been established. It does not prove that d
 
 When investigating a mismatch, preserve the original proof, Session, Effects and Store. Compare trusted historical and current native evidence when available; current mount information alone cannot reconstruct a missing historical baseline. Without continuity proof, use a separately authorized, demonstrably independent test target, or the existing genuinely authorized native rebuild path with required data preservation and the original Store. Neither route settles older Unknown effects. Ordinary independent diagnosis and source work can continue.
 
-Historical receipt recovery has a separate purpose. A stopped/expired Session's `reconcile` may read its original bound terminal proof without treating the current Android data root as the original one. It verifies the attempt/context/contract and existing owner/generation fences, does not dispatch an action, and leaves the Goal halted. Missing native identity in a legacy Session still blocks new completion observations; it does not erase an otherwise valid original receipt. See [reconciliation rules](GAMEPLAY.md#agent-task-notes).
+Historical receipt recovery has a separate purpose. A stopped/expired Session's `reconcile` may read its original bound terminal proof without treating the current Android data root as the original one. It verifies the attempt/context/contract and existing owner/generation fences, does not dispatch an action, and leaves the Goal halted. Missing native identity in a legacy Session still blocks new completion observations; it does not erase an otherwise valid original receipt. See [reconciliation rules](GAMEPLAY.md#未决操作与恢复).
+
+## 数据重建与旧记录
+
+第一次真正执行原生数据重建时，Store 才从 schema 2 升至 3。先让所有写入者关闭后保留数据库及相关文件，或使用 SQLite 备份 API。只复制使用中的主文件可能漏掉 WAL 数据。
+
+升级后不要让 3.0.3 写入同一 Store 或恢复新会话。保留旧记录和未决动作，不能靠降级、还原旧备份或更换 Store 结清未知结果。新一代数据只证明本次重建的边界，未证明外部账号或云数据已隔离。[4.0 原始记录](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/381cc56392f4d66b42a196be858a37a518f94edc/docs/CLOSEOUT_4_0.md#数据重建与旧记录)
 
 ## Store compatibility and limits
 

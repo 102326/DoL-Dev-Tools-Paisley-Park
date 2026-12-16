@@ -61,7 +61,7 @@ for (const scenario of [
   // This research checkout can contain uncommitted work under the same HEAD.
   // Keep the reviewed inputs with the run; do not infer them on the next handoff.
   const source = () => snapshot(root,[
-    'examples/creator/cafe.html','experiments/wonder-of-u/playtest.cjs',
+    'experiments/wonder-of-u/playtest.cjs',
     'experiments/wonder-of-u/cafe/cafe.js','experiments/wonder-of-u/cafe/recipe.cjs',
     'experiments/wonder-of-u/cafe/branches.test.cjs','scripts/dol-dev.cjs',
     'scripts/lib/game-project-provider.cjs','scripts/lib/game-goal.cjs','scripts/lib/game-capabilities.cjs'

@@ -57,8 +57,14 @@ function fixture(t, variant = '') {
       }
       // CDP source attestation is a substitute here, not real native-browser proof.
       if(params.objectId==='fixture-native-click'&&params.functionDeclaration.includes('toString'))return {result:{value:'function click() { [native code] }'}};
-      const args=(params.arguments||[]).map(a=>a.objectId==='fixture-native-click'?node.click:client.bound);
+      const args=(params.arguments||[]).map(a=>a.objectId==='fixture-native-click'?node.click:a.objectId==='passage-id'?client.passage:client.bound);
       const value = vm.runInNewContext(`(${params.functionDeclaration})`, globals).apply(client.bound,args);
+      if(params.returnByValue===false && value===root) {
+        if (variant==='absent-root') return {result:{value:null}};
+        if (variant==='root-error') return {exceptionDetails:{},result:{objectId:'error-id'}};
+        client.passage = root;
+        return {result:{objectId:'passage-id'}};
+      }
       if(params.returnByValue===false&&typeof value==='function')return {result:{type:'function',objectId:'fixture-native-click'}};
       if (variant === 'disconnect' && clicks) throw Error('Lost acknowledgement');
       return { result: { value } };
@@ -118,51 +124,55 @@ test('read-only observation projects only allowed original scene metadata, indep
   };
   const r = await site.observe(f.options, f.overrides);
   assert.deepEqual(enabled, ['Page.enable','Runtime.enable'], 'identity domains are required; observation must not enable Network capture');
-  assert.equal(r.status, 'observed'); assert.deepEqual(r.observation.availableActions, ['open-wardrobe']);
+  assert.equal(r.status, 'observed'); assert.deepEqual(r.observation.availableActions, []);
   assert.equal(r.actions, false); assert.equal(f.stats().clicks, 0); assert.equal(f.stats().forwarded, false);
   const saved = fs.readFileSync(path.join(f.options.out, 'semantic.json'), 'utf8');
-  assert.equal(saved.includes('123456'), false); assert.equal(saved.includes('wardrobe"'), true);
-  assert.throws(() => site.project({ passage: 'Bedroom', matches: true, blocked: false, links: 1, location: 'home' }));
+  assert.equal(saved.includes('123456'), false); assert.doesNotMatch(saved,/open-wardrobe|original decision/);
+  assert.throws(() => site.project({ passage: 'Bedroom', matches: true, blocked: false, location: 'home' }));
   delete f.globals.window.SugarCube;
   const unknown = site.project(vm.runInNewContext(site.expression(), f.globals));
   assert.equal(unknown.passage, 'unknown'); assert.equal(unknown.originalStateReadable, false);
   assert.deepEqual(unknown.availableActions, []);
 });
 
-test('semantic goal uses the shared Action/Journey then checks original Wardrobe passage, releasing its binding', async t => {
-  const f = fixture(t); const r = await site.openWardrobe(f.options, f.overrides);
-  assert.equal(r.status, 'completed'); assert.equal(r.dispatch, 'acknowledged'); assert.equal(r.after.passage, 'Wardrobe');
-  assert.deepEqual(f.stats(), { clicks: 1, released: 1, forwarded: false, closed: true });
-  const manifest = JSON.parse(fs.readFileSync(path.join(f.options.out, 'manifest.json'), 'utf8'));
-  assert.equal(manifest.status, 'complete'); assert.equal(manifest.incidentId, r.incidentId);
+// Use the observed choice through the shared execution path. No wardrobe command,
+// permanent Goal, quote or Store is needed to navigate this reversible fixture.
+async function navigate(f) {
+  const scene = (await site.observe({ ...f.options, gameplay:true,
+    out:path.join(path.dirname(f.options.out),'scene') },f.overrides)).gameplay;
+  const [entry] = require('../scripts/lib/game-native-provider.cjs').candidates(scene,'epoch');
+  assert.equal(scene.choices[0].destination,'Wardrobe');
+  return site.act(f.options,entry.selected,'navigation',{...f.overrides,expectedScene:scene});
+}
+
+test('one navigation fragment proves the new passage without a dedicated command', async t => {
+  const f=fixture(t), result=await navigate(f);
+  assert.equal(result.dispatch,'acknowledged');
+  assert.equal(result.after.passage,'Wardrobe');
+  assert.equal(result.after.domAgrees,true);
+  assert.deepEqual(f.stats(),{clicks:1,released:2,forwarded:false,closed:true});
+  const manifest=JSON.parse(fs.readFileSync(path.join(f.options.out,'manifest.json'),'utf8'));
+  assert.equal(manifest.status,'complete');assert.equal(manifest.incidentId,result.incidentId);
 });
 
-test('unsupported or ambiguous scenes do not click; bound root replacement, overlay and original-state drift stop dispatch', async t => {
-  for (const variant of ['unsupported', 'ambiguous', 'mismatch', 'overlay', 'drift', 'replace', 'disabled']) {
-    const f = fixture(t, variant); const r = await site.openWardrobe(f.options, f.overrides);
-    assert.equal(r.status, ['unsupported', 'ambiguous', 'mismatch'].includes(variant) ? 'unsupported' : 'replan-required');
-    assert.equal(r.dispatch, 'not-dispatched'); assert.equal(f.stats().clicks, 0); assert.equal(f.stats().forwarded, false);
-    const manifest = JSON.parse(fs.readFileSync(path.join(f.options.out, 'manifest.json'), 'utf8'));
-    if (r.reason === 'guard-rejected') assert.equal(manifest.steps[0].outcome, 'not dispatched; guard rejection acknowledged');
+test('changed target, original time or availability stops navigation before dispatch', async t => {
+  for(const variant of ['overlay','drift','replace','disabled','absent-root','root-error']){
+    const f=fixture(t,variant),result=await navigate(f);
+    assert.equal(result.dispatch,'not-dispatched',variant);
+    assert.equal(f.stats().clicks,0);assert.equal(f.stats().forwarded,false);
+    assert.equal(f.stats().released,variant==='absent-root'?1:2,variant);
   }
 });
 
-test('lost acknowledgement preserves unknown without retry; static planning never connects and execution requires test scope', async t => {
-  const f = fixture(t, 'disconnect'); const r = await site.openWardrobe(f.options, f.overrides);
-  assert.equal(r.status, 'outcome-undetermined'); assert.equal(r.dispatch, 'unknown'); assert.equal(f.stats().clicks, 1);
-  const manifest = JSON.parse(fs.readFileSync(path.join(f.options.out, 'manifest.json'), 'utf8'));
-  assert.match(manifest.steps[0].outcome, /unknown/);
-  const p = fixture(t); let calls = 0;
-  const planned = await site.openWardrobe({ ...p.options, plan: true }, { adb: async () => { calls++; throw Error('No device calls'); } });
-  assert.equal(planned.status, 'planned'); assert.equal(calls, 0);
-  const u = fixture(t);
-  await assert.rejects(site.openWardrobe({ ...u.options, testEnvironment: false }, u.overrides), /test environment/);
-  assert.equal(fs.existsSync(u.options.out), false);
+test('navigation acknowledgement loss leaves one unknown action and no blind retry',async t=>{
+  const f=fixture(t,'disconnect'),result=await navigate(f);
+  assert.equal(result.status,'outcome-undetermined');assert.equal(result.dispatch,'unknown');
+  assert.equal(f.stats().clicks,1);
+  const manifest=JSON.parse(fs.readFileSync(path.join(f.options.out,'manifest.json'),'utf8'));
+  assert.match(manifest.steps[0].outcome,/unknown/);
 });
 
-test('already in original Wardrobe is a no-op and uncertain forward allocation never claims successful cleanup', async t => {
-  const f = fixture(t, 'already'); const r = await site.openWardrobe(f.options, f.overrides);
-  assert.equal(r.status, 'completed'); assert.equal(r.dispatch, 'not-required'); assert.equal(f.stats().clicks, 0);
+test('uncertain forward allocation never claims successful cleanup',async t=>{
   const failed = fixture(t); let removals = 0;
   const adb = failed.overrides.adb;
   const capture = await site.observe(failed.options, { ...failed.overrides, adb: async (...args) => {
@@ -174,12 +184,11 @@ test('already in original Wardrobe is a no-op and uncertain forward allocation n
   assert.ok(capture.cleanup.some(c => c.status === 'failed' && c.reason.startsWith('ownership-unknown')));
 });
 
-test('experimental CLI validates its options and static semantic plan without touching a device', async t => {
-  const f = fixture(t); const { main } = require('../scripts/dol-dev.cjs');
-  await assert.rejects(main(['game-observe', '--endpoint', 'http://127.0.0.1:1', '--out', f.options.out]), /Unknown/);
-  await assert.rejects(main(['game-open-wardrobe', '--test-environment', 'no']), /Invalid test/);
-  await main(['game-open-wardrobe', '--serial', f.options.serial, '--package', f.options.package, '--out', f.options.out, '--plan']);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(f.options.out, 'semantic.json'), 'utf8')).status, 'planned');
+test('observation rejects endpoint overrides and execution options',async t=>{
+  const f=fixture(t),{main}=require('../scripts/dol-dev.cjs');
+  for (const option of ['--endpoint','--plan','--test-environment'])
+    await assert.rejects(main(['game-observe',option,'yes','--out',f.options.out]),/Unknown/);
+  assert.equal(fs.existsSync(f.options.out),false);
 });
 
 test('explicit gameplay observation reads bounded private choices from a novel scene without treating it as failure', async t => {
