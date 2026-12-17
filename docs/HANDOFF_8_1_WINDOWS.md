@@ -54,6 +54,10 @@ if ($LASTEXITCODE -ne 0) { throw '核对 Windows 启动器和命令范围' }
 - 授权家庭平板，Android 17、WebView 158、同一测试 APK 与用户。一次普通启动，`doctor`、`host inspect`、`snapshot --only env`、5 秒 `star watch`。发现唯一页面，监看无事故目录。`StartConfig` 为 0.5.12.13，独立 GameVersion 未取得。一次起始页重载，进程、页面 ID 和 URL 不变，loader、默认 context 均变，旧 client 拒绝，旧监看退出 1，未跨页补拍。原 CLI 只报通用错误，后加专用提示，未用第二次重载追测文案。新绑定首次已显示文档 complete，但还没有 Passage，后续同一文档才读到 Start。未操作游戏业务、Mod 或存档。
 - 同页两张隐藏画布。`Renderer.lastModel.canvas` 指向其中一张的 2D 上下文，另一张没有绑定。真实模型 580 层，原命令只投影前 128 层，后续 452 层中还有 3 层声明显示。两次只读调查都标为 partial。同一页面的图层声明不能证明绘制、可见性或 Mod 归属。PowerShell 下含重定向符的选择器使用直接 Node 入口，详见[诊断说明](DIAGNOSTICS.md#快速入口)。
 
+### 平板窗口内提前核对的 M5 子项
+
+同一个起始页的新绑定上，`Renderer.lastModel` 的原型与 `CanvasModel.prototype` 一致，模型与 `lastCall` 指向同一 2D 上下文。`layers`、`layerList` 和 `lastCall` 中 580 个对象的身份及顺序一致。五次分段读取覆盖 128 + 128 + 128 + 128 + 68 层，声明显示 18 + 3 + 0 + 0 + 0。两段含声明显示层的复查中，21 层的原图对象和处理后对象都是不同的 Canvas。来源与缓存对象能核对，无可见矩形。保留 `partial`，没有取得图片元素的解码证明。中性 Chrome 单独验证后段索引、缓存对象绘制、源地址不符、损坏图片的解码失败与替换、撤销监听。真实平板未安装绘图钩子、改动图层、进入存档或验证上屏。返回系统桌面后没有遗留转发。
+
 ## M1–M5 · PC 六件套
 
 | 阶段 | 基线可复用部分 | Windows 开发与可观察的验收结果 |

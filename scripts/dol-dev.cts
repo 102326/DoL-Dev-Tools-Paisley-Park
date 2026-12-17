@@ -57,7 +57,7 @@ const usage={
   audit: `audit --mode selector-health|accessibility|overlays|scroll|ownership|hitboxes --target TARGET --scope SELECTOR --out NEW_JSON
   audit --mode patch --passage NAME --target TARGET [--widget NAME] [--rules JSON] --out NEW_DIR
     Offline use --input INTEGRATION_JSON alone or --file PASSAGE_TEXT --rules JSON in place of target.
-  audit --mode canvas --scope SELECTOR --target TARGET [--model Renderer.current] --out NEW_DIR
+  audit --mode canvas --scope SELECTOR --target TARGET [--model Renderer.current] [--layer-offset N] --out NEW_DIR
     Optional temporary draw tracing: --observer-instrumentation yes --test-environment yes [--milliseconds 1000]
   audit --mode cascade --target TARGET --scope SELECTOR --property color --out NEW_DIR
     Bound audits require --target-id on Android. Partial coverage exits 2. See docs/MOD_AUDIT.md.
@@ -175,6 +175,7 @@ function errorMessage(value:unknown) {
   const detail = (require('./lib/diagnostics.cjs') as typeof import('./lib/diagnostics.cjs')).describe(error);
   if (detail) return `[${detail.code} stage=${detail.stage}] ${detail.method?'method='+detail.method+'; ':''}${detail.field?'field='+detail.field+': ':''}${detail.reason?'reason='+detail.reason+'; ':''}${detail.hint}`;
   const known:Record<string,[string,string]>={
+    CANVAS_LAYER_RANGE:['audit.canvas','field=layer-offset: choose a non-negative layer index below the layer count. Use layerWindow.nextOffset from the previous read.'],
     CANVAS_MODEL:['audit.canvas','field=model: choose a data path such as Renderer.current with layers and the selected canvas or context.'],
     CANVAS_OPT_IN:['audit.canvas','Use --observer-instrumentation yes --test-environment yes only in a disposable copy. Optional --milliseconds 100..10000.'],
     CANVAS_ACTIVE:['audit.canvas','A draw observer already owns this page. Let the current capture finish first.'],
@@ -468,7 +469,7 @@ async function main(args:string[] = process.argv.slice(2)) {
     const preview=require('./lib/preview.cjs') as typeof import('./lib/preview.cjs');
     console.log(JSON.stringify(await preview.run(options)));
   }else if(command==='audit'){
-    const options=parse(args,[...targetFlags,'--mode','--endpoint','--scope','--out','--input','--minimum-css-px','--detached','--milliseconds','--observer-instrumentation','--file','--test-environment','--exclusive-metrics','--plan','--passage','--widget','--rules','--property','--model']);
+    const options=parse(args,[...targetFlags,'--mode','--endpoint','--scope','--out','--input','--minimum-css-px','--detached','--milliseconds','--observer-instrumentation','--file','--test-environment','--exclusive-metrics','--plan','--passage','--widget','--rules','--property','--model','--layer-offset']);
     const mode=options.mode;
     if(!mode||!options.out)throw invalid('INVALID_SELECTION');
     if(fs.existsSync(options.out))throw invalid('OUTPUT_EXISTS');
@@ -477,7 +478,7 @@ async function main(args:string[] = process.argv.slice(2)) {
       if(Object.keys(options).some(k=>!allowed.includes(k)))throw invalid();
     };
     if(mode==='canvas'){
-      requireOnly(['scope','model','observer-instrumentation','test-environment','milliseconds']);
+      requireOnly(['scope','model','layer-offset','observer-instrumentation','test-environment','milliseconds']);
       const trace=require('./lib/canvas-audit.cjs') as typeof import('./lib/canvas-audit.cjs');
       const result=await trace.run(options,data=>console.log(JSON.stringify(data)));
       console.log(JSON.stringify(result));

@@ -125,3 +125,97 @@ test('bundled signal panel binds real image objects, identifies the earlier impo
   assert.equal(missing.layers[1].image.httpStatus,404);assert.equal(missing.layers[1].image.status,'unavailable');
   assert.equal(missing.layers[0].image.status,'available');
 });
+
+test('canvas exposes the omitted window of a large model and keeps absolute draw indices',options,async t=>{
+  const f=await browser(t,fixture);
+  const total=580;
+  await f.evaluate(`good.decode().then(()=>{
+    const layers=Object.fromEntries(Array.from({length:580},(_,i)=>['PRIVATE_'+i,{show:i===539,image:i===539?good:null}]));
+    Renderer.lastModel={canvas:ctx,layers};
+    delete Renderer.current;
+    return true;
+  })`);
+  const first=JSON.parse(f.run(args(f,'first'),2).stdout);
+  assert.deepEqual(first.layerWindow,{total,offset:0,count:128,nextOffset:128});
+  assert.equal(first.modelSource,'Renderer.lastModel');
+  const flags=['--layer-offset','512'];
+  const last=JSON.parse(f.run(args(f,'last',flags),2).stdout);
+  assert.deepEqual(last.layerWindow,{total,offset:512,count:68,nextOffset:null});
+  assert.equal(last.declaredShown,1);
+  const end=json(f.file('last','canvas.json'));
+  assert.deepEqual(end.layerWindow,last.layerWindow);
+  assert.equal(end.layers[0].index,512);
+  assert.equal(end.layers.at(-1).index,579);
+  assert.equal(end.finalComposition,'unknown');
+  assert(end.gaps.includes('layer-limit'));
+  assert.doesNotMatch(JSON.stringify(end),/PRIVATE/);
+  const active=background(args(f,'later',[...flags,...watch]));
+  await active.ready();await f.evaluate('draw()');
+  assert.equal((await active.exit).code,2);
+  const paint=json(f.file('later','canvas.json'));
+  assert.deepEqual(paint.draws.map(d=>d.layerCandidates),[[539],[539]]);
+  assert.equal(paint.cleanup,'restored');
+  assert.equal(await f.evaluate('ctx.drawImage===initialDraw'),true);
+  assert.match(f.run(args(f,'past',['--layer-offset','580']),1).stderr,/CANVAS_LAYER_RANGE/);
+  assert.equal(require('node:fs').existsSync(f.file('past')),false);
+});
+
+test('a cached canvas draw maps by identity without inferring decoded assets or visible pixels',options,async t=>{
+  const f=await browser(t,fixture);
+  await f.evaluate(`(()=>{
+    const out=window.processed=document.createElement('canvas');out.width=12;out.height=10;
+    Renderer.current.layers=[{show:true,src:'PRIVATE_ART',imageSrc:'PRIVATE_ART',image:tile,cachedImage:out}];
+    Renderer.ImageCaches={PRIVATE_ART:tile};
+    tile.getContext=out.getContext=()=>{lookups++;throw Error('PRIVATE')};
+    c.hidden=true;
+    return true;
+  })()`);
+  const report=JSON.parse(f.run(args(f,'source'),2).stdout);
+  assert.equal(report.hasArea,false);
+  assert.equal(report.imagesAvailable,0);
+  assert.equal(report.sourceCanvases,1);
+  assert.equal(report.cachedCanvases,1);
+  const active=background(args(f,'paint',watch));await active.ready();
+  await f.evaluate('ctx.drawImage(processed,1,1),true');
+  assert.equal((await active.exit).code,2);
+  const paint=json(f.file('paint','canvas.json'));
+  assert.equal(paint.finalComposition,'unknown');
+  assert.equal(paint.cleanup,'restored');
+  assert.equal(paint.layers[0].image.status,'unknown');
+  assert.deepEqual(paint.layers[0].image.surface,{width:16,height:16});
+  assert.deepEqual(paint.layers[0].cachedSurface,{width:12,height:10});
+  assert.equal(paint.layers[0].cacheMatches,true);
+  assert.equal(paint.layers[0].imageSrcMatches,true);
+  assert.deepEqual(paint.draws[0].layerCandidates,[0]);
+  assert.deepEqual(paint.draws[0].image.surface,paint.layers[0].cachedSurface);
+  assert.doesNotMatch(JSON.stringify(paint),/PRIVATE/);
+  assert.equal(await f.evaluate('lookups'),0);
+  await f.evaluate("Renderer.current.layers[0].imageSrc='PRIVATE_OTHER',true");
+  f.run(args(f,'mismatch'),2);
+  assert(json(f.file('mismatch','canvas.json')).gaps.includes('source-mismatch'));
+});
+
+test('an undecodable canvas input and its repaired replacement retain distinct observed evidence',options,async t=>{
+  const f=await browser(t,fixture);
+  const result=await f.evaluate(`(async()=>{
+    await good.decode();
+    const brokenBytes=new Image();
+    brokenBytes.src='data:image/png;base64,AAAA';
+    Renderer.current.layers=[{show:true,desaturate:true,blend:'#224488',image:brokenBytes,src:brokenBytes.src}];
+    try{await brokenBytes.decode();return 'decoded'}catch(e){return e.name}
+  })()`);
+  assert.equal(result,'EncodingError');
+  f.run(args(f,'decode-error'));
+  const read=json(f.file('decode-error','canvas.json'));
+  assert.equal(read.layers[0].image.status,'unavailable');
+  assert.equal(read.layers[0].image.httpStatus,null);
+  assert.equal(read.layers[0].desaturate,true);
+  assert.equal(read.finalComposition,'unknown');
+  await f.evaluate('Object.assign(Renderer.current.layers[0],{src:good.src,image:good}),true');
+  f.run(args(f,'repaired'));
+  const restored=json(f.file('repaired','canvas.json'));
+  assert.equal(restored.documentHash,read.documentHash);
+  assert.equal(restored.layers[0].image.status,'available');
+  assert.notEqual(restored.layers[0].image.srcHash,read.layers[0].image.srcHash);
+  assert.deepEqual(json(f.file('decode-error','canvas.json')),read);
+});

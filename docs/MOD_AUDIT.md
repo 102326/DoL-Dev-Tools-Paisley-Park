@@ -56,8 +56,22 @@ node scripts/dol-dev.cjs audit --mode canvas --target chrome:HOST_JSON --scope "
 先选择主文档中唯一的 Canvas。第一条只查看现有数据，不调用 `getContext`、不取像素、不触发绘制。打开 `canvas.json`，按以下顺序排查。
 
 1. `model` 为 `bound` 时，工具找到了有 `layers` 且画布或 2D 上下文指向所选元素的唯一对象。默认尝试 `Renderer`、`Renderer.current`、`Renderer.lastModel`、`CanvasModel`、`CanvasModel.current` 和元素自己的 `model`。也可以用 `--model` 给出经核对的全局数据路径，最多六段。只取自有数据属性，不调用 JS 访问器或项目方法。项目把对象藏在闭包内、字段不同或多个模型指向同一画布时，保留未知。
-2. `layers` 按观察开始时的数据顺序记录最多 128 层。核对 `z`、可见性声明、位移、亮度、混色和透明度。层名、过滤器名、资源地址和自述 Mod 名仅保留摘要。模型声称的资源和浏览器实际选用的资源可能不同。`image.status` 根据图片的 `complete` 和自然尺寸判断。没有可用尺寸不能直接断定解码失败。只有唯一一条同地址的 Resource Timing 能读到 HTTP 状态时才写 `httpStatus`，404 是请求线索，不能直接认定哪一个 Mod 出错。
+2. `layers` 按观察开始时的数据顺序记录最多 128 层。`modelSource` 表示匹配的入口。只有具体数据对象与画布的对应关系成立，才会标为 `bound`。核对 `z`、可见性声明、位移、亮度、混色和透明度。层名、过滤器名、资源地址和自述 Mod 名仅保留摘要。模型声称的资源和浏览器实际选用的资源可能不同。`image.status` 根据图片的 `complete` 和自然尺寸判断。没有可用尺寸不能直接断定解码失败。只有唯一一条同地址的 Resource Timing 能读到 HTTP 状态时才写 `httpStatus`，404 是请求线索，不能直接认定哪一个 Mod 出错。
 3. 需要看后续绘制时才使用第二条。在独立可丢弃的测试副本中等 `watching` 后触发操作。100 至 10,000 ms 内临时观察 `drawImage`、`fillRect`、`putImageData`、`clearRect`。已知目标 context 时仅包装该对象。否则临时包装当前文档的 2D 原型，其他画布调用也会经过包装，但只记录选定画布。诊断可能改变方法身份和运行耗时，不能用来测帧率。不能接受触及原型时仅用第一条。
 4. `draws` 最多保留前 128 次。`layerCandidates` 按图片对象身份与起始模型对应。一次调用返回不能证明有可见像素。缓存方法、旧调用、离屏合成、WebGL 和其他绘图方法不在覆盖范围。`finalComposition` 保留未知。核对 `gaps`、`dropped` 和 `cleanup`。退出时按原描述符恢复，发现他人替换时保留他人方法且退出 1。连接中断后页面有超时恢复，页面暂停可能延迟它。清理未核实时停用这一测试副本。
 
 目前验证了自建模型、缺图、同图不同绘制次数和恢复冲突。真实游戏各版本的 Renderer 字段、资源映射和实机 WebView 仍需现场核验。
+
+### 模型超过 128 层怎么办
+
+先看终端的 `layerWindow`。`total` 是本次读取时模型的总层数，`offset` 是从零开始的首层序号。`nextOffset` 有值时，把该数字传给 `--layer-offset` 并改用新输出目录。下面的命令从第 129 层开始，需将 `#chart` 换成实际的大模型画布。
+
+```sh
+node scripts/dol-dev.cjs audit --mode canvas --target chrome:HOST_JSON --scope "#chart" --layer-offset 128 --out artifacts/paint-128
+```
+
+每次最多看 128 层。单次未覆盖全部模型时仍为 `partial`，退出 2。只在同一文档、同一画布和未改变的图层顺序下比较，连续读取并不构成一次原子快照。层序号和绘制候选保留模型中的原始索引。只有本次采集范围内的图层参与绘制匹配，其他层也可能使用同一张图。
+
+- `declaredShown` 只统计本段 `show === true` 的层。`hasArea` 只看目标矩形有没有面积，无法判断遮挡。
+- `imagesAvailable` 统计有自然尺寸的图片元素。渲染器也可能直接用画布保存素材。`sourceCanvases` 和 `cachedCanvases` 分开统计原画布和处理后的画布。原始素材能否解码仍可能是 `unknown`。
+- 在 `canvas.json` 里，`image.surface` 和 `cachedSurface` 给出画布尺寸。`imageSrcMatches` 比较声明地址与层记录的来源，`cacheMatches` 比较可核对的 Renderer 缓存对象。缺少对应依据时保留 `null`。绘制调用可以与两个画布对象比对，不读取其像素。
