@@ -6,7 +6,7 @@ interface Remote {exceptionDetails?:unknown;result?:{objectId?:unknown;value?:un
 import type cdp from './cdp.cjs';
 import type environmentType from './game-native-environment.cjs';
 const {createHash}:typeof import('node:crypto')=require('node:crypto'),contracts:typeof import('./game-contract.cjs')=require('./game-contract.cjs'),environment:typeof import('./game-native-environment.cjs')=require('./game-native-environment.cjs');
-const profile=require('./game-native-intro-profile.cjs') as {handlerSha256:{effects:string};effectsSha256:string},sha=(s:string)=>createHash('sha256').update(s).digest('hex');
+const profile=require('./game-engine-contract.json') as {handlerSha256:{effects:string};effectsSha256:string},sha=(s:string)=>createHash('sha256').update(s).digest('hex');
 // Combat is an observed gameplay state, not an environment owner. Navigation
 // may enter or leave it; domain activity contracts keep their stricter flags.
 const {navigationFlags,check}:typeof import('./browser-abi/native-generic-landing.cjs')=require('./browser-abi/native-generic-landing.cjs');
@@ -38,4 +38,11 @@ async function review(client:Pick<cdp.Client,'send'>,held:Held,allowSave=false){
   (env as environmentType.Binding & {sceneEpochSha256?:string}).sceneEpochSha256=sha(JSON.stringify({destination:value.destination,text:value.text,tags:value.tags}));
   return env as environmentType.Binding & {sceneEpochSha256:string};
 }
-export = {review,check,navigationFlags};
+// A navigation receipt proves a transition only. A link with an inline
+// activity needs its own reviewed operation, even with a known destination.
+async function reviewNavigation(client:Pick<cdp.Client,'send'>,held:Held & {payload:unknown},allowSave=false){
+  if(typeof held.payload!=='string'||held.payload.trim()!=='')
+    throw Error('Navigation cannot attest an activity payload');
+  return review(client,held,allowSave);
+}
+export = {review,reviewNavigation,check,navigationFlags};

@@ -1,7 +1,7 @@
 {
   "name": "dol-dev-tools-paisley-park",
   "displayName": "DoL Dev Tools — Gold Experience",
-  "version": "8.0.0",
+  "version": "8.1.0",
   "private": true,
   "license": "MIT",
   "engines": {
@@ -13,6 +13,5 @@
   },
   "dependencies": {
     "xstate": "5.33.2"
-  },
-  "releaseName": "Wonder of U"
+  }
 }

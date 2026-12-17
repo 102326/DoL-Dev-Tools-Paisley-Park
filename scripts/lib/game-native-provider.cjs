@@ -1,4 +1,4 @@
-// Generated from game-native-provider.cts by TypeScript 6.0.2; source-lf-sha256=da321f04676a6ffdb400da9d2812fd6856eba680b078fcb3602e3916c29a8a38
+// Generated from game-native-provider.cts by TypeScript 6.0.2; source-lf-sha256=3d5e6d6b55974c4b86742e83f324b6a190d2bfc75e238ae25922dd1289f80b2a
 "use strict";
 'use strict';
 // Native Gameplay owns the default predicate and ordinary visible controls.
@@ -129,6 +129,6 @@ const traceProgress = (raw) => { const p = raw; return p?.kind === 'native-knowl
 const native = { id: 'native-dol', supportsGoal: (raw) => ['reach-passage', 'native-state', 'native-knowledge'].includes(raw?.kind), validateGoal, validateRequest, reader, probe, candidates, validateAction,
     satisfied: (raw, _g, _c) => raw.goalProof.satisfied === true, validateReceipt, canPrepare: (_a, _g, _c) => true,
     attestNavigation: (client, descriptor) => require('./game-native-navigation.cjs').attest(client, descriptor),
-    prepare: (client, raw, goal, attemptId, context = {}) => { const descriptor = raw; return descriptor.kind === 'menu' ? require('./game-native-radio.cjs').prepare(client, descriptor, goal, attemptId, context) : require('./game-native-navigation.cjs').prepare(client, descriptor, goal, attemptId, require('./game-native-profile.cjs').review, context); },
+    prepare: (client, raw, goal, attemptId, context = {}) => { const descriptor = raw; return descriptor.kind === 'menu' ? require('./game-native-radio.cjs').prepare(client, descriptor, goal, attemptId, context) : require('./game-native-navigation.cjs').prepare(client, descriptor, goal, attemptId, require('./game-native-generic-landing.cjs').reviewNavigation, context); },
     observe: async () => ({}), publicProof: (raw) => raw.scene?.goalProof ?? null, traceProgress, traceDistances };
 module.exports = native;

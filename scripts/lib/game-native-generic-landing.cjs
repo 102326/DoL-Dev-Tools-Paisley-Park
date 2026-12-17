@@ -1,8 +1,8 @@
-// Generated from game-native-generic-landing.cts by TypeScript 6.0.2; source-lf-sha256=417759b62e89d065262433f5f19a1ca78732272478263d34e44aeb7f23d3b02c
+// Generated from game-native-generic-landing.cts by TypeScript 6.0.2; source-lf-sha256=41f975edbf45d091ebd598d5e42fe7c9190bc7f6eb0a077ff2557d0c97d81353
 "use strict";
 'use strict';
 const { createHash } = require('node:crypto'), contracts = require('./game-contract.cjs'), environment = require('./game-native-environment.cjs');
-const profile = require('./game-native-intro-profile.cjs'), sha = (s) => createHash('sha256').update(s).digest('hex');
+const profile = require('./game-engine-contract.json'), sha = (s) => createHash('sha256').update(s).digest('hex');
 // Combat is an observed gameplay state, not an environment owner. Navigation
 // may enter or leave it; domain activity contracts keep their stricter flags.
 const { navigationFlags, check } = require('./browser-abi/native-generic-landing.cjs');
@@ -38,4 +38,11 @@ async function review(client, held, allowSave = false) {
     env.sceneEpochSha256 = sha(JSON.stringify({ destination: value.destination, text: value.text, tags: value.tags }));
     return env;
 }
-module.exports = { review, check, navigationFlags };
+// A navigation receipt proves a transition only. A link with an inline
+// activity needs its own reviewed operation, even with a known destination.
+async function reviewNavigation(client, held, allowSave = false) {
+    if (typeof held.payload !== 'string' || held.payload.trim() !== '')
+        throw Error('Navigation cannot attest an activity payload');
+    return review(client, held, allowSave);
+}
+module.exports = { review, reviewNavigation, check, navigationFlags };

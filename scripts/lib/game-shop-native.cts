@@ -35,7 +35,7 @@ async function prepare(client:nativeShop.Client,raw:unknown,goal:unknown,attempt
     held=await control.attest(client,{kind:'menu',selected:{type:'web-click',selector:anchor}},{allowShopPropagationStops:true});
     if(held.payloadSha256!==profile.payloadSha256||JSON.stringify(held.shadowKeys)!==JSON.stringify(profile.shadowKeys))throw Error('Original purchase payload differs');
     const saveWatch=await (require('./game-native-save.cjs') as typeof import('./game-native-save.cjs')).bind(client,scope,held.objectGroup);
-    const env=await environment.bind(client,held,require('./game-native-intro-profile.cjs'),undefined,saveWatch!==null);
+    const env=await environment.bind(client,held,require('./game-engine-contract.json'),undefined,saveWatch!==null);
     const business=await bind(client,held,profile,groups);
     const money=await contracts.member(client,business.bundleId,'this.macros.find(r=>r.name==="money").fn',held.objectGroup);
     const time=await contracts.captured(client,money,'Time','object',{maxResponseBytes:16*1024*1024});

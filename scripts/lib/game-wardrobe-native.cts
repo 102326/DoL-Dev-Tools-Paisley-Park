@@ -33,7 +33,7 @@ async function prepare(client:nativeWardrobe.Client,raw:unknown,attemptId:unknow
     held=await mapping.attest(client,request);
     const saveWatch=await (require('./game-native-save.cjs') as typeof import('./game-native-save.cjs')).bind(client,scope,held.objectGroup);
     if(await client.evaluate(`(${mapping.branchGuard.toString()})('before',${JSON.stringify(request)},${saveWatch!==null})`)!==undefined)throw Error('Native clothing branch unavailable');
-    const env=await environment.bind(client,held,require('./game-native-intro-profile.cjs'),undefined,saveWatch!==null);
+    const env=await environment.bind(client,held,require('./game-engine-contract.json'),undefined,saveWatch!==null);
     const business=await bindBusiness(client,held,profile,groups);
     const compiled=`function(phase,inputs){
       const nativeEnvInputs=[inputs[1]],bindingReason=(${checkBindings.toString()})(inputs[0]);if(bindingReason!==undefined)return bindingReason;

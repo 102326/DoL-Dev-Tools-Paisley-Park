@@ -1,4 +1,4 @@
-// Generated from game-shop-native.cts by TypeScript 6.0.2; source-lf-sha256=08a4babf77bb6c723fb99d1a4c8b5f9755ee7558005ce03f5ec6743c34806603
+// Generated from game-shop-native.cts by TypeScript 6.0.2; source-lf-sha256=81fab1c70354b6ee0e1050792bddf2db13ab4ae7a425254c42b78dd32f1ad239
 "use strict";
 const { branch, readCurrent, dateGetterOf, sourceCheck } = require('./browser-abi/native-shop.cjs');
 const { createHash } = require('node:crypto'), shop = require('./game-shop.cjs'), control = require('./game-native-control.cjs'), contracts = require('./game-contract.cjs');
@@ -25,7 +25,7 @@ async function prepare(client, raw, goal, attemptId, { quote, attestOnly = false
         if (held.payloadSha256 !== profile.payloadSha256 || JSON.stringify(held.shadowKeys) !== JSON.stringify(profile.shadowKeys))
             throw Error('Original purchase payload differs');
         const saveWatch = await require('./game-native-save.cjs').bind(client, scope, held.objectGroup);
-        const env = await environment.bind(client, held, require('./game-native-intro-profile.cjs'), undefined, saveWatch !== null);
+        const env = await environment.bind(client, held, require('./game-engine-contract.json'), undefined, saveWatch !== null);
         const business = await bind(client, held, profile, groups);
         const money = await contracts.member(client, business.bundleId, 'this.macros.find(r=>r.name==="money").fn', held.objectGroup);
         const time = await contracts.captured(client, money, 'Time', 'object', { maxResponseBytes: 16 * 1024 * 1024 });
