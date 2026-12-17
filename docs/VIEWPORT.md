@@ -25,8 +25,10 @@ node scripts/dol-dev.cjs audit --mode viewport --file viewport.json --target chr
 
 ```sh
 node scripts/dol-dev.cjs audit --mode contact-sheet --plan --out sheet-plan
-node scripts/dol-dev.cjs audit --mode contact-sheet --target "chrome:$HOST_JSON" --test-environment yes --exclusive-metrics yes --out layout-check
+node scripts/dol-dev.cjs audit --mode contact-sheet --target "chrome:$HOST_JSON" --out layout-check
 ```
+
+独立 Chrome 的九宫格可以省略两个确认参数。请独占页面并关闭其他视口模拟，运行结束会清除本次模拟，无法恢复其他工具的覆盖值。Android 仍需 `--target-id ID --test-environment yes --exclusive-metrics yes`。自定义 `--mode viewport` 的参数不变。
 
 计划模式离线可用。拼图复用 [PNG 比较](DIAGNOSTICS.md#dom-与视觉比较) 的可选 Python 3 与 Pillow 环境。需要指定解释器时设 `DOL_PYTHON`。先检查依赖，再调整视口。实际运行保存九份原尺寸截图、`manifest.json` 与 `contact-sheet.png`。拼图只读本地文件，逐格校验大小和摘要。截图和总图可能含私人信息。
 

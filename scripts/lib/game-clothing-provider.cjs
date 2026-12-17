@@ -1,4 +1,4 @@
-// Generated from game-clothing-provider.cts by TypeScript 6.0.2; source-lf-sha256=c4cef4f1d056ad98ff42db57b15f3772abb557d2e62682ec072fb1c44e392b31
+// Generated from game-clothing-provider.cts by TypeScript 6.0.2; source-lf-sha256=2747dcb210674c7704015d88a8ad6d890d0fc9da341a97e72e2812400fa2cc26
 "use strict";
 const { createHash } = require('node:crypto');
 const predicates = require('./game-goal-reader.cjs');
@@ -171,13 +171,21 @@ function prepare(client, raw, rawg, attemptId, { scope } = {}) {
         return require('./game-wardrobe-native.cjs').prepare(client, selected, attemptId, { scope });
     if (mapping === shop && ['return-menu', 'browse'].includes(selected.operation))
         return require('./game-shop-menu-native.cjs').prepare(client, selected, g, attemptId, { scope });
-    const mappedGoal = descriptor.quote ? { kind: 'purchase-one', ...descriptor.quote.variant, baselineMoney: descriptor.quote.baselineMoney, baselineCount: descriptor.quote.baselineCount, unitCost: descriptor.quote.unitCost, maxSpend: descriptor.quote.unitCost } : g;
-    if (mapping === shop && selected.operation === 'buy-one' && descriptor.quote)
-        return require('./game-shop-native.cjs').prepare(client, selected, mappedGoal, attemptId, { quote: descriptor.quote, scope });
-    // Legacy unquoted attempts keep their original history; new writes require terminal proof.
-    if (mapping === shop && selected.operation === 'buy-one')
+    // Old unquoted actions remain readable, never fall back to an unbound click.
+    if (mapping !== shop || selected.operation !== 'buy-one' || !descriptor.quote) {
         throw Object.assign(Error('Native purchase terminal quote unavailable'), { code: 'MAPPING_UNAVAILABLE' });
-    return mapping.prepare(client, selected, mappedGoal, { quote: descriptor.quote });
+    }
+    const { quote } = descriptor;
+    const mappedGoal = {
+        kind: 'purchase-one',
+        ...quote.variant,
+        baselineMoney: quote.baselineMoney,
+        baselineCount: quote.baselineCount,
+        unitCost: quote.unitCost,
+        maxSpend: quote.unitCost
+    };
+    const nativeShop = require('./game-shop-native.cjs');
+    return nativeShop.prepare(client, selected, mappedGoal, attemptId, { quote, scope });
 }
 const satisfied = predicates.purchaseSatisfied, canPrepare = predicates.canPrepare;
 const validateReceipt = (r, raw) => { const e = raw; return e.action?.selected?.type === 'dol-wardrobe' ? nativeWardrobe.validateReceipt(r, e) : ['return-menu', 'browse'].includes(e.action?.selected?.operation) ? require('./game-shop-menu-native.cjs').validateReceipt(r, e) : predicates.validatePurchaseReceipt(r, e); };

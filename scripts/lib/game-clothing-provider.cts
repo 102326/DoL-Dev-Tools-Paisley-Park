@@ -146,14 +146,21 @@ function prepare(client:Client,raw:unknown,rawg:unknown,attemptId:unknown,{scope
   if(mapping===wardrobe&&['equip','unequip'].includes(selected.operation as string))return (require('../../integrations/soft-and-wet/native-head.cjs') as typeof import('../../integrations/soft-and-wet/native-head.cjs')).prepare(client,selected,attemptId);
   if(mapping===nativeWardrobe)return (require('./game-wardrobe-native.cjs') as typeof import('./game-wardrobe-native.cjs')).prepare(client,selected,attemptId,{scope});
   if(mapping===shop&&['return-menu','browse'].includes(selected.operation as string))return (require('./game-shop-menu-native.cjs') as typeof import('./game-shop-menu-native.cjs')).prepare(client,selected,g,attemptId,{scope});
-  const mappedGoal=descriptor.quote?{kind:'purchase-one',...descriptor.quote.variant,baselineMoney:descriptor.quote.baselineMoney,baselineCount:descriptor.quote.baselineCount,unitCost:descriptor.quote.unitCost,maxSpend:descriptor.quote.unitCost}:g;
-  if(mapping===shop&&selected.operation==='buy-one'&&descriptor.quote)return (require('./game-shop-native.cjs') as typeof import('./game-shop-native.cjs')).prepare(client,selected,mappedGoal,attemptId,{quote:descriptor.quote,scope});
-  // Legacy unquoted attempts keep their original history; new writes require terminal proof.
-  if(mapping===shop&&selected.operation==='buy-one')throw Object.assign(Error('Native purchase terminal quote unavailable'),{code:'MAPPING_UNAVAILABLE'});
-  // Legacy JS passes two extra arguments to the wardrobe mapping; it ignores them.
-  // Keep the actual producer return union rather than promising a synthetic Mapping.
-  type LegacyPrepare=(...args:Parameters<typeof shop.prepare>)=>ReturnType<typeof wardrobe.prepare>|ReturnType<typeof shop.prepare>;
-  return (mapping as {prepare:LegacyPrepare}).prepare(client,selected,mappedGoal,{quote:descriptor.quote});
+  // Old unquoted actions remain readable, never fall back to an unbound click.
+  if (mapping !== shop || selected.operation !== 'buy-one' || !descriptor.quote) {
+    throw Object.assign(Error('Native purchase terminal quote unavailable'), {code: 'MAPPING_UNAVAILABLE'});
+  }
+  const {quote} = descriptor;
+  const mappedGoal = {
+    kind: 'purchase-one',
+    ...quote.variant,
+    baselineMoney: quote.baselineMoney,
+    baselineCount: quote.baselineCount,
+    unitCost: quote.unitCost,
+    maxSpend: quote.unitCost
+  };
+  const nativeShop = require('./game-shop-native.cjs') as typeof import('./game-shop-native.cjs');
+  return nativeShop.prepare(client, selected, mappedGoal, attemptId, {quote, scope});
 }
 
 const satisfied=predicates.purchaseSatisfied,canPrepare=predicates.canPrepare;

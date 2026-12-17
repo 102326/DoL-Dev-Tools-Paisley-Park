@@ -13,24 +13,18 @@ function reader(request:Request) {
   const worn = v.worn?.head;
   if (!simple(worn)) return unavailable('linked-custom-or-cursed-worn-item');
   let selector, index = null;
-  if (request.operation === 'select-slot') {
-    const buttons = [...roots[0].querySelectorAll('.dgw-slots > button')];
-    const matches = buttons.map((n,i)=>({n,i})).filter(({n})=>n.textContent!.trim().replace(/\s*!\s*$/,'') === '头饰');
-    if (matches.length !== 1) return unavailable('slot-control-ambiguous');
-    selector = '#passages > .passage .dgw-slots > button:nth-of-type('+(matches[0].i+1)+')';
-  } else {
-    if (v.lastWardrobeSlot !== 'head') return unavailable('wrong-original-slot');
-    if (request.operation === 'equip') {
-      const list = v.wardrobe?.head;
-      if (!Array.isArray(list) || list.length > 512) return unavailable('bounded-original-slot-unavailable');
-      const matches = list.map((item,i)=>({item,i})).filter(({item})=>item?.variable === request.variable && (item.colour ?? null) === request.colour && (item.modder ?? null) === (request.modder ?? null) &&
-        (request.accessoryColour===undefined||(item.accessory_colour??null)===request.accessoryColour));
-      if (matches.length !== 1) return unavailable('item-identity-ambiguous-or-missing');
-      if (!simple(matches[0].item)) return unavailable('linked-custom-or-cursed-item');
-      index = matches[0].i;
-      selector = '#passages > .passage .dgw-item[data-key="head:'+index+'"]';
-    } else selector = '#passages > .passage .dgw-strip';
-  }
+  if (request.operation !== 'equip' && request.operation !== 'unequip') return unavailable('unsupported-operation');
+  if (v.lastWardrobeSlot !== 'head') return unavailable('wrong-original-slot');
+  if (request.operation === 'equip') {
+    const list = v.wardrobe?.head;
+    if (!Array.isArray(list) || list.length > 512) return unavailable('bounded-original-slot-unavailable');
+    const matches = list.map((item,i)=>({item,i})).filter(({item})=>item?.variable === request.variable && (item.colour ?? null) === request.colour && (item.modder ?? null) === (request.modder ?? null) &&
+      (request.accessoryColour===undefined||(item.accessory_colour??null)===request.accessoryColour));
+    if (matches.length !== 1) return unavailable('item-identity-ambiguous-or-missing');
+    if (!simple(matches[0].item)) return unavailable('linked-custom-or-cursed-item');
+    index = matches[0].i;
+    selector = '#passages > .passage .dgw-item[data-key="head:'+index+'"]';
+  } else selector = '#passages > .passage .dgw-strip';
   if (document.querySelectorAll(selector).length !== 1) return unavailable('mapped-control-unavailable');
   return {status:'available',source:'optional Soft & Wet control interpretation; original game item fields',uiVersion,selector,index,operation:request.operation,slot:'head'};
 }

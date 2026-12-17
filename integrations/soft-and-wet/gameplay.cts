@@ -17,25 +17,27 @@ const {reader}:typeof import('../../scripts/lib/browser/integration-soft-wet-gam
 
 async function prepare(client:Client, request:Request) {
   validate(request);
+  // validate() still recognizes old descriptors. Only equip/unequip have a terminal receipt.
+  if (request.operation !== 'equip' && request.operation !== 'unequip') {
+    throw Object.assign(Error('Reviewed wardrobe mapping unavailable'), {code: 'MAPPING_UNAVAILABLE'});
+  }
   const current = await client.evaluate(`(${reader.toString()})(${JSON.stringify(request)})`) as {status?:unknown;index?:unknown;selector?:unknown;uiVersion?:unknown}|null;
   if (current?.status !== 'available') throw Object.assign(Error('Reviewed wardrobe mapping unavailable'),{code:'MAPPING_UNAVAILABLE'});
   const objectIds:unknown[] = [];
   try {
-    if (request.operation !== 'select-slot') {
-      const sources = ['window.SugarCube.State.variables.worn.head'];
-      if (request.operation === 'equip') sources.push(`window.SugarCube.State.variables.wardrobe.head[${current.index}]`);
-      for (const expression of sources) {
-        const r = await client.send('Runtime.evaluate',{expression,returnByValue:false}) as {exceptionDetails?:unknown;result?:{objectId?:unknown}};
-        if (r.exceptionDetails || !r.result?.objectId) throw Error('Original item binding unavailable');
-        objectIds.push(r.result.objectId);
-      }
+    const sources = ['window.SugarCube.State.variables.worn.head'];
+    if (request.operation === 'equip') sources.push(`window.SugarCube.State.variables.wardrobe.head[${current.index}]`);
+    for (const expression of sources) {
+      const r = await client.send('Runtime.evaluate',{expression,returnByValue:false}) as {exceptionDetails?:unknown;result?:{objectId?:unknown}};
+      if (r.exceptionDetails || !r.result?.objectId) throw Error('Original item binding unavailable');
+      objectIds.push(r.result.objectId);
     }
     return {action:{type:'web-click',selector:current.selector},objectIds,arguments:objectIds.map(objectId=>({objectId})),interpretation:current,
       source:`
         const mapped=(${reader.toString()})(${JSON.stringify(request)});
         if(mapped.status!=='available' || mapped.selector!==${JSON.stringify(current.selector)} || mapped.index!==${JSON.stringify(current.index)} ||
            mapped.uiVersion!==${JSON.stringify(current.uiVersion)}) return {ok:false,guardRejected:true};
-        ${request.operation === 'select-slot' ? '' : `if(window.SugarCube.State.variables.worn.head!==observedInputs[0]) return {ok:false,guardRejected:true};`}
+        if(window.SugarCube.State.variables.worn.head!==observedInputs[0]) return {ok:false,guardRejected:true};
         ${request.operation !== 'equip' ? '' : `if(window.SugarCube.State.variables.wardrobe.head[${current.index}]!==observedInputs[1]) return {ok:false,guardRejected:true};`}
       `};
   } catch (error) {

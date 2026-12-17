@@ -1,4 +1,4 @@
-// Generated from preview.cts by TypeScript 6.0.2; source-lf-sha256=c4d88ce5170a2279029373a7c510f7646dc6d6f4dbc5d3faff7932dd1bbc6c7f
+// Generated from preview.cts by TypeScript 6.0.2; source-lf-sha256=cb0dd7fc27d5135887a8f0ba5779e07bf80ef7bb9c44091ecf310a1fa0618fd1
 "use strict";
 const path = require("node:path");
 const promises_1 = require("node:timers/promises");
@@ -11,20 +11,61 @@ function original(dir) {
     if (typeof dir !== 'string' || !dir.trim())
         throw fail('PATCH_INPUT');
     const v = local.json(path.join(dir, 'patch.json'), 4096, 'PATCH_INPUT');
-    if (v?.format !== 'ge-style-preview' || v.version !== 1 || typeof v.id !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(v.id) ||
-        ![v.documentHash, v.styleHash].every(h => typeof h === 'string' && /^[0-9a-f]{64}$/.test(h)))
+    if (v?.format !== 'ge-style-preview' ||
+        v.version !== 1 ||
+        typeof v.id !== 'string' ||
+        !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(v.id) ||
+        ![v.documentHash, v.styleHash].every((h) => typeof h === 'string' && /^[0-9a-f]{64}$/.test(h)))
         throw fail('PATCH_INPUT');
     return v;
+}
+// Scan identifiers outside comments and strings. Decode names for comparison
+// only: the browser still receives the author's original selectors and text.
+function checkCss(source) {
+    if (source.includes('\0'))
+        throw fail('PATCH_INPUT');
+    const text = source.replace(/\r\n?|\f/g, '\n');
+    const token = /\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|@?(?:[\w-]|\\(?:[a-f\d]{1,6}[ \t\n]?|[^\n]))+|["']/gi;
+    const resource = /\([ \t\n]*(?:"((?:\\[\s\S]|[^"\\\n])*)"|'((?:\\[\s\S]|[^'\\\n])*)'|([^"'()\\\s]+))[ \t\n]*\)/y;
+    let nonempty = false;
+    for (let match; (match = token.exec(text));) {
+        const word = match[0];
+        if (word.startsWith('/*'))
+            continue;
+        nonempty = true;
+        if (word[0] === '"' || word[0] === "'") {
+            if (word.length === 1)
+                throw fail('PATCH_INPUT');
+            continue;
+        }
+        const name = word
+            .replace(/\\(?:([a-f\d]{1,6})[ \t\n]?|(.))/gi, (_, hex, char) => hex ? String.fromCharCode(parseInt(hex, 16)) : char)
+            .toLowerCase();
+        if (name === '@import')
+            throw fail('PATCH_INPUT');
+        if (text[token.lastIndex] !== '(')
+            continue;
+        // Some image functions also accept bare strings as network sources.
+        if (['image-set', '-webkit-image-set', 'image', 'src', 'paint'].includes(name))
+            throw fail('PATCH_INPUT');
+        if (name !== 'url')
+            continue;
+        resource.lastIndex = token.lastIndex;
+        const args = resource.exec(text);
+        const url = args && (args[1] ?? args[2] ?? args[3]);
+        if (!url || !/^(?:#|data:image\/(?:svg\+xml|png|webp|gif|jpeg|avif)(?:;[^,]*)?,)/i.test(url)) {
+            throw fail('PATCH_INPUT');
+        }
+        token.lastIndex = resource.lastIndex;
+    }
+    if (!nonempty)
+        throw fail('PATCH_INPUT');
 }
 function material(o) {
     let css = '', image, assetHash;
     if (o.css !== undefined) {
         css = local.text(o.css, 128 * 1024, 'PATCH_INPUT');
-        // Deliberately small preview subset. Reject escaped spellings and resource
-        // functions before the browser sees them. Reviewed CSS can still cause page behavior.
-        const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
-        if (!plain.trim() || /[\x00\\]|@import\b|(?:url|(?:-webkit-)?image-set|image|src|paint)\s*\(/i.test(plain))
-            throw fail('PATCH_INPUT');
+        checkCss(css);
     }
     if (o.asset !== undefined) {
         const token = o.token ?? 'ge-asset';
@@ -41,7 +82,10 @@ function material(o) {
             }
             mime = 'image/png';
         }
-        else if (bytes.length > 20 && bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP' && bytes.readUInt32LE(4) === bytes.length - 8) {
+        else if (bytes.length > 20 &&
+            bytes.toString('ascii', 0, 4) === 'RIFF' &&
+            bytes.toString('ascii', 8, 12) === 'WEBP' &&
+            bytes.readUInt32LE(4) === bytes.length - 8) {
             mime = 'image/webp';
         }
         else
@@ -63,36 +107,112 @@ function comparison(dir, a, b) {
             throw fail('SCREENSHOT_INVALID');
         return bytes.toString('base64');
     }
+    const aspect = (a.width / a.height).toFixed(5);
     const markup = `<!doctype html>
-<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>预览对比 · Gold Experience</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#121416;color:#eee;font:15px/1.5 system-ui,sans-serif}
-main{width:min(1240px,94vw,max(min(94vw,320px),calc((100svh - 132px) * ` + (a.width / a.height).toFixed(5) + `)));margin:auto;padding:3vh 0}header,footer{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
-header{margin-bottom:14px}h1{font-size:20px;letter-spacing:-.3px;margin:0}small,footer{color:#abb3bd;font-size:13px}
-output{font-variant-numeric:tabular-nums;color:#ffdc75}figure{--split:50%;margin:0;position:relative;isolation:isolate;overflow:hidden;border-radius:12px;background:#222;box-shadow:0 0 0 1px #ffffff29}
-img{display:block;width:100%}#after,input{position:absolute;inset:0}#after{clip-path:inset(0 0 0 var(--split))}
-.divider{position:absolute;inset:0 auto 0 var(--split);background:#ffd25a;width:2px;box-shadow:0 0 0 1px #17171770}
-.divider:after{content:"‹  ›";white-space:pre;position:absolute;left:1px;top:50%;transform:translate(-50%,-50%);background:#ffd25a;color:#171717;width:42px;text-align:center;font:bold 24px/42px system-ui;border-radius:50%}
-input{width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;touch-action:pan-y}
-figure:focus-within{outline:2px solid #ffd25a;outline-offset:4px}footer{margin-top:14px}button{color:#e9e9e9;background:#25292e;border-radius:6px;border:1px solid #ffffff36;padding:6px 10px;cursor:pointer}button:hover,button:focus-visible{border-color:#ffd25a}
+  * { box-sizing: border-box }
+  body { margin: 0; background: #121416; color: #eee; font: 15px/1.5 system-ui, sans-serif }
+  main {
+    width: min(1240px, 94vw, max(min(94vw, 320px), calc((100svh - 132px) * ${aspect})));
+    margin: auto;
+    padding: 3vh 0;
+  }
+  header, footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap }
+  header { margin-bottom: 14px }
+  h1 { font-size: 20px; letter-spacing: -.3px; margin: 0 }
+  small, footer { color: #abb3bd; font-size: 13px }
+  output { font-variant-numeric: tabular-nums; color: #ffdc75 }
+  figure {
+    --split: 50%;
+    margin: 0;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: 12px;
+    background: #222;
+    box-shadow: 0 0 0 1px #ffffff29;
+  }
+  img { display: block; width: 100% }
+  #after, input { position: absolute; inset: 0 }
+  #after { clip-path: inset(0 0 0 var(--split)) }
+  .divider {
+    position: absolute;
+    inset: 0 auto 0 var(--split);
+    background: #ffd25a;
+    width: 2px;
+    box-shadow: 0 0 0 1px #17171770;
+  }
+  .divider:after {
+    content: "‹  ›";
+    position: absolute;
+    left: 1px;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    white-space: pre;
+    background: #ffd25a;
+    color: #171717;
+    width: 42px;
+    text-align: center;
+    font: bold 24px/42px system-ui;
+    border-radius: 50%;
+  }
+  input { width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y }
+  figure:focus-within { outline: 2px solid #ffd25a; outline-offset: 4px }
+  footer { margin-top: 14px }
+  button { color: #e9e9e9; background: #25292e; border-radius: 6px; border: 1px solid #ffffff36; padding: 6px 10px; cursor: pointer }
+  button:hover, button:focus-visible { border-color: #ffd25a }
 </style>
-<main><header><h1>样式对比</h1><small>Gold Experience &nbsp; · &nbsp; ` + a.width + ' × ' + a.height + ` px &nbsp; · &nbsp; <output>50%</output></small></header>
-<figure><img alt="修改前" src="data:image/png;base64,` + data(a) + `"><img id="after" alt="修改后" src="data:image/png;base64,` + data(b) + `">
-<div class="divider"></div><input aria-label="分界位置" type="range" min="0" max="100" value="50"></figure>
-<footer><button data-at="100">修改前</button><span>拖动分界线或使用左右方向键</span><button data-at="0">修改后</button></footer></main>
+<main>
+  <header>
+    <h1>样式对比</h1>
+    <small>Gold Experience &nbsp; · &nbsp; ${a.width} × ${a.height} px &nbsp; · &nbsp; <output>50%</output></small>
+  </header>
+  <figure>
+    <img alt="修改前" src="data:image/png;base64,${data(a)}">
+    <img id="after" alt="修改后" src="data:image/png;base64,${data(b)}">
+    <div class="divider"></div>
+    <input aria-label="分界位置" type="range" min="0" max="100" value="50">
+  </figure>
+  <footer>
+    <button data-at="100">修改前</button>
+    <span>拖动分界线或使用左右方向键</span>
+    <button data-at="0">修改后</button>
+  </footer>
+</main>
 <script>
-const slider=document.querySelector('input');
-document.querySelectorAll('button').forEach(button=>button.addEventListener('click',()=>{slider.value=button.dataset.at;slider.dispatchEvent(new Event('input'))}));
-slider.addEventListener('input',()=>{const value=slider.value+'%';document.querySelector('figure').style.setProperty('--split',value);document.querySelector('output').textContent=value});
-</script></html>`;
+  const slider = document.querySelector('input');
+  document.querySelectorAll('button').forEach(button => {
+    button.addEventListener('click', () => {
+      slider.value = button.dataset.at;
+      slider.dispatchEvent(new Event('input'));
+    });
+  });
+  slider.addEventListener('input', () => {
+    const value = slider.value + '%';
+    document.querySelector('figure').style.setProperty('--split', value);
+    document.querySelector('output').textContent = value;
+  });
+</script>
+</html>`;
     return local.write(path.join(dir, 'compare.html'), markup);
 }
 async function change(page, ticket, mode, input, previous) {
     if (ticket.documentHash !== page.documentHash)
         throw fail('PATCH_DOCUMENT');
-    const args = JSON.stringify([ticket.id, ticket.styleHash, mode, input?.css, input?.image, previous && { id: previous.id, styleHash: previous.styleHash }]);
+    const args = JSON.stringify([
+        ticket.id,
+        ticket.styleHash,
+        mode,
+        input?.css,
+        input?.image,
+        previous && { id: previous.id, styleHash: previous.styleHash },
+    ]);
     const result = await page.evaluate('(' + style_preview_cjs_1.patch.toString() + ')(...' + args + ')');
     if (result === 'invalid')
         throw fail('PATCH_UNAVAILABLE');
@@ -100,15 +220,25 @@ async function change(page, ticket, mode, input, previous) {
         throw fail('PATCH_OWNERSHIP');
 }
 async function follow(o, page, out, progress) {
-    const sources = [o.css, o.asset].filter((p) => typeof p === 'string').map(p => path.resolve(p));
+    const sources = [o.css, o.asset].filter((p) => typeof p === 'string').map((p) => path.resolve(p));
     local.directory(out);
-    const record = { schemaVersion: 1, incidentId: (0, node_crypto_1.randomUUID)(), operation: 'watch', host: page.host, documentHash: page.documentHash,
-        startedAt: new Date().toISOString(), automaticReplay: false, privacy: 'Local private screenshots, review before sharing' };
+    const record = {
+        schemaVersion: 1,
+        incidentId: (0, node_crypto_1.randomUUID)(),
+        operation: 'watch',
+        host: page.host,
+        documentHash: page.documentHash,
+        startedAt: new Date().toISOString(),
+        automaticReplay: false,
+        privacy: 'Local private screenshots, review before sharing',
+    };
     let before, after, html;
     let applied = 0, rejected = 0, attempts = 0, active, uncertain = false;
     let lastInput = 'pending', cleanup = 'not-needed', lastTicket;
     let stopped = false, lastFailure = 'PATCH_INPUT';
-    const stop = () => { stopped = true; };
+    const stop = () => {
+        stopped = true;
+    };
     const sample = () => {
         try {
             const value = material(o);
@@ -177,11 +307,23 @@ async function follow(o, page, out, progress) {
                 lastInput = reject('PATCH_INPUT');
                 continue;
             }
-            const ticket = { format: 'ge-style-preview', version: 1, id: (0, node_crypto_1.randomUUID)(), documentHash: page.documentHash, styleHash: current.hash };
+            const ticket = {
+                format: 'ge-style-preview',
+                version: 1,
+                id: (0, node_crypto_1.randomUUID)(),
+                documentHash: page.documentHash,
+                styleHash: current.hash,
+            };
             const name = 'revision-' + String(++attempts).padStart(4, '0'), dir = path.join(out, name);
             local.directory(dir);
             local.save(path.join(dir, 'patch.json'), ticket);
-            const receipt = { ...record, ticket: name, styleHash: ticket.styleHash, assetHash: current.value.assetHash, previous: lastTicket };
+            const receipt = {
+                ...record,
+                ticket: name,
+                styleHash: ticket.styleHash,
+                assetHash: current.value.assetHash,
+                previous: lastTicket,
+            };
             local.save(path.join(dir, 'intent.json'), { ...receipt, status: 'dispatch-unknown' });
             uncertain = true;
             try {
@@ -201,9 +343,19 @@ async function follow(o, page, out, progress) {
             uncertain = false;
             lastInput = 'applied';
             applied++;
-            local.save(path.join(dir, 'manifest.json'), { ...receipt, status: 'applied', appliedAt: new Date().toISOString() });
-            progress({ status: applied === 1 ? 'watching' : 'updated', documentHash: page.documentHash, applied, ticket: name,
-                styleHash: ticket.styleHash, assetHash: current.value.assetHash });
+            local.save(path.join(dir, 'manifest.json'), {
+                ...receipt,
+                status: 'applied',
+                appliedAt: new Date().toISOString(),
+            });
+            progress({
+                status: applied === 1 ? 'watching' : 'updated',
+                documentHash: page.documentHash,
+                applied,
+                ticket: name,
+                styleHash: ticket.styleHash,
+                assetHash: current.value.assetHash,
+            });
         }
         if (!active)
             throw fail('PATCH_WATCH_STOPPED');
@@ -244,7 +396,14 @@ async function follow(o, page, out, progress) {
     }
     const status = uncertain ? 'dispatch-unknown' : error ? 'incomplete' : 'reverted';
     const summary = { status, applied, rejected, cleanup, lastTicket, lastInput, comparison: html?.filename };
-    local.save(path.join(out, 'manifest.json'), { ...record, ...summary, before, after, html, completedAt: new Date().toISOString() });
+    local.save(path.join(out, 'manifest.json'), {
+        ...record,
+        ...summary,
+        before,
+        after,
+        html,
+        completedAt: new Date().toISOString(),
+    });
     if (error)
         throw error;
     return summary;
@@ -258,19 +417,34 @@ async function run(o, progress = () => { }) {
         if (undo || o.host !== 'chrome' || !/^[1-9]\d{0,3}$/.test(o.watch) || Number(o.watch) > 3600)
             throw fail('PATCH_WATCH');
         material(o); // initial input validation before connecting or creating files
-        return pages.use(o, page => follow(o, page, out, progress));
+        return pages.use(o, (page) => follow(o, page, out, progress));
     }
-    if (undo && [o.css, o.asset, o.token].some(v => v !== undefined))
+    if (undo && [o.css, o.asset, o.token].some((v) => v !== undefined))
         throw fail('PATCH_INPUT');
     const old = undo ? original(o.revert) : null;
     const input = undo ? undefined : material(o);
     return pages.use(o, async (page) => {
         if (old)
             await change(page, old, 'check');
-        const ticket = old ?? { format: 'ge-style-preview', version: 1, id: (0, node_crypto_1.randomUUID)(), documentHash: page.documentHash, styleHash: local.sha(input.css) };
+        const ticket = old ?? {
+            format: 'ge-style-preview',
+            version: 1,
+            id: (0, node_crypto_1.randomUUID)(),
+            documentHash: page.documentHash,
+            styleHash: local.sha(input.css),
+        };
         local.directory(out);
-        const record = { schemaVersion: 1, incidentId: (0, node_crypto_1.randomUUID)(), host: page.host, documentHash: page.documentHash, styleHash: ticket.styleHash,
-            operation: undo ? 'revert' : 'apply', startedAt: new Date().toISOString(), automaticReplay: false, privacy: 'Local private screenshots, review before sharing' };
+        const record = {
+            schemaVersion: 1,
+            incidentId: (0, node_crypto_1.randomUUID)(),
+            host: page.host,
+            documentHash: page.documentHash,
+            styleHash: ticket.styleHash,
+            operation: undo ? 'revert' : 'apply',
+            startedAt: new Date().toISOString(),
+            automaticReplay: false,
+            privacy: 'Local private screenshots, review before sharing',
+        };
         let before, after, dispatched = false, confirmed = false;
         try {
             before = await local.screenshot(page, path.join(out, 'before.png'));
@@ -285,7 +459,14 @@ async function run(o, progress = () => { }) {
                 await change(page, ticket, 'check');
             const html = comparison(out, before, after);
             const status = undo ? 'reverted' : 'applied';
-            local.save(path.join(out, 'manifest.json'), { ...record, status, before, after, html, completedAt: new Date().toISOString() });
+            local.save(path.join(out, 'manifest.json'), {
+                ...record,
+                status,
+                before,
+                after,
+                html,
+                completedAt: new Date().toISOString(),
+            });
             return { status, comparison: html.filename, framesDiffer: before.sha256 !== after.sha256 };
         }
         catch (error) {
@@ -303,7 +484,9 @@ async function run(o, progress = () => { }) {
             try {
                 local.save(path.join(out, 'manifest.json'), { ...record, before, after, status, cleanup });
             }
-            catch { /* preserve the original intent */ }
+            catch {
+                /* preserve the original intent */
+            }
             throw error;
         }
     });

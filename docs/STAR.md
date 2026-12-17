@@ -1,11 +1,11 @@
 # 监看偶发异常
 
-在自有、可丢弃且不接触正式存档或云同步的测试副本上使用。先建好 `artifacts` 输出父目录。按 [PC Chrome](PC_RUNTIME.md) 启动独立实例，记下输出的 `hostFile`。Android 要另外核对测试包、用户、进程、WebView 和页面，使用 `--target android:SERIAL/PACKAGE --target-id PAGE_ID`。只给调试端口不能运行这些命令。
+在自有、可丢弃且不接触正式存档或云同步的测试副本上使用。先建好 `artifacts` 输出父目录。按 [PC Chrome](PC_RUNTIME.md) 启动独立实例，记下输出的 `hostFile`。Android 要另外核对测试包、用户、进程、WebView 和页面，使用 `--target android:SERIAL/PACKAGE --target-id PAGE_ID --test-environment yes`。只给调试端口不能运行这些命令。
 
 ## 等待偶发故障
 
 ```sh
-node scripts/dol-dev.cjs star watch --target chrome:HOST_JSON --test-environment yes --seconds 120 --out artifacts/incident-01
+node scripts/dol-dev.cjs star watch --target chrome:HOST_JSON --seconds 120 --out artifacts/incident-01
 ```
 
 输出父目录须存在。看到 `watching` 后手动操作，或在另一个终端使用绑定同一页面的 [`play action`](ACTIONS.md)。默认等待 60 秒，可选 1 到 3600 秒。结束后需要再次监看时用新目录。
@@ -50,4 +50,4 @@ node scripts/dol-dev.cjs play action --target chrome:HOST_JSON --test-environmen
 
 ## 借用原任务的目标
 
-任务正等候决策、原租约仍有效、允许调试且同一目标没有未决操作时，可以将 `--target chrome:HOST_JSON` 换成 `--goal DIR`。两者不能混用。监看不续租、不消耗动作预算、不提交决策。若任务或目标已经改变，先用 [`play status`](GAMEPLAY.md#接手时先看什么) 核对。
+任务正等候决策、原租约仍有效、允许调试且同一目标没有未决操作时，可以将 `--target chrome:HOST_JSON` 换成 `--goal DIR --test-environment yes`。两者不能混用。监看不续租、不消耗动作预算、不提交决策。若任务或目标已经改变，先用 [`play status`](GAMEPLAY.md#接手时先看什么) 核对。

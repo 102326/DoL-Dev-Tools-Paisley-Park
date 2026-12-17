@@ -31,7 +31,7 @@ async function verify(f,name,monitor,kind){
 }
 test('watch ignores initial console, same-origin child errors and short blanks, stops quietly with no output',options,async t=>{
   const f=await browser(t,html);
-  const monitor=await watch(t,f,'clean',2);
+  const monitor=await watch(t,f,'clean',2,f.target);
   await f.evaluate(`(()=>{const child=document.createElement("iframe");document.body.append(child);
     child.contentWindow.console.error('private_frame');document.body.hidden=true;
     setTimeout(()=>{document.body.hidden=false},180);return true})()`);

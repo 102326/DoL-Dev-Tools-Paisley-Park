@@ -1,4 +1,4 @@
-// Generated from integration-soft-wet-gameplay.cts by TypeScript 6.0.2; source-lf-sha256=aebeda0237392e9f227f30fc60cc23122e78f455e594bd232dbe29487f3c6fad
+// Generated from integration-soft-wet-gameplay.cts by TypeScript 6.0.2; source-lf-sha256=62a5824c7f7cc990960851d17a46238f418ccb2221bb4016e8832d530beafcc5
 interface Request {
     operation: string;
     variable?: unknown;

@@ -60,3 +60,61 @@ test('continuous preview requires an explicit Chrome session, reviewed input and
     assert.doesNotMatch(result.stderr,/PRIVATE|COMMAND_FAILED|PC_INPUT_INVALID/);
   }
 });
+
+test('reviewed CSS keeps escapes and inline images, but cannot request external resources', async t => {
+  const pages = require('../scripts/lib/bound-page.cjs');
+  const preview = require('../scripts/lib/preview.cjs');
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'ge-inline-css-'));
+  const css = path.join(base, 'preview.css');
+  const out = path.join(base, 'unused');
+  t.after(() => fs.rmSync(base, {recursive:true, force:true}));
+  const real = pages.use;
+  const ready = new Error('input accepted before transport');
+  pages.use = async () => { throw ready; };
+  t.after(() => { pages.use = real; });
+  const check = source => {
+    fs.writeFileSync(css, source);
+    return preview.run({'test-environment':'yes', out, css});
+  };
+  for (const source of [
+    '.price\\:usd::before{content:"\\2022"}',
+    'a::after{content:"literal url(https://example.invalid) or @import"}',
+    '/* url(/comment) */ .a{mask:url(#local)}',
+    'a{background:url("data:image/svg+xml,%3Csvg%3E%3C/svg%3E")}',
+    'a{background:url(data:image/png;base64,AAAA)}',
+    'a{background:u\\72 l("data:image/webp;base64,AAAA")}',
+  ]) await assert.rejects(check(source), e => e === ready, source);
+
+  for (const source of [
+    'a{color:\x00red}', '/* empty */', '@import "theme.css";', '@\\69mport "theme.css";',
+    'a{background:url(https://example.invalid)}', 'a{background:URL("//example.invalid/a")}',
+    'a{background:url(../a.png)}', 'a{background:url(file:///x)}',
+    'a{background:u\\72l(/a)}', 'a{background:\\75 rl(\\2f a)}',
+    'a{background:image-set("https://example.invalid/a" 1x)}',
+    'a{background:-webkit-\\69mage-set("/a" 1x)}',
+    'a{background:url("data:text/html,x")}',
+    'a{background:url(/**/data:image/png;base64,AAAA)}',
+    'a{background:url("data:image/png;base64,AAAA"),url(/b)}',
+    'a{content:"/*"}b{background:url(/a)}/* */',
+  ]) await assert.rejects(check(source), {code:'PATCH_INPUT'}, source);
+  assert.equal(fs.existsSync(out), false);
+});
+
+test('the desktop shortcuts never opt in Android, a stored goal or an explicit no', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ge-guard-'));
+  t.after(() => fs.rmSync(dir, {recursive:true, force:true}));
+  const out = path.join(dir, 'out');
+  const android = ['--target','android:TEST/org.example.test','--target-id','ID'];
+  for (const args of [
+    ['inject',...android,'--css','unused.css'],
+    ['star','watch',...android],
+    ['star','watch','--goal',path.join(dir, 'goal')],
+    ['audit','--mode','contact-sheet',...android,'--test-environment','yes'],
+    ['audit','--mode','contact-sheet',...android,'--exclusive-metrics','yes'],
+    ['star','watch','--target','chrome:invalid','--test-environment','no'],
+  ]) {
+    const result = run([...args,'--out',out], 1);
+    assert.match(result.stderr, /TEST_ONLY/);
+    assert.equal(fs.existsSync(out), false);
+  }
+});

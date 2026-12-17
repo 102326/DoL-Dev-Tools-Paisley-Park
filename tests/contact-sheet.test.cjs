@@ -22,10 +22,12 @@ test('sheet plan is offline and actual overrides need an isolated, exclusive tar
   }
 });
 test('sheet has nine real CSS samples, renders a single bounded PNG and restores the original document',options,async t=>{
-  const {run,file,isolated,evaluate}=await browser(t,fs.readFileSync(example('panel.html'),'utf8'));
+  const {run,file,target,evaluate}=await browser(t,fs.readFileSync(example('panel.html'),'utf8'));
   const read=()=>evaluate('[innerWidth,innerHeight,devicePixelRatio,getComputedStyle(document.documentElement).fontSize,document.querySelectorAll("[data-ge-preview]").length]');
   const old=await read();
-  run([...cmd,...isolated,'--exclusive-metrics','yes','--out',file('grid')]);
+  const args = [...cmd, ...target, '--out', file('grid')];
+  assert.match(run([...args, '--exclusive-metrics', 'no'], 1).stderr, /TEST_ONLY/);
+  run(args);
   assert.deepEqual(await read(),old);
   const result=json(file('grid','manifest.json'));
   assert.equal(result.status,'complete');

@@ -247,3 +247,21 @@ test('inject --watch: reloading the original URL stops updates and preserves the
   assert.ok(fs.existsSync(f.file('stale',first.ticket,'patch.json')));
   assert.equal(fs.existsSync(f.file('stale','after.png')),false);
 });
+
+test('owned Chrome previews CSS escapes and inline SVG, then removes its style without extra flags', options, async t => {
+  const f = await browser(t, demo);
+  const requestCount = () => f.evaluate('performance.getEntriesByType("resource").filter(x=>x.name.startsWith("http")).length');
+  const before = await requestCount();
+  const css = f.write('escaped.css', [
+    '#\\66 ixture button::before{content:"\\2022"}',
+    '#fixture button{background-image:url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\'/%3E")}',
+  ].join('\n'));
+  const apply = ['inject', ...f.target, '--css', css, '--out', f.file('escape')];
+  assert.match(f.run([...apply, '--test-environment', 'no'], 1).stderr, /TEST_ONLY/);
+  f.run(apply);
+  assert.equal(await f.evaluate('getComputedStyle(document.querySelector("button"),"::before").content'), '"•"');
+  assert.match(await f.evaluate('getComputedStyle(document.querySelector("button")).backgroundImage'), /data:image\/svg\+xml/);
+  assert.equal(await requestCount(), before);
+  f.run(['inject', ...f.target, '--revert', f.file('escape'), '--out', f.file('undo')]);
+  assert.equal(await f.evaluate('document.querySelectorAll("style[data-ge-preview]").length'), 0);
+});

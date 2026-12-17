@@ -48,3 +48,14 @@ test('shared Action binds original item instances; a same-looking replacement ca
     for(const objectId of m.objectIds)await f.client.send('Runtime.releaseObject',{objectId});assert.equal(f.released.length,2);
   }
 });
+
+test('retired slot selection can be recognized in history but never produces an executable control', async () => {
+  const f = fixture();
+  const request = {type: 'sw-wardrobe', operation: 'select-slot', slot: 'head'};
+  assert.equal(mapping.validate(request), request);
+  const preview = await f.client.evaluate('(' + mapping.reader.toString() + ')(' + JSON.stringify(request) + ')');
+  assert.equal(preview.status, 'unsupported');
+  assert.equal(preview.selector, undefined);
+  await assert.rejects(mapping.prepare(f.client, request), {code: 'MAPPING_UNAVAILABLE'});
+  assert.equal(f.clicks(), 0);
+});
