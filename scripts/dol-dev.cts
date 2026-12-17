@@ -71,15 +71,7 @@ const usage={
   source: `source --root ABS_SOURCE --file QUERY_JSON --out NEW_JSON [--revision REVIEWED_REF]
     Example QUERY_JSON: {"schemaVersion":1,"clues":[{"kind":"selector","value":"#passages"}]}
     Passage/widget/text/selector/event/symbol/path. Partial result exits 2. See schemas/source-find-query-v1.schema.json.`,
-  star: `star stage --plan --file RECIPE_JSON --out NEW_DIR
-    Offline recipe check. Try examples/workshop/station.json without a browser.
-  star stage --file RECIPE_JSON --target TARGET --out NEW_DIR --test-environment yes
-    {"set":{"$readings":41},"passage":"North","expect":{"$readings":41}}
-    Existing scalar fields only. Add --verify-return yes to explicitly render once more. Optional --prefs theme.
-  star freeze (--target TARGET | --goal DIR) --test-environment yes --out NEW_CAPSULE_JSON [--prefs theme,fontScale]
-  star jump (--target TARGET | --goal DIR) --test-environment yes --capsule ORIGINAL_JSON --out NEW_DIR
-    Same disposable document only. Render once, compare state and text. Unknown is never replayed.
-  star watch (--target TARGET | --goal DIR) --test-environment yes --out NEW_DIR [--seconds 60] [--prefs theme,fontScale]
+  star: `star watch (--target TARGET | --goal DIR) --test-environment yes --out NEW_DIR [--seconds 60]
     Wait 1..3600 s. Quiet 0 (no files), first incident 2 (private evidence), interrupted capture 1.`,
   inject: `inject --target TARGET --test-environment yes --css REVIEWED.css --out NEW_DIR
     [--asset LOCAL.webp|LOCAL.png] [--token NAME]   (CSS var(--NAME), default --ge-asset)
@@ -93,13 +85,9 @@ const usage={
     Net state changes for bound web actions. Review coverage in state-diff.json or step-N-state-diff.json.
     Chrome single actions include diff.json. Optional --scope SELECTOR and --probe ABS_REVIEWED_JS.
     Android protected steps use --authorization-file SCOPE_JSON --store ORIGINAL_SQLITE. No automatic replay.
-  play smoke --file CASES_JSON --target TARGET --test-environment yes --out NEW_DIR [--exclusive-metrics yes]
-    Offline: play smoke --plan --file CASES_JSON --out NEW_DIR. See docs/SMOKE.md.
-    Arm watch before each entry. Stop at the first failure. Never repeat an uncertain action.
   play record --target TARGET --scope SELECTOR --milliseconds 1000 --out NEW_JSON
   play matrix --file REVIEWED_JSON --out NEW_DIR --test-environment yes [--plan]
   play start --file GOAL_JSON --target TARGET --out NEW_DIR --test-environment yes [--store ABS_SQLITE]
-    Optional --freeze NEW_CAPSULE_JSON on start / request / resume captures an idle decision.
   play step --goal DIR --test-environment yes [--file ACTION_JSON --intent INTENT] [--resume yes]
   play status --goal DIR [--format text|json]
   play request|propose|dispatch|resume|reconcile|checkpoint|cancel --goal DIR --test-environment yes
@@ -165,7 +153,7 @@ function sessionSummary(s:ReturnType<typeof import('./lib/game-goal.cjs').view>)
     lines.push(s.phase==='ready'?'已有提案，核对当前目标与授权后再决定是否派发。':
       s.phase==='waitingDecision'?'等候决策。原宿主查看当前请求，新宿主先接管再取新请求。':'核对目标后获取新观察。');
   }else if(s.status==='paused'&&s.reason==='star-jump-unknown-inspect'){
-    lines.push('回场结果未知，不要重放。保留原任务和回场目录，先核对现场、回执和租约。');
+    lines.push('旧回场结果未知，不要重放。保留原任务和回场目录，先核对原现场与回执，租约到期后用 play resume 重新观察。');
   }else if(s.status==='paused'&&s.reason==='star-restored-observe-again'){
     lines.push('回场已核对，旧决策已失效。确认现场后用 play resume 重新观察。');
   }else if(s.status==='paused'&&s.reason==='star-not-dispatched-observe-again'){
@@ -183,22 +171,10 @@ function snapshotHint(steps:unknown[]) {
   return flags.join(' ');
 }
 function errorMessage(value:unknown) {
-  const error=value as {code?:unknown;cliOperation?:unknown;caseIndex?:number;caseField?:string}|null;
+  const error=value as {code?:unknown;cliOperation?:unknown}|null;
   const detail = (require('./lib/diagnostics.cjs') as typeof import('./lib/diagnostics.cjs')).describe(error);
   if (detail) return `[${detail.code} stage=${detail.stage}] ${detail.method?'method='+detail.method+'; ':''}${detail.field?'field='+detail.field+': ':''}${detail.reason?'reason='+detail.reason+'; ':''}${detail.hint}`;
   const known:Record<string,[string,string]>={
-    SMOKE_FILE:['smoke.input','field=file: review cases and reference local JSON files below the plan directory. Use relative paths with forward slashes.'],
-    SMOKE_PLAN:['smoke.plan','field=cases: review unique names, stage or capsule, paths, web action and a checkable outcome. See docs/SMOKE.md.'],
-    SMOKE_METRICS:['smoke.sheet','Use --exclusive-metrics yes only for plans with a sheet on a disposable, exclusively controlled page.'],
-    SMOKE_SIGNAL:['smoke.wait','field=waitFor: check the selector and one unambiguous business signal.'],
-    SMOKE_ALREADY:['smoke.baseline','Outcome already satisfied. Choose a meaningful change or a different starting point. Action withheld.'],
-    SMOKE_REJECTED:['smoke.action','Action withheld. Inspect the selector, turn, target and isolation settings before proceeding.'],
-    SMOKE_WAIT:['smoke.wait','Business signal timed out or disappeared. Inspect case evidence and the current page without replay.'],
-    SMOKE_UNKNOWN:['smoke.dispatch','Inspect the original document, intent and independent readback. Preserve pending effects. Never replay.'],
-    SMOKE_UNEXPECTED:['smoke.check','Check unexpected paths in the case state diff. Later cases were not run.'],
-    SMOKE_EXPECT:['smoke.check','Check zero-based unmet indices against the reviewed expect values. Do not assume the action succeeded.'],
-    SMOKE_INCIDENT:['smoke.watch','Inspect the incident and the original entry separately. No more cases dispatched.'],
-    SMOKE_CAPTURE:['smoke.evidence','Check the last step and original page. Preserve incomplete evidence and do not replay.'],
     CANVAS_MODEL:['audit.canvas','field=model: choose a data path such as Renderer.current with layers and the selected canvas or context.'],
     CANVAS_OPT_IN:['audit.canvas','Use --observer-instrumentation yes --test-environment yes only in a disposable copy. Optional --milliseconds 100..10000.'],
     CANVAS_ACTIVE:['audit.canvas','A draw observer already owns this page. Let the current capture finish first.'],
@@ -208,27 +184,14 @@ function errorMessage(value:unknown) {
     PATCH_AUDIT_INPUT:['audit.patch','field=input: use one integration-N.json or supply --file with one bounded UTF-8 passage and --rules.'],
     AUDIT_SCOPE:['audit.scope','field=scope: select exactly one element in the bound document.'],
     CASCADE_PROPERTY:['audit.cascade','field=property: use one supported lowercase CSS property such as color.'],
-    STAGE_RECIPE:['stage.input','field=file: use set, passage, expect only. Use bounded scalar path values and review the recipe before running.'],
-    STAGE_FIELD:['stage.preflight','field=set: check the zero-based fieldIndex in manifest.json. Use existing writable data fields of the same type.'],
-    STAGE_PASSAGE:['stage.preflight','field=passage: confirm the exact existing destination, Story.has and Engine.play.'],
-    STAGE_EXPECTATION:['stage.readback','Scene was entered. Inspect metPassage and zero-based failedExpectations. No capsule published. Do not replay.'],
-    STAGE_UNKNOWN:['stage.enter','State may have changed. Inspect intent, the original document and the last confirmed step. No retry.'],
-    STAGE_CAPTURE:['stage.evidence','State may already be established. Check original evidence and output access. Do not repeat entry.'],
     STATE_PATH:['state.selection','field=paths/ignore: choose distinct $variable, .field and [index] paths. Use quoted lists. Text values require --paths.'],
     STATE_UNAVAILABLE:['state.read','No readable SugarCube variable tree. Check the bound document and engine readiness before continuing. Inspect any existing action receipt first.'],
     STATE_MISMATCH:['state.compare','Use intact state.json files from the same document, engine and selection. Check missing capture or changed inputs. Do not replay an action.'],
     STATE_INCOMPLETE:['state.coverage','Review omitted paths, the observation limit and acknowledged actions. Narrow --paths. Do not replay.'],
     STATE_TARGET:['state.target','Use bound web actions with --target. Android also requires the precise --target-id.'],
-    CAPSULE_GOAL:['star.goal','field=goal: Use the original idle decision with debug authority, no pending effects and a live lease. Check play status and preserve the original Store. Do not combine --goal and --target.'],
-    CAPSULE_PREFERENCES:['star.preferences','field=prefs: Select distinct UI keys from theme,fontScale,fontSize,uiTheme,uiScale,colorScheme,highContrast,reducedMotion.'],
-    CAPSULE_INPUT:['star.input','field=capsule: Use an original local 8.1 capsule up to 2 MiB.'],
-    CAPSULE_LIMIT:['star.freeze','The private snapshot exceeds the local size limit. Use a smaller isolated rehearsal.'],
-    CAPSULE_DOCUMENT:['star.identity','Use the exact original live document. A reload, new binding or changed runtime cannot inherit a capsule.'],
-    CAPSULE_INTEGRITY:['star.integrity','The original live document did not authenticate this capsule. Do not edit or import checkpoint data.'],
-    CAPSULE_ENVIRONMENT:['star.environment','Match the captured engine, story, viewport and environment on the original document.'],
-    CAPSULE_DIAGNOSTIC:['star.input','This is diagnostic evidence only. Check its reason. No render attempted.'],
-    CAPSULE_UNSAFE:['star.preflight','Check idle engine, state, save settings and storage on the disposable origin. Do not clear data or disable protection on real profiles.'],
-    CAPSULE_UNKNOWN:['star.jump','Outcome unconfirmed. Preserve intent, live state and any readback. Do not retry or treat the result as failure.'],
+    WATCH_GOAL:['star.watch','Select an idle, authorized original Goal with a live lease, stable identity and no pending effects. Do not combine --goal and --target.'],
+    RETURN_BUDGET_EXHAUSTED:['play.resume','Original observation budget exhausted. Preserve the unresolved return and evidence. Do not replay.'],
+    CAPSULE_UNKNOWN:['play.resume','Old return unresolved. Keep the original evidence. Inspect the original target and use play resume after the lease expires. Do not replay.'],
     WATCH_SECONDS:['star.watch','field=seconds: Provide a whole number of seconds from 1 to 3600.'],
     WATCH_PROBE:['star.watch','Unable to validate the bound observer. Check target generation and document readiness.'],
     WATCH_INCOMPLETE:['star.capture','Inspect the partial incident in the private output directory. Verify the original document and free space.'],
@@ -259,6 +222,8 @@ function errorMessage(value:unknown) {
     PC_TARGET_UNAVAILABLE:['pc.target','Read host pages, select exact target ID and URL, then host bind. No replacement page was adopted.'],
     PC_BROWSER_UNAVAILABLE:['pc.browser','The original owned browser is unavailable. Inspect its instance records; no other browser will be adopted.'],
     PC_BROWSER_IDENTITY_CHANGED:['pc.browser','Live browser, debug endpoint or Profile identity differs from the owned record. Preserve records and select the original instance.'],
+    ANDROID_DOCUMENT_CHANGED:['android.document','The bound WebView document changed. Keep existing evidence. Recheck the page ID and bind a fresh observation. Do not replay an uncertain action.'],
+    ANDROID_TARGET_CHANGED:['android.target','The App process changed. Check the original device, package, PID and WebView socket before selecting a page. Do not replay an uncertain action.'],
     PC_DOCUMENT_CHANGED:['pc.document','Old document binding is invalid. Observe current pages and explicitly host bind a new document; preserve original uncertain actions.'],
     PC_RESUME_IDENTITY_CHANGED:['pc.resume','Keep the same origin and resource inventory; reviewed source edits can use --allow-resource-update yes with --resume-from. Preserve the old Profile and confirm the actually loaded version.'],
     PC_PROFILE_IN_USE:['pc.resume','The previous owned browser or endpoint may still be running. Close it before resuming; no profile was taken over.'],
@@ -281,36 +246,32 @@ function errorMessage(value:unknown) {
   };
   const code=typeof error?.code==='string'&&Object.hasOwn(known,error.code)?error.code:'COMMAND_FAILED';
   const stage=['request','propose','dispatch','resume','reconcile','checkpoint','cancel','status'].includes(error?.cliOperation as string)?'game-session.'+error!.cliOperation:'command';
-  const location=(code==='SMOKE_FILE'||code==='SMOKE_PLAN')&&error?.caseIndex&&Number.isSafeInteger(error.caseIndex)&&
-    ['cases','capsule','stage','action','paths','expect','waitFor'].includes(error.caseField??'')
-    ?' case='+error.caseIndex+' field='+error.caseField:'';
   const [where,message]=known[code]??[stage,'Command failed. Check arguments, target availability and output protection; cause unknown, raw error content omitted.'];
   const missing = (value as {missing?:unknown}|null)?.missing;
   const hints = code==='REFERENCE_SNAPSHOT_MISSING' && Array.isArray(missing)
     ? snapshotHint(missing) : '';
-  return `[${code} stage=${where}${location}] ${message}` + (hints ? ' Evidence options: '+hints : '');
+  return `[${code} stage=${where}] ${message}` + (hints ? ' Evidence options: '+hints : '');
 }
 function write(out:string, source:string, data:unknown) {
   if (!out) throw new Error('Provide --out');
   fs.writeFileSync(out, JSON.stringify({ schemaVersion: 1, incidentId: randomUUID(), capturedAt: new Date().toISOString(), source, data: redact(data) }, null, 2), { flag: 'wx' });
 }
-function checkpointOut(value:unknown){
-  if(value===undefined)return;
-  return (require('./lib/local-evidence.cjs') as typeof import('./lib/local-evidence.cjs')).fresh(value);
-}
-async function withCheckpoint<T extends {status:string}>(result:T,goal:string,path:string|undefined){
-  if(!path)return result;
-  // The Goal operation has already run. Report that outcome even if the
-  // optional capsule cannot be made, so callers never repeat the operation.
-  let checkpoint:unknown={status:'unavailable',reason:'no-safe-decision'};
-  if(result.status==='active'){
-    try{
-      const capsule=require('./lib/capsule.cjs') as typeof import('./lib/capsule.cjs');
-      checkpoint=await capsule.run({goal,'test-environment':'yes',out:path},'freeze');
-    }catch{checkpoint={status:'unavailable',reason:'check-original-goal-and-output'}}
+// Extract the same syntax used in the grouped and full help. A nested
+// command must match a declared token, never a user's substring or regexp.
+function focusedHelp(group:string,body:string,sub:string){
+  const entries=body.split(/\n  (?=[a-z])/);
+  for(const block of entries){
+    const names=block.match(/^([a-z]+) ([a-z-]+(?: *\| *[a-z-]+)*) /);
+    if(names?.[1]!==group||!names[2].split(/ *\| */).includes(sub))continue;
+    let text=block.replace(names[0],group+' '+sub+' ');
+    if(group==='play'&&sub==='journey')text=text.replace(/\n    Chrome single actions[^\n]*/,'');
+    if(group==='play'&&sessions.includes(sub)){
+      text=text.replace('propose and checkpoint require --file JSON. ','');
+      if(sub==='propose'||sub==='checkpoint')text=text.replace('--goal DIR','--goal DIR --file JSON');
+    }
+    return text+(text.includes('--target TARGET')?'\n'+targetHelp:'');
   }
-  if((checkpoint as StatusView).status!=='ready')process.exitCode=1;
-  return {...result,capsule:checkpoint,automaticReplay:false};
+  throw invalid();
 }
 async function main(args:string[] = process.argv.slice(2)) {
   const command=args.shift();
@@ -330,12 +291,7 @@ async function main(args:string[] = process.argv.slice(2)) {
   const sub=['host','play','star','evidence'].includes(command)&&args.length&&!args[0].startsWith('-')?args.shift():undefined;
   if(args.length===1&&args[0]==='--help'){
     const body=usage[command as keyof typeof usage];
-    if(sub){
-      const names=command==='host'?['start','pages','bind','inspect','android']:
-        command==='star'?['freeze','jump','watch','stage']:command==='play'?['observe','action','journey','record','smoke','matrix','start','step',...sessions]:['share','report','timeline','reference'];
-      if(!names.includes(sub))throw invalid();
-    }
-    console.log(body+'\n'+targetHelp);return;
+    console.log(sub?focusedHelp(command,body,sub):body+'\n'+targetHelp);return;
   }
   if(command==='host'&&sub==='android'){
     const o=parse(args,['--serial','--out','--allow-helper']);
@@ -371,27 +327,26 @@ async function main(args:string[] = process.argv.slice(2)) {
     if(cleanup!=='completed')console.log('Temporary cleanup unconfirmed; preserve unknown leftovers.');
     if(!result.complete)process.exitCode=2;
   } else if(command==='play'&&sub&&sessions.includes(sub)){
-    const options=parse(args,['--goal','--file','--test-environment','--format',...(['request','resume'].includes(sub)?['--freeze']:[])]);
-    const checkpoint=checkpointOut(options.freeze);options.operation=sub;
+    const options=parse(args,['--goal','--file','--test-environment','--format']);
+    options.operation=sub;
     if(options.format!==undefined&&(options.operation!=='status'||!['text','json'].includes(options.format as string)))
       throw Object.assign(Error('Invalid Session format'),{code:'INVALID_CLI_ARGUMENTS'});
     if(!options.goal||options['test-environment']!==undefined&&options['test-environment']!=='yes'||
        ['propose','checkpoint'].includes(sub)!==!!options.file)throw invalid();
     options.testEnvironment=options['test-environment']==='yes';let result;
     try{result=await (require('./lib/game-goal.cjs') as typeof import('./lib/game-goal.cjs')).session(options.goal!,options.operation!,options as Parameters<typeof import('./lib/game-goal.cjs').session>[2])}catch(error){if(error&&typeof error==='object')(error as {cliOperation?:unknown}).cliOperation=options.operation;throw error}
-    console.log(options.format==='text'?sessionSummary(result):JSON.stringify(await withCheckpoint(result,options.goal!,checkpoint),null,2));if(['paused','exhausted','failed'].includes((result as StatusView).status))process.exitCode=1;
+    console.log(options.format==='text'?sessionSummary(result):JSON.stringify(result,null,2));if(['paused','exhausted','failed'].includes((result as StatusView).status))process.exitCode=1;
   } else if (command==='play'&&(sub==='start'||sub==='step')) {
     const goal = require('./lib/game-goal.cjs') as typeof import('./lib/game-goal.cjs'); let result;
-    const options = parse(args, sub === 'start' ? ['--file','--target','--out','--test-environment','--target-id','--webview-socket','--store','--freeze'] : ['--goal','--file','--intent','--test-environment','--resume']);
+    const options = parse(args, sub === 'start' ? ['--file','--target','--out','--test-environment','--target-id','--webview-socket','--store'] : ['--goal','--file','--intent','--test-environment','--resume']);
     if(options.host!==undefined&&options.host!=='chrome'||options.host===undefined&&options['host-file']!==undefined)throw Object.assign(Error('Invalid host'),{code:'PC_INPUT_INVALID'});
     if (options['test-environment'] !== 'yes') throw Error('Explicit test environment required'); options.testEnvironment = true;
-    const checkpoint=checkpointOut(options.freeze);
     if (sub === 'start') {
       if (!options.file || fs.statSync(options.file).size > 65536) throw Error('Provide bounded Goal request');
       options.targetId = options['target-id']; options.webviewSocket = options['webview-socket'];
       result = await goal.start(options, JSON.parse(fs.readFileSync(options.file, 'utf8')));
     } else { if (!options.goal) throw Error('Provide Goal directory'); if(options.resume!==undefined&&options.resume!=='yes')throw Error('Invalid resume option'); options.resume=options.resume==='yes';result = await goal.advance(options.goal, options as Parameters<typeof goal.advance>[1]); }
-    console.log(JSON.stringify(await withCheckpoint(result,options.out!,checkpoint), null, 2));
+    console.log(JSON.stringify(result, null, 2));
     if (['paused','exhausted','failed'].includes((result as StatusView).status)) process.exitCode = 1;
   } else if (command==='play'&&sub==='observe') {
     const options = parse(args, ['--target','--out','--target-id','--webview-socket', '--gameplay','--shop']);
@@ -502,18 +457,8 @@ async function main(args:string[] = process.argv.slice(2)) {
     if (manifest.status !== 'complete') process.exitCode = 1;
   } else if(command==='install'){
     const options=parse(args,['--out']);const result=(require('./lib/install-skill.cjs') as typeof import('./lib/install-skill.cjs')).install(options.out);console.log('Skill files installed at '+result.skillDir+'. Host discovery is not verified; follow docs/SKILL_INSTALL.md and verify the resolved Tools location before use.');if(result.stagingCleanup==='retained-unknown')console.log('Temporary staging cleanup could not be confirmed; unknown leftovers were preserved. See docs/SKILL_INSTALL.md.');
-  }else if(command==='star'&&sub==='stage'){
-    const options=parse(args,[...targetFlags,'--out','--file','--plan','--test-environment','--prefs','--verify-return']);
-    const stage=require('./lib/stage.cjs') as typeof import('./lib/stage.cjs');
-    console.log(JSON.stringify(await stage.run(options)));
-  }else if(command==='star'&&(sub==='freeze'||sub==='jump')){
-    const options=parse(args,[...targetFlags,'--goal','--out','--test-environment',sub==='freeze'?'--prefs':'--capsule']);
-    const capsule=require('./lib/capsule.cjs') as typeof import('./lib/capsule.cjs');
-    const result=await capsule.run(options,sub);
-    console.log(JSON.stringify(result));
-    if(result.status==='diagnostic')process.exitCode=1;
   }else if(command==='star'&&sub==='watch'){
-    const options=parse(args,[...targetFlags,'--goal','--out','--test-environment','--seconds','--prefs']);
+    const options=parse(args,[...targetFlags,'--goal','--out','--test-environment','--seconds']);
     const watch=require('./lib/watch.cjs') as typeof import('./lib/watch.cjs');
     const result=await watch.run(options,status=>console.log(JSON.stringify(status)));
     console.log(JSON.stringify(result));
@@ -587,15 +532,6 @@ async function main(args:string[] = process.argv.slice(2)) {
     const data=await pages.inspect(options,c=>c.evaluate(source),duration+10000);
     write(options.out,mode+' inspection',{...data as object,scopeHash:createHash('sha256').update(scope).digest('hex')});
     if(((data as {capabilities?:{cleanupConflicts?:number}}|null)?.capabilities?.cleanupConflicts??0)>0)process.exitCode=1;
-  } else if(command==='play'&&sub==='smoke'){
-    const options=parse(args,[...targetFlags,'--file','--out','--test-environment','--exclusive-metrics','--plan','--prefs']);
-    const smoke=require('./lib/smoke.cjs') as typeof import('./lib/smoke.cjs');
-    const result=await smoke.run(options);
-    console.log(JSON.stringify(result));
-    if(!['passed','planned'].includes(result.status)){
-      console.error(errorMessage({code:result.reason}));
-      process.exitCode=result.status==='failed'&&result.reason&&smoke.findings.includes(result.reason)?2:1;
-    }
   } else if (command==='play'&&sub==='matrix') {
     const options=parse(args,['--file','--out','--plan','--test-environment']);
     if(!options.file||options['test-environment']!==undefined&&options['test-environment']!=='yes')throw Error('Invalid matrix options');

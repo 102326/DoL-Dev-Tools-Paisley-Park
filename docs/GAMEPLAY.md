@@ -27,6 +27,8 @@
 
 ## 接手时先看什么
 
+旧任务若显示 `star-jump-unknown-inspect`，先保留原证据、链接和 Store，核对原现场与未决回执。原租约到期后，用 `play resume --goal DIR --test-environment yes` 取得新观察。原现场不可核实或原观察预算已经用完时保留暂停，旧决策、已用预算及未决回执不能靠重试重置。不要重放旧动作。`play checkpoint` 仍用于核验明确的验收条件。
+
 在原任务目录对应的工具包中运行 `node scripts/dol-dev.cjs play status --goal GOAL_DIR`，把 `GOAL_DIR` 换为原任务目录。可在末尾加 `--format text` 查看简短中文说明，默认 JSON 保留完整字段。以下文本选项和操作证明均未收入正式 7.2。
 
 - 本地状态只说明记录。零动作完成可能表示初始条件已经满足。要证明这次确实做过某事，见[项目操作证明](PROJECT_EXPERIMENTS.md#本次操作证明)。
@@ -51,8 +53,6 @@ TargetKey 保持原义；获授权 native data-reset 启用 Store schema 3（见
 原生 IDB 保存或自动保存要等事务结束，独立读回原记录并清理本次观察器。返回保存标志、锁已释放或调用有回复均不足以证明写入。其他后端与钩子需要分别核对。见 [4.0 开发记录](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cf405fdf132468a8ca9dbb8a3a2c7efbf8e874b1/docs/BITES_THE_DUST_4_0.md)。
 
 ## GER 接入参考
-
-#在已审阅、禁用存档的隔离测试页可以用 [`star` 联动原任务](STAR.md#与-ger-接续)。回场预留一次动作预算并暂停旧决策。它不替代原 `play checkpoint` 的开发验收或业务终态证明。
 
 ## 版本与语义边界
 

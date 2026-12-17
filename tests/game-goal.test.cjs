@@ -822,3 +822,80 @@ test('reviewed operation rejection settles not-dispatched; a marked partial oper
   else{assert.equal(state.openEffects.length,1);assert.equal(state.openEffects[0].ack.dispatch,'unknown');assert.equal((await goal.session(f.options.out,'resume',{testEnvironment:true},f.overrides)).pending,true);assert.equal(f.globals.operationEffects,1)}
  }
 });
+
+// Synthetic session and lease emitted by dff863b before removal. The old writer
+// used this test's receiver, a deterministic clock/UUID sequence and no device.
+function interruptedReturn(t) {
+  const hooks=[];
+  const f=fixture({mock:t.mock,after:fn=>hooks.push(fn)}),row=require('./fixtures/legacy-return.json');
+  let clock=row.lease.until_ms-1;
+  f.overrides.runtime={clock:()=>clock,leaseMs:2000};
+  t.mock.method(Date,'now',()=>clock);
+  const first=goal.open(f.options.store,f.overrides),second=goal.open(f.options.store,f.overrides);
+  t.after(()=>{first.close();second.close();for(const fn of hooks)fn()});
+  const {id}=row.session,l=row.lease;
+  first.db.prepare('INSERT INTO sessions(id,doc) VALUES(?,?)').run(id,JSON.stringify(row.session));
+  first.db.prepare('INSERT INTO targets VALUES(?,?,?,?)').run(l.k,l.owner,l.generation,l.until_ms);
+  const dir=f.options.out;
+  fs.mkdirSync(dir);fs.writeFileSync(path.join(dir,'goal.json'),JSON.stringify({
+    format:'paisley-session-link',version:2,sessionId:id,store:f.options.store}));
+  return {f,row,id,dir,first,second,expire(){clock=l.until_ms+1},deadline(){clock=row.session.deadline}};
+}
+
+test('retired return: an expired lease still requires the original resource and a reliable scene',async t=>{
+  const {f,row,id,dir,first,second,expire}=interruptedReturn(t);
+  const resume=o=>goal.session(dir,'resume',{testEnvironment:true},o);
+  const untouched=()=>{assert.deepEqual(second.load(id),row.session);assert.equal(f.stats().clicks,0)};
+  assert.equal(goal.view(first.status(id)).reason,'star-jump-unknown-inspect');
+  const cli=require('node:child_process').spawnSync(process.execPath,[process.env.GE_ARCHIVE_CLI||require.resolve('../scripts/dol-dev.cjs'),
+    'play','status','--goal',dir,'--format','text'],{encoding:'utf8',windowsHide:true});
+  assert.equal(cli.status,1,cli.stderr);
+  assert.match(cli.stdout,/回场结果未知.*不要重放.*play resume/);
+  assert.doesNotMatch(cli.stdout,/test-device|com\.example\.game|sqlite/);
+  await assert.rejects(resume(f.overrides),{code:'CAPSULE_UNKNOWN'});
+  untouched();expire();
+  await assert.rejects(resume({...f.overrides,adb:async()=>{throw Error('Identity unavailable')}}));
+  untouched();
+  await assert.rejects(resume({...f.overrides,connect:async()=>{throw Error('Missing document')}}),{code:'CAPSULE_UNKNOWN'});
+  untouched();
+  await assert.rejects(goal.advance(dir,{...step(f),resume:true},f.overrides),{code:'CAPSULE_UNKNOWN'});
+  await assert.rejects(goal.session(dir,'request',{testEnvironment:true},f.overrides),{code:'CAPSULE_UNKNOWN'});
+  assert.throws(()=>first.resume(id),{code:'CAPSULE_UNKNOWN'});
+  untouched();
+  const restored=await resume(f.overrides);
+  assert.equal(restored.phase,'waitingDecision');assert.equal(restored.pending,false);
+  const current=second.status(id);
+  assert.equal(current.actions,1);assert.equal(current.spent,0);assert.equal(current.reserved,0);
+  assert.equal(current.observations,2);assert.equal(current.starAttempt,undefined);
+  assert.equal(current.bindingGeneration,2);
+  assert.notEqual(current.decision.requestId,row.prior);
+  const {protocol,sessionId,bindingGeneration,epoch,revision,planRevision,memoryRevision}=current.decision;
+  assert.throws(()=>first.propose(id,{protocol,sessionId,bindingGeneration,epoch,revision,planRevision,memoryRevision,
+    requestId:row.prior,actionRef:'old',reason:'discarded',plan:[],beliefs:[]}),/Stale decision envelope/);
+  assert.equal(f.stats().clicks,0);
+});
+
+test('retired return: reobserve does not close another Session receipt or accept a concurrent stale resume',async t=>{
+  const {f,row,id,dir,first,second,expire}=interruptedReturn(t);
+  expire();
+  const foreign={id:'00000000-0000-4000-8000-000000000042',sessionId:'00000000-0000-4000-8000-000000000041',
+    targetKey:row.lease.k,status:'dispatching',action:{kind:'buy'},reservedSpend:40};
+  second.saveEffect(foreign);
+  const resumed=await goal.session(dir,'resume',{testEnvironment:true},f.overrides);
+  assert.equal(resumed.pending,true);
+  assert.equal(resumed.phase,'reconciling');
+  assert.deepEqual(second.effect(foreign.id),foreign);
+  const recovered=first.load(id);
+  assert.equal(recovered.actions,1);assert.equal(recovered.decision,null);
+  assert.throws(()=>second.observe(id,row.session.scene,[],{returnRevision:row.session.revision}),{code:'CAPSULE_UNKNOWN'});
+  assert.deepEqual(first.load(id),recovered);
+  assert.equal(f.stats().clicks,0);
+});
+
+test('retired return: an exhausted observation budget keeps the original unresolved record',async t=>{
+  const {f,id,dir,second,deadline,row}=interruptedReturn(t);
+  deadline();
+  await assert.rejects(goal.session(dir,'resume',{testEnvironment:true},f.overrides),{code:'RETURN_BUDGET_EXHAUSTED'});
+  assert.deepEqual(second.load(id),row.session);
+  assert.equal(f.stats().evaluations,0);
+});

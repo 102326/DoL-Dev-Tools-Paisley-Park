@@ -1,4 +1,4 @@
-// Generated from game-goal.cts by TypeScript 6.0.2; source-lf-sha256=3b5a894b625cc13ee0069ad8640a9c37d7b8d847d016b15dcfcfb052db78c4aa
+// Generated from game-goal.cts by TypeScript 6.0.2; source-lf-sha256=813aafe24eb0c117715502e70c18b6c023366e29e37562ac1374b4a2809f87dd
 "use strict";
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
 const { randomUUID, createHash } = require('node:crypto');
@@ -133,9 +133,9 @@ async function start(options, rawRequest, overrides = {}) {
     }
     return advance(options.out, { testEnvironment: true }, overrides);
 }
-// Star can attach only to the original Session link. Reuse identity and
+// Watch can attach only to the original Session link. Reuse identity and
 // resource validation, including the native user/app generation on Android.
-function rehearsal(directory) {
+function watchTarget(directory) {
     const l = link(directory), r = open(l.store);
     try {
         const s = r.status(l.sessionId);
@@ -147,19 +147,13 @@ function rehearsal(directory) {
         const host = require('./host-options.cjs').fromTarget(t);
         const options = { ...host, ...(t.host === 'chrome' ? {} : { 'target-id': t.targetId, 'webview-socket': t.webviewSocket }),
             'test-environment': 'yes', gameplay: true, authorization };
-        const reference = { sessionId: s.id, storeHash: hash(fs.realpathSync(l.store)) };
-        const point = r.rehearsal(s.id, s.revision);
-        const binding = { ...reference, point };
-        return { options, binding, passage: s.scene?.facts?.passage,
-            async check() {
-                if (t.host !== 'chrome')
-                    await verifyResource(r, s, options, {});
-                if (r.rehearsal(s.id) !== point)
-                    throw Error('Decision changed');
-            },
-            begin: (attempt) => r.beginRehearsal(s.id, point, attempt),
-            finish: (attempt, restored) => r.finishRehearsal(s.id, attempt, restored),
-            close: () => r.close() };
+        const check = async () => {
+            r.checkWatch(s.id, s.revision);
+            if (t.host !== 'chrome')
+                await verifyResource(r, s, options, {});
+            r.checkWatch(s.id, s.revision);
+        };
+        return { options, check, close: () => r.close() };
     }
     catch (error) {
         r.close();
@@ -286,7 +280,13 @@ async function advance(directory, settings, overrides = {}) {
         let s = r.status(l.sessionId);
         if (s.machine.value === 'completed')
             return view(s);
-        if (settings.resume) {
+        const returnRevision = s.starAttempt ? s.revision : undefined;
+        if (returnRevision !== undefined) {
+            if (!settings.resume || settings.file || settings.intent)
+                throw Object.assign(Error('Observe first'), { code: 'CAPSULE_UNKNOWN' });
+            r.checkReturn(s.id, returnRevision);
+        }
+        else if (settings.resume) {
             r.resume(s.id);
             s = r.status(s.id);
         }
@@ -301,18 +301,21 @@ async function advance(directory, settings, overrides = {}) {
             throw Error('Intent requires an action');
         const options = { ...require('./host-options.cjs').fromTarget(s.target), testEnvironment: true, gameplay: true, authorization: s.config.scope ?? s.config.goal.scope, timeoutMs: Math.max(1, Math.min(30000, s.deadline - Date.now())) };
         await verifyResource(r, s, options, overrides);
-        const reservation = r.reserveObservation(s.id);
-        if (!reservation)
+        const reservation = returnRevision === undefined ? r.reserveObservation(s.id) : undefined;
+        if (reservation === null)
             return view(r.status(s.id));
-        const observed = await site.observe({ ...options, out: path.join(dir, 'observation-' + randomUUID()) }, { ...overrides, probeGoal: probe(s.config.goal), probeOutcome: client => recoverWithMaintenance(r, s, client, dir, s.openEffects), probeCapabilities: client => capabilities.observe(client, s.config.goal) });
-        if (observed.status !== 'observed' || !observed.gameplay?.domAgrees || observed.goalProof?.status !== 'available')
+        const observed = await site.observe({ ...options, out: path.join(dir, 'observation-' + randomUUID()) }, { ...overrides, probeGoal: probe(s.config.goal), probeOutcome: returnRevision === undefined ? client => recoverWithMaintenance(r, s, client, dir, s.openEffects) : undefined, probeCapabilities: client => capabilities.observe(client, s.config.goal) });
+        if (observed.status !== 'observed' || !observed.gameplay?.domAgrees || observed.goalProof?.status !== 'available') {
+            if (returnRevision !== undefined)
+                throw Object.assign(Error('Original observation unavailable'), { code: 'CAPSULE_UNKNOWN' });
             return view(r.failObservation(s.id, reservation, 'reliable-original-observation-unavailable'));
+        }
         const choices = selected ? [capabilities.legacyDescriptor(selected, settings.intent, s.config.goal, hash([selected, settings.intent]))] : capabilities.choicesFrom(observed, s.epoch + 1, s.config.goal);
         const scene = { source: 'original DoL semantic provider', revision: s.epoch + 1, location: observed.gameplay.location || 'unknown', choices, facts: observed.gameplay, goalProof: observed.goalProof };
         // Only reviewed local Outcome readers can close dispatched attempts; CLI model narratives cannot.
-        const resolutions = [...rejectionReceipts(s.openEffects), ...(observed.effectReceipts || []), ...(overrides.readOutcome ? await overrides.readOutcome(s.openEffects, observed, s) : [])];
+        const resolutions = returnRevision !== undefined ? [] : [...rejectionReceipts(s.openEffects), ...(observed.effectReceipts || []), ...(overrides.readOutcome ? await overrides.readOutcome(s.openEffects, observed, s) : [])];
         await verifyResource(r, s, options, overrides);
-        s = r.observe(s.id, scene, resolutions, { reservation });
+        s = r.observe(s.id, scene, resolutions, { reservation, returnRevision });
         if (s.machine.value !== 'waitingDecision' || !selected)
             return view(s);
         const d = s.decision, p = { ...Object.fromEntries(['protocol', 'requestId', 'sessionId', 'bindingGeneration', 'epoch', 'revision', 'planRevision', 'memoryRevision'].map(k => [k, d[k]])), actionRef: choices[0].ref, reason: 'Reviewed legacy command adapted to the current Session request', plan: ['Execute selected current action', 'Observe original state and replan'], beliefs: [] };
@@ -492,7 +495,7 @@ async function session(directory, operation, settings = {}, overrides = {}) {
         r.close();
     }
 }
-const api = { open, rehearsal, validate, provider, rejectionReceipts, start, advance, status, view, session, candidates };
+const api = { open, watchTarget, validate, provider, rejectionReceipts, start, advance, status, view, session, candidates };
 // Compatibility for direct local probe callers; new native sessions never load
 // the clothing reader or optional integration through this legacy export.
 Object.defineProperty(api, 'goalReader', { enumerable: true, get: () => require('./game-goal-reader.cjs').goalReader });

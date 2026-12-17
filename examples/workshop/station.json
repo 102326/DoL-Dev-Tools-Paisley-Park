@@ -1,5 +1,0 @@
-{
-  "set": { "$readings": 41 },
-  "passage": "North",
-  "expect": { "$readings": 41 }
-}

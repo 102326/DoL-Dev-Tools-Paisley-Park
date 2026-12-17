@@ -28,7 +28,7 @@ node scripts/dol-dev.cjs inject --target "chrome:$HOST_JSON" --test-environment 
 
 在第一条命令后先确认按钮大小与命中范围。打开 `artifacts/preview/compare.html`，可拖动、用方向键移动或点两侧按钮切换整幅图。第二条命令核对原始节点与样式规则，移除这一次的样式，并单独保存撤销前后的对比。浏览器与服务器由启动终端按 Ctrl+C 结束。输出和独立 Profile 留在本地。
 
-也可以用[隔离试玩样例](STAR.md#回到刚才的页面)中的 `panel.html`。在该页面的目标上将 `--css preview.css` 换成 `--css examples/workshop/night.css`，拖动拉帘查看日间和夜间两套配色。
+也可以用[隔离试玩样例](STAR.md#试一次中性页面)中的 `panel.html`。在该页面的目标上将 `--css preview.css` 换成 `--css examples/workshop/night.css`，拖动拉帘查看日间和夜间两套配色。
 
 ## 使用本地图片
 

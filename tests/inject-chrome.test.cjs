@@ -84,7 +84,19 @@ test('bundled survey preview changes both the illustration and controls and rest
   const {ChromeHost}=require('../scripts/lib/chrome-host.cjs');
   const metrics=await new ChromeHost(f.record.target,{allowMetrics:true}).open();
   try{
-    await metrics.send('Emulation.setDeviceMetricsOverride',{width:1360,height:820,deviceScaleFactor:1,mobile:false});
+    // Windows Chrome 159 also changes edge pixels on the first plain resize
+    // round-trip, without injecting CSS. Compare two repaints of this fixture,
+    // keeping an exact pixel check rather than accepting a difference threshold.
+    const size=async width=>{
+      await metrics.send('Emulation.setDeviceMetricsOverride',{width,height:820,deviceScaleFactor:1,mobile:false});
+      assert.deepEqual(await f.evaluate('[innerWidth,innerHeight]'),[width,820]);
+    };
+    for(const width of [1360,1359]){
+      await size(width);
+      const shot=await require('../scripts/lib/local-evidence.cjs').screenshot(metrics,f.file('paint-'+width+'.png'));
+      assert.equal(shot.width,width);
+    }
+    await size(1360);
     const colors=()=>f.evaluate(`['svg circle','#add'].map((s,i)=>getComputedStyle(document.querySelector(s))[i?'backgroundColor':'fill'])`);
     const before=await colors();
     f.run(['inject',...f.isolated,'--css',example('night.css'),'--out',f.file('coast')]);
@@ -96,6 +108,7 @@ test('bundled survey preview changes both the illustration and controls and rest
     f.run(['inject',...f.isolated,'--revert',f.file('coast'),'--out',f.file('revert')]);
     assert.equal(json(f.file('revert','manifest.json')).after.sha256,sheet.before.sha256);
     assert.deepEqual(await colors(),before);
+    assert.equal(await f.evaluate('document.querySelectorAll("style[data-ge-preview]").length'),0);
   }finally{
     try{await metrics.send('Emulation.clearDeviceMetricsOverride')}finally{metrics.close()}
   }

@@ -1,6 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {spawnSync}=require('node:child_process');
-const cli=path.resolve(__dirname,'../scripts/dol-dev.cjs');
+const cli=process.env.GE_ARCHIVE_CLI||path.resolve(__dirname,'../scripts/dol-dev.cjs');
 const run=(args,extra=[])=>spawnSync(process.execPath,[...extra,cli,...args],{encoding:'utf8',windowsHide:true});
 
 test('focused help recognizes shared syntax and leaves project help with its own command',()=>{
@@ -10,6 +10,9 @@ test('focused help recognizes shared syntax and leaves project help with its own
     assert.equal(r.status,0,r.stderr);assert.match(r.stdout,pattern);assert.doesNotMatch(r.stdout,/game-goal-start/);
   }
   assert.equal(run(['unknown-command','--help']).status,1);
+  assert.match(run(['play','checkpoint','--help']).stdout,/--file JSON/);
+  assert.doesNotMatch(run(['play','resume','--help']).stdout,/--file|checkpoint/);
+  assert.doesNotMatch(run(['play','journey','--help']).stdout,/--probe/);
 });
 
 test('overview points to detailed help; retired commands cannot dispatch',()=>{
@@ -25,6 +28,48 @@ test('overview points to detailed help; retired commands cannot dispatch',()=>{
     assert.equal(run([name,'--help']).status,1);
   }
   assert.match(run(['play','--help']).stdout,/play status --goal/);
+});
+
+test('retired scene and replay operations stop at CLI validation before opening a host or a store',t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'ge-route-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const out=path.join(root,'out'),secret=path.join(root,'PRIVATE_INPUT');
+  const full=run(['--help','all']);
+  assert.equal(full.status,0);
+  assert.doesNotMatch(full.stdout,/star (stage|freeze|jump)|play smoke|--(freeze|prefs|capsule)\b/);
+  for(const cmd of ['star stage','star freeze','star jump','play smoke']){
+    assert.equal(run([...cmd.split(' '),'--help']).status,1);
+    const r=run([...cmd.split(' '),'--target','chrome:'+secret,'--out',out,'--test-environment','yes']);
+    assert.equal(r.status,1);
+    assert.match(r.stderr,/INVALID_CLI_ARGUMENTS|UNKNOWN_COMMAND/);
+    assert.doesNotMatch(r.stderr,/PRIVATE_INPUT/);
+  }
+  for(const cmd of ['start','request','resume']){
+    const r=run(['play',cmd,'--freeze',secret,'--out',out]);
+    assert.equal(r.status,1);
+    assert.match(r.stderr,/INVALID_CLI_ARGUMENTS/);
+    assert.doesNotMatch(r.stderr,/PRIVATE_INPUT/);
+  }
+  assert.deepEqual(fs.readdirSync(root),[]);
+  for(const sub of ['action','journey']){
+    const r=run(['play',sub,'--help']);
+    assert.equal(r.status,0);
+    assert.match(r.stdout,/--state-diff/);
+    assert.doesNotMatch(r.stdout,/play (start|status|matrix)/);
+  }
+});
+
+test('Android matrix plan validates a Journey without a connected device',t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'ge-plan-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const file=path.join(root,'matrix.json');
+  fs.writeFileSync(file,JSON.stringify({schemaVersion:1,cases:[
+    {name:'idle',serial:'offline-device',package:'com.example.game',journey:{schemaVersion:1,steps:[{type:'home'}]}}
+  ]}));
+  const r=run(['play','matrix','--file',file,'--out',path.join(root,'result'),'--plan']);
+  assert.equal(r.status,0,r.stderr);
+  assert.match(r.stdout,/matrix planned/);
+  assert.doesNotMatch(r.stdout,/offline-device/);
 });
 
 test('performance help distinguishes Android target selection from Chrome evidence',t=>{
@@ -114,14 +159,8 @@ test('seconds is restricted to timed evidence and star watch without device I/O'
   const help=run(['--help','all']);assert.equal(help.status,0);
   const timed=help.stdout.split('\n').filter(v=>v.includes('--seconds'));
   assert.equal(timed.length,4);
-  for(const line of timed)assert.match(line,/^  (?:evidence --profile (?:record|logcat|performance --deep)|star watch )/);
+  for(const line of timed)assert.match(line,/^  evidence --profile (?:record|logcat|performance --deep)|^star watch /);
   assert.match(help.stdout,/star watch .*\[--seconds 60\]/);
-  for(const sub of ['freeze','jump']){
-    const rejected=run(['star',sub,'--seconds','PRIVATE_SECONDS',...common]);
-    assert.equal(rejected.status,1);
-    assert.match(rejected.stderr,/CLI_OPTION_NOT_APPLICABLE/);
-    assert.doesNotMatch(rejected.stderr,/PRIVATE/);
-  }
   assert.match(help.stdout,/logcat --target.*\[--seconds N\]/);assert.match(help.stdout,/record --target.*\[--seconds N\]/);
 });
 test('known installation input failures are actionable without disclosing the supplied path',t=>{
@@ -184,4 +223,19 @@ test('owned PC cleanup uncertainty exposes a fixed phase and recovery advice wit
  assert.equal(result.status,1);assert.match(result.stderr,/PC_CLEANUP_UNCONFIRMED stage=pc.cleanup/);
  assert.match(result.stderr,/Retain/);assert.match(result.stderr,/No automatic cleanup retry/);
  assert.ok(!result.stderr.includes('PRIVATE'));assert.ok(!result.stderr.includes(root));
+});
+
+test('Android watch reports changed document or process without exposing the raw WebView identity',t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'ge-changed-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const shim=path.join(root,'shim.cjs');
+  for(const [code,hint] of [['ANDROID_DOCUMENT_CHANGED',/android\.document.*page ID/],['ANDROID_TARGET_CHANGED',/android\.target.*PID/]]){
+    const watch=path.resolve(path.dirname(cli),'lib/watch.cjs');
+    fs.writeFileSync(shim,'require('+JSON.stringify(watch)+').run=async()=>{throw Object.assign(Error("PRIVATE_URL"),{code:'+JSON.stringify(code)+'})};');
+    const r=run(['star','watch','--target','android:PRIVATE/com.example.game','--target-id','PRIVATE','--out',path.join(root,'out'),'--test-environment','yes'],['-r',shim]);
+    assert.equal(r.status,1);
+    assert.ok(r.stderr.includes(code));assert.match(r.stderr,hint);
+    assert.doesNotMatch(r.stderr,/PRIVATE/);
+    assert.equal(fs.existsSync(path.join(root,'out')),false);
+  }
 });

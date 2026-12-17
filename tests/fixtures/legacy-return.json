@@ -1,0 +1,131 @@
+{
+  "prior": "00000000-0000-4000-8000-000000000005",
+  "session": {
+    "version": 2,
+    "id": "00000000-0000-4000-8000-000000000001",
+    "target": {
+      "serial": "test-device",
+      "package": "com.example.game",
+      "userId": "0"
+    },
+    "config": {
+      "mode": "gameplay",
+      "goal": {
+        "description": "wardrobe",
+        "kind": "reach-passage",
+        "passage": "Wardrobe"
+      },
+      "budget": {
+        "timeoutMs": 60000,
+        "maxActions": 8,
+        "maxObservations": 20,
+        "maxReplans": 192,
+        "maxSpend": null
+      }
+    },
+    "revision": 3,
+    "epoch": 1,
+    "planRevision": 0,
+    "memoryRevision": 0,
+    "actions": 1,
+    "observations": 1,
+    "replans": 0,
+    "spent": 0,
+    "reserved": 0,
+    "plan": [],
+    "beliefs": [],
+    "cognition": {
+      "subgoals": [],
+      "events": []
+    },
+    "memoryNeedsReview": true,
+    "decision": null,
+    "proposal": null,
+    "stopReason": null,
+    "goalSatisfied": false,
+    "checkpoints": [],
+    "targetKey": "a86261af702aefe00624c6a51fb7f4801f8b5124a45368b11e23569cf556d042",
+    "nativeIdentity": "174b2efd7d018c6ce9982072d0a9dd7e7187cc441c44c4b728abba66261b07d8",
+    "deadline": 160000,
+    "machine": {
+      "status": "active",
+      "value": "paused",
+      "historyValue": {},
+      "context": {},
+      "children": {}
+    },
+    "bindingGeneration": 1,
+    "reconciliationReads": 0,
+    "scene": {
+      "source": "original DoL semantic provider",
+      "revision": 1,
+      "location": "home",
+      "choices": [
+        {
+          "ref": "e62703d682746cbd365fd8925365d9f8f76f127f1bb3093942a9b4deaa2e11b1",
+          "kind": "navigation",
+          "cost": 0,
+          "risk": "normal",
+          "label": "normal game choice",
+          "destination": "Wardrobe",
+          "selected": {
+            "type": "web-click",
+            "selector": "html > div:nth-child(1) > a:nth-child(1)"
+          },
+          "capability": {
+            "provider": "native-dol",
+            "name": "control"
+          }
+        }
+      ],
+      "facts": {
+        "source": "original game state and current visible control metadata; choices require Agent interpretation",
+        "passage": "Bedroom",
+        "location": "home",
+        "domAgrees": true,
+        "turns": 1,
+        "time": 100,
+        "surface": "passage",
+        "narrative": "",
+        "narrativeTruncated": false,
+        "choices": [
+          {
+            "index": 0,
+            "selector": "html > div:nth-child(1) > a:nth-child(1)",
+            "safe": true,
+            "requiresQuote": false,
+            "riskReason": null,
+            "tag": "a",
+            "label": "normal game choice",
+            "labelTruncated": false,
+            "destination": "Wardrobe",
+            "linkDestinationKind": "not-present",
+            "credentialForm": false,
+            "scrollEligible": false,
+            "centerActionable": true
+          }
+        ],
+        "choicesTruncated": false,
+        "candidateControls": 1,
+        "scannedControls": 1,
+        "stateReadable": true,
+        "privacy": "private bounded visible gameplay context and labels; no save body, input value or inventory"
+      },
+      "goalProof": {
+        "status": "available",
+        "satisfied": false,
+        "source": "original SugarCube Passage and current DOM",
+        "passage": "Bedroom",
+        "observedAt": "2026-12-17T14:34:49.310Z"
+      }
+    },
+    "starAttempt": "00000000-0000-4000-8000-000000000006",
+    "pauseReason": "star-jump-unknown-inspect"
+  },
+  "lease": {
+    "k": "a86261af702aefe00624c6a51fb7f4801f8b5124a45368b11e23569cf556d042",
+    "owner": "00000000-0000-4000-8000-000000000001",
+    "generation": 1,
+    "until_ms": 102000
+  }
+}

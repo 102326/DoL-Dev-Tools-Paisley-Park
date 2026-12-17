@@ -17,7 +17,7 @@ interface SceneFacts {domAgrees?:unknown;location?:unknown;passage?:unknown}
 interface ProofView {status?:unknown;satisfied?:unknown;[key:string]:unknown}
 interface ProviderReport {status:string;dispatch?:unknown;reason?:unknown;after?:SceneFacts|null;gameplay?:SceneFacts|null;goalProof?:ProofView|null;capabilities?:unknown;effectReceipts?:unknown[]}
 interface CheckpointView {name?:unknown;predicate?:unknown;passage?:unknown;attemptId?:unknown;intent?:unknown;operation?:unknown;recipeSha256?:unknown}
-interface SessionView {id:string;targetKey:string;target:targetAPI.Value;config:{mode:string;scope?:unknown;goal:RequestView['goal'];budget:RequestView['budget'];requiredCheckpoints?:string[]};machine:{value:string};proposal?:{action:EffectView['action']};scene:{revision:unknown;facts:unknown;[key:string]:unknown};decision:DecisionView;openEffects:EffectView[];historicalOpenEffects?:EffectView[];epoch:number;revision:number;deadline:number;actions:number;observations:number;spent:number;reserved:number;readOnly?:boolean;proof?:unknown;pending?:unknown;pauseReason?:unknown;stopReason?:unknown;resourceGeneration?:unknown;nativeIdentity?:unknown;resource?:{status?:unknown};reconciliationReads?:unknown;reconciliationError?:unknown;checkpoints?:unknown;routes?:unknown}
+interface SessionView {id:string;starAttempt?:unknown;targetKey:string;target:targetAPI.Value;config:{mode:string;scope?:unknown;goal:RequestView['goal'];budget:RequestView['budget'];requiredCheckpoints?:string[]};machine:{value:string};proposal?:{action:EffectView['action']};scene:{revision:unknown;facts:unknown;[key:string]:unknown};decision:DecisionView;openEffects:EffectView[];historicalOpenEffects?:EffectView[];epoch:number;revision:number;deadline:number;actions:number;observations:number;spent:number;reserved:number;readOnly?:boolean;proof?:unknown;pending?:unknown;pauseReason?:unknown;stopReason?:unknown;resourceGeneration?:unknown;nativeIdentity?:unknown;resource?:{status?:unknown};reconciliationReads?:unknown;reconciliationError?:unknown;checkpoints?:unknown;routes?:unknown}
 const fs:typeof import('node:fs')=require('node:fs'),path:typeof import('node:path')=require('node:path'),os:typeof import('node:os')=require('node:os');
 const {randomUUID,createHash}:typeof import('node:crypto')=require('node:crypto');
 const semantic=(require('./game-semantic.cjs') as typeof import('./game-semantic.cjs')),site=(require('./game-dol-provider.cjs') as typeof import('./game-dol-provider.cjs')),collectors=(require('./collectors.cjs') as typeof import('./collectors.cjs'));
@@ -104,9 +104,9 @@ async function start(options:Options,rawRequest:unknown,overrides:Overrides={}){
   }finally{r.close()}
   return advance(options.out,{testEnvironment:true},overrides);
 }
-// Star can attach only to the original Session link. Reuse identity and
+// Watch can attach only to the original Session link. Reuse identity and
 // resource validation, including the native user/app generation on Android.
-function rehearsal(directory:string){
+function watchTarget(directory:string){
   const l=link(directory),r=open(l.store);
   try{
     const s=r.status(l.sessionId) as SessionView;
@@ -116,17 +116,12 @@ function rehearsal(directory:string){
     const host=(require('./host-options.cjs') as typeof import('./host-options.cjs')).fromTarget(t);
     const options={...host,...(t.host==='chrome'?{}:{'target-id':t.targetId as string,'webview-socket':t.webviewSocket as string}),
       'test-environment':'yes',gameplay:true,authorization};
-    const reference={sessionId:s.id,storeHash:hash(fs.realpathSync(l.store))};
-    const point=r.rehearsal(s.id,s.revision);
-    const binding={...reference,point};
-    return {options,binding,passage:(s.scene?.facts as SceneFacts|undefined)?.passage,
-      async check(){
-        if(t.host!=='chrome')await verifyResource(r,s,options,{});
-        if(r.rehearsal(s.id)!==point)throw Error('Decision changed');
-      },
-      begin:(attempt:string)=>r.beginRehearsal(s.id,point,attempt),
-      finish:(attempt:string,restored:boolean)=>r.finishRehearsal(s.id,attempt,restored),
-      close:()=>r.close()};
+    const check=async()=>{
+      r.checkWatch(s.id,s.revision);
+      if(t.host!=='chrome')await verifyResource(r,s,options,{});
+      r.checkWatch(s.id,s.revision);
+    };
+    return {options,check,close:()=>r.close()};
   }catch(error){r.close();throw error}
 }
 function rejectionReceipts(raw:unknown){const effects=raw as EffectView[];return effects.filter(e=>e.status==='dispatching'&&e.ack?.dispatch==='not-dispatched').map(e=>({attemptId:e.id,outcome:'not-occurred',remoteClosed:true,spent:0,source:'reviewed claimed synchronous guard rejection'}))}
@@ -206,20 +201,28 @@ async function advance(directory:string,settings:Settings,overrides:Overrides={}
   const dir=path.resolve(directory),l=link(dir),r=open(l.store,overrides);
   try{
     let s=r.status(l.sessionId) as SessionView;if(s.machine.value==='completed')return view(s);
-    if(settings.resume){r.resume(s.id);s=r.status(s.id) as SessionView}
+    const returnRevision=s.starAttempt?s.revision:undefined;
+    if(returnRevision!==undefined){
+      if(!settings.resume||settings.file||settings.intent)throw Object.assign(Error('Observe first'),{code:'CAPSULE_UNKNOWN'});
+      r.checkReturn(s.id,returnRevision);
+    }else if(settings.resume){r.resume(s.id);s=r.status(s.id) as SessionView}
     if(s.stopReason)return view(s);
     let selected;if(settings.file){selected=readJson(settings.file as string);validateSelection(selected,settings.intent,s.config.goal)}else if(settings.intent)throw Error('Intent requires an action');
     const options={...(require('./host-options.cjs') as typeof import('./host-options.cjs')).fromTarget(s.target),testEnvironment:true,gameplay:true,authorization:s.config.scope??s.config.goal.scope,timeoutMs:Math.max(1,Math.min(30000,s.deadline-Date.now()))};
     await verifyResource(r,s,options,overrides);
-    const reservation=r.reserveObservation(s.id);if(!reservation)return view(r.status(s.id));
-    const observed=await site.observe({...options,out:path.join(dir,'observation-'+randomUUID())},{...overrides,probeGoal:probe(s.config.goal),probeOutcome:client=>recoverWithMaintenance(r,s,client,dir,s.openEffects),probeCapabilities:client=>capabilities.observe(client,s.config.goal)}) as unknown as ProviderReport;
-    if(observed.status!=='observed'||!observed.gameplay?.domAgrees||observed.goalProof?.status!=='available')return view(r.failObservation(s.id,reservation,'reliable-original-observation-unavailable'));
+    const reservation=returnRevision===undefined?r.reserveObservation(s.id):undefined;
+    if(reservation===null)return view(r.status(s.id));
+    const observed=await site.observe({...options,out:path.join(dir,'observation-'+randomUUID())},{...overrides,probeGoal:probe(s.config.goal),probeOutcome:returnRevision===undefined?client=>recoverWithMaintenance(r,s,client,dir,s.openEffects):undefined,probeCapabilities:client=>capabilities.observe(client,s.config.goal)}) as unknown as ProviderReport;
+    if(observed.status!=='observed'||!observed.gameplay?.domAgrees||observed.goalProof?.status!=='available'){
+      if(returnRevision!==undefined)throw Object.assign(Error('Original observation unavailable'),{code:'CAPSULE_UNKNOWN'});
+      return view(r.failObservation(s.id,reservation,'reliable-original-observation-unavailable'));
+    }
     const choices=selected?[capabilities.legacyDescriptor(selected,settings.intent,s.config.goal,hash([selected,settings.intent]))]:capabilities.choicesFrom(observed,s.epoch+1,s.config.goal);
     const scene={source:'original DoL semantic provider',revision:s.epoch+1,location:observed.gameplay!.location||'unknown',choices,facts:observed.gameplay,goalProof:observed.goalProof};
     // Only reviewed local Outcome readers can close dispatched attempts; CLI model narratives cannot.
-    const resolutions=[...rejectionReceipts(s.openEffects),...(observed.effectReceipts||[]),...(overrides.readOutcome?await overrides.readOutcome(s.openEffects,observed,s):[])];
+    const resolutions=returnRevision!==undefined?[]:[...rejectionReceipts(s.openEffects),...(observed.effectReceipts||[]),...(overrides.readOutcome?await overrides.readOutcome(s.openEffects,observed,s):[])];
     await verifyResource(r,s,options,overrides);
-    s=r.observe(s.id,scene,resolutions,{reservation}) as SessionView;if(s.machine.value!=='waitingDecision'||!selected)return view(s);
+    s=r.observe(s.id,scene,resolutions,{reservation,returnRevision}) as SessionView;if(s.machine.value!=='waitingDecision'||!selected)return view(s);
     const d=s.decision,p={...Object.fromEntries(['protocol','requestId','sessionId','bindingGeneration','epoch','revision','planRevision','memoryRevision'].map(k=>[k,d[k]])),actionRef:(choices[0] as {ref:unknown}).ref,reason:'Reviewed legacy command adapted to the current Session request',plan:['Execute selected current action','Observe original state and replan'],beliefs:[]};
     s=r.propose(s.id,p) as SessionView;return await dispatchReady(r,s,dir,overrides);
   }finally{r.close()}
@@ -352,7 +355,7 @@ async function session(directory:string,operation:string,settings:Settings={},ov
     throw Error('Unsupported Session operation');
   }finally{r.close()}
 }
-const api={open,rehearsal,validate,provider,rejectionReceipts,start,advance,status,view,session,candidates} as {open:typeof open;rehearsal:typeof rehearsal;validate:typeof validate;provider:typeof provider;rejectionReceipts:typeof rejectionReceipts;start:typeof start;advance:typeof advance;status:typeof status;view:typeof view;session:typeof session;candidates:typeof candidates;goalReader:typeof import('./game-goal-reader.cjs').goalReader};
+const api={open,watchTarget,validate,provider,rejectionReceipts,start,advance,status,view,session,candidates} as {open:typeof open;watchTarget:typeof watchTarget;validate:typeof validate;provider:typeof provider;rejectionReceipts:typeof rejectionReceipts;start:typeof start;advance:typeof advance;status:typeof status;view:typeof view;session:typeof session;candidates:typeof candidates;goalReader:typeof import('./game-goal-reader.cjs').goalReader};
 // Compatibility for direct local probe callers; new native sessions never load
 // the clothing reader or optional integration through this legacy export.
 Object.defineProperty(api,'goalReader',{enumerable:true,get:()=>(require('./game-goal-reader.cjs') as typeof import('./game-goal-reader.cjs')).goalReader});

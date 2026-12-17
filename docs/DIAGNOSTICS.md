@@ -7,6 +7,8 @@
 
 ## 快速入口
 
+在 PowerShell 中传递含 `>`、`&` 等符号的 CSS 选择器时，用 `node scripts/dol-dev.cjs` 并给选择器加单引号。`.cmd` 启动器会经过命令解释器，符号可能被当成重定向，导致命令尚未到达工具就失败。
+
 ```powershell
 node scripts/dol-dev.cjs --version
 node scripts/dol-dev.cjs --help

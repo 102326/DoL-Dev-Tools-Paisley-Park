@@ -4,11 +4,10 @@ import {setTimeout as pause} from 'node:timers/promises';
 import {performance} from 'node:perf_hooks';
 import pages = require('./bound-page.cjs');
 import local = require('./local-evidence.cjs');
-import capsule = require('./capsule.cjs');
 import probe = require('./browser/watch.cjs');
 import type cdp from './cdp.cjs';
 
-interface Options extends pages.Options {out?:string;seconds?:string;prefs?:unknown;goal?:string}
+interface Options extends pages.Options {out?:string;seconds?:string;goal?:string}
 interface Frame {line:number;column:number;scriptId?:string;sourceHash?:string;functionHash?:string}
 interface Signal {kind:string;at:number;stack:Frame[];errorClass?:string}
 interface Entry {kind:string;at:number;arguments:number;messageHash?:string}
@@ -78,22 +77,18 @@ function sample(raw:unknown){
   return {trigger,steps,started:raw.started};
 }
 
-async function record(page:pages.Page,out:string,trigger:Signal,steps:Step[],tail:Entry[],keys:string[]=[],goal?:Parameters<typeof capsule.freeze>[3]){
+async function record(page:pages.Page,out:string,trigger:Signal,steps:Step[],tail:Entry[]){
   local.directory(out);
   const incident=local.save(path.join(out,'incident.json'),{schemaVersion:1,trigger,
     steps:steps.filter(step=>step.at<=Math.ceil(trigger.at)),console:tail.filter(entry=>entry.at<=Math.ceil(trigger.at)),
     timings:'page-wall-ms',classification:'symptom',stackCoordinates:'one-based'});
-  let checkpoint;
-  try{checkpoint=await capsule.freeze(page,path.join(out,'capsule.json'),keys,goal)}catch{}
   let screenshot;
   try{screenshot=await local.screenshot(page,path.join(out,'screenshot.png'))}catch{}
-  const status=screenshot&&checkpoint?'captured':'partial';
+  const status=screenshot?'captured':'partial';
   local.save(path.join(out,'manifest.json'),{schemaVersion:1,kind:'watch',status,documentHash:page.documentHash,
-    trigger:trigger.kind,incident,capsule:checkpoint??null,screenshot:screenshot??null,requiresPrivacyReview:true,automaticReplay:false});
-  if(!screenshot||!checkpoint)throw local.fail('WATCH_INCOMPLETE');
-  const recovery=checkpoint.status==='ready'?{status:checkpoint.status}:
-    {status:checkpoint.status,reason:checkpoint.reason};
-  return {status:'captured' as const,trigger:trigger.kind,capsule:recovery,automaticReplay:false};
+    trigger:trigger.kind,incident,screenshot:screenshot??null,requiresPrivacyReview:true,automaticReplay:false});
+  if(!screenshot)throw local.fail('WATCH_INCOMPLETE');
+  return {status:'captured' as const,trigger:trigger.kind,automaticReplay:false};
 }
 
 type Monitor=()=>Promise<{trigger:Signal|undefined;steps:Step[];tail:Entry[]}>;
@@ -131,35 +126,50 @@ async function run(o:Options,ready:(value:unknown)=>void){
   if(o.seconds!==undefined&&(!/^[1-9]\d{0,3}$/.test(o.seconds)||Number(o.seconds)>3600))throw local.fail('WATCH_SECONDS');
   const duration=Number(o.seconds??60)*1000;
   const out=local.fresh(o.out);
-  const keys=capsule.preferences(o.prefs);
   const log=trace();
   const wake=new AbortController();
   const notify:cdp.OnEvent=(method,params)=>{
     log.onEvent(method,params);
     if(log.incident)wake.abort();
   };
-  return capsule.withGoal(o,(options,goal)=>pages.use(options,page=>monitor(page,log,duration,async check=>{
-    let stopped=false;
-    const stop=()=>{stopped=true;wake.abort()};
-    process.once('SIGINT',stop);
-    process.once('SIGTERM',stop);
-    try{
-      const end=performance.now()+duration;
-      ready({status:'watching',seconds:duration/1000,documentHash:page.documentHash});
-      for(;;){
-        const remaining=end-performance.now();
-        if(remaining>0&&!stopped&&!log.incident)
-          await pause(Math.min(420,remaining),undefined,{signal:wake.signal}).catch(e=>{if(!wake.signal.aborted)throw e});
-        const {trigger,steps,tail}=await check();
-        if(trigger)return await record(page,out,trigger,steps,tail,keys,goal);
-        if(stopped||performance.now()>=end)
-          return {status:'quiet' as const,stoppedBy:stopped?'signal':'timer'};
+  let owner:ReturnType<typeof import('./game-goal.cjs').watchTarget>|undefined;
+  try{
+    if(o.goal!==undefined){
+      if(!o.goal||o.host||o.serial||o.package||o['target-id']||o['webview-socket'])throw local.fail('WATCH_GOAL');
+      try{
+        owner=(require('./game-goal.cjs') as typeof import('./game-goal.cjs')).watchTarget(o.goal);
+        await owner.check();
+      }catch(error){
+        if(['SESSION_STORE_UNAVAILABLE','GAMEPLAY_RUNTIME_UNAVAILABLE'].includes((error as {code?:string}).code||''))throw error;
+        throw local.fail('WATCH_GOAL');
       }
-    }finally{
-      process.off('SIGINT',stop);
-      process.off('SIGTERM',stop);
     }
-  }),{onDocumentEvent:notify}));
+    return await pages.use(owner?.options??o,page=>monitor(page,log,duration,async check=>{
+      let stopped=false;
+      const stop=()=>{stopped=true;wake.abort()};
+      process.once('SIGINT',stop);
+      process.once('SIGTERM',stop);
+      try{
+        const end=performance.now()+duration;
+        ready({status:'watching',seconds:duration/1000,documentHash:page.documentHash});
+        for(;;){
+          const remaining=end-performance.now();
+          if(remaining>0&&!stopped&&!log.incident)
+            await pause(Math.min(420,remaining),undefined,{signal:wake.signal}).catch(e=>{if(!wake.signal.aborted)throw e});
+          const {trigger,steps,tail}=await check();
+          if(trigger){
+            await owner?.check();
+            return await record(page,out,trigger,steps,tail);
+          }
+          if(stopped||performance.now()>=end)
+            return {status:'quiet' as const,stoppedBy:stopped?'signal':'timer'};
+        }
+      }finally{
+        process.off('SIGINT',stop);
+        process.off('SIGTERM',stop);
+      }
+    }),{onDocumentEvent:notify});
+  }finally{owner?.close()}
 }
-const watch={run,record,trace,monitor};
+const watch={run,record,trace};
 export = watch;

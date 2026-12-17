@@ -17,7 +17,7 @@
 | 控件与布局 | `audit --mode` 后选择检查器、`overlay`、`viewport` 或 `leak`。视口实验需要绑定的测试页面和独占的中性指标设置 |
 | 查源码、安装、研发接手 | `source`、`install`、`project resume --receipt .`。旧回执的原始命令仅供追溯 |
 | 隔离样式实验 | [`inject`](PREVIEW.md) 和 [`audit --mode contact-sheet`](VIEWPORT.md) 分别检查热预览和布局 |
-| 捕获与回场 | [`star watch / freeze / jump`](STAR.md)。可用 `--goal` 联动原任务。执行前检查回场条件 |
+| 捕捉偶发异常 | [`star watch`](STAR.md) 记录首个异常、最近操作和截图。已绑定的空闲任务可用 `--goal` |
 | 自由试玩与 GER | `play observe / action / journey / record / matrix`。持久目标使用 `play start` 和 `play status / resume / request / propose / dispatch / reconcile / checkpoint / cancel`，旧的单步执行用 `play step` |
 
 移除了固定房间路线、日程和活动脚本，普通导航不能把活动 payload 当成空链接。商店、穿戴、保存等已有专用见证只在原合同可核对时生效。动画拆帧和网络情景注入退出本版。历史研究保存在 Git 历史中。
@@ -25,9 +25,9 @@
 ## 新增的隔离测试和调查入口
 
 - [变量净变化](STATE_DIFF.md)可作为独立快照对比，也可以跟随 `play action` 或 `play journey`。原 Chrome 顶层差分保留。
-- [场景配方](STAR.md#用-json-造景)和[多场景冒烟](SMOKE.md)只针对可丢弃的隔离现场。配方可复用，胶囊受原文档约束。不会把 GER 的待决结果带入新的测试。
+- 场景复写和整组冒烟命令已退出开发版。旧任务如有回场未确认，按[原任务接续](GAMEPLAY.md#接手时先看什么)核对。普通 GER 检查点保留。
 - [Mod 调查](MOD_AUDIT.md)包含 `audit --mode patch`、`cascade`、`canvas`。只读检查按可见证据给出候选和缺口。真实游戏的执行链和渲染接口需要另外核实。
 
 ## 当前验证范围
 
-Mac 仅使用中性样例和独立的浏览器目录。Windows 启动器、Android 环境、真实游戏和 Mod 的结果需要另行复验。旧版实机记录仅适用于记录中的版本、制品和目标。安装和 resolver 成功也不能证明 Agent 宿主已经加载 Skill。
+Windows 用真实 Chrome、中性页面和合成任务验证了单步操作、Journey、旧记录接续与异常监看。Android 17 的授权测试包核对过运行环境、短时监看、起始页重载后拒绝旧文档及新绑定。页面就绪时游戏可能仍在加载。未验证存档写入、游戏业务或其他 Mod 组合。Mac 仅有早期中性样例记录。安装和解析成功不能证明 Agent 宿主已经加载 Skill。

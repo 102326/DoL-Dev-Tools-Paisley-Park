@@ -1,4 +1,4 @@
-// Generated from watch.cts by TypeScript 6.0.2; source-lf-sha256=9b5d7d723f24e108e369bd3fdd9cee458b7f0c40cebdcec99af9a7ab1bfd34a2
+// Generated from watch.cts by TypeScript 6.0.2; source-lf-sha256=c574d4792378ada79424089da66ca83d6c69d81d2e959e1056b248ed75c7c454
 "use strict";
 const path = require("node:path");
 const node_crypto_1 = require("node:crypto");
@@ -6,7 +6,6 @@ const promises_1 = require("node:timers/promises");
 const node_perf_hooks_1 = require("node:perf_hooks");
 const pages = require("./bound-page.cjs");
 const local = require("./local-evidence.cjs");
-const capsule = require("./capsule.cjs");
 const probe = require("./browser/watch.cjs");
 const object = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const index = (v) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
@@ -82,29 +81,22 @@ function sample(raw) {
     }
     return { trigger, steps, started: raw.started };
 }
-async function record(page, out, trigger, steps, tail, keys = [], goal) {
+async function record(page, out, trigger, steps, tail) {
     local.directory(out);
     const incident = local.save(path.join(out, 'incident.json'), { schemaVersion: 1, trigger,
         steps: steps.filter(step => step.at <= Math.ceil(trigger.at)), console: tail.filter(entry => entry.at <= Math.ceil(trigger.at)),
         timings: 'page-wall-ms', classification: 'symptom', stackCoordinates: 'one-based' });
-    let checkpoint;
-    try {
-        checkpoint = await capsule.freeze(page, path.join(out, 'capsule.json'), keys, goal);
-    }
-    catch { }
     let screenshot;
     try {
         screenshot = await local.screenshot(page, path.join(out, 'screenshot.png'));
     }
     catch { }
-    const status = screenshot && checkpoint ? 'captured' : 'partial';
+    const status = screenshot ? 'captured' : 'partial';
     local.save(path.join(out, 'manifest.json'), { schemaVersion: 1, kind: 'watch', status, documentHash: page.documentHash,
-        trigger: trigger.kind, incident, capsule: checkpoint ?? null, screenshot: screenshot ?? null, requiresPrivacyReview: true, automaticReplay: false });
-    if (!screenshot || !checkpoint)
+        trigger: trigger.kind, incident, screenshot: screenshot ?? null, requiresPrivacyReview: true, automaticReplay: false });
+    if (!screenshot)
         throw local.fail('WATCH_INCOMPLETE');
-    const recovery = checkpoint.status === 'ready' ? { status: checkpoint.status } :
-        { status: checkpoint.status, reason: checkpoint.reason };
-    return { status: 'captured', trigger: trigger.kind, capsule: recovery, automaticReplay: false };
+    return { status: 'captured', trigger: trigger.kind, automaticReplay: false };
 }
 async function monitor(page, log, duration, work) {
     const objectGroup = 'watch-' + (0, node_crypto_1.randomUUID)();
@@ -149,7 +141,6 @@ async function run(o, ready) {
         throw local.fail('WATCH_SECONDS');
     const duration = Number(o.seconds ?? 60) * 1000;
     const out = local.fresh(o.out);
-    const keys = capsule.preferences(o.prefs);
     const log = trace();
     const wake = new AbortController();
     const notify = (method, params) => {
@@ -157,31 +148,52 @@ async function run(o, ready) {
         if (log.incident)
             wake.abort();
     };
-    return capsule.withGoal(o, (options, goal) => pages.use(options, page => monitor(page, log, duration, async (check) => {
-        let stopped = false;
-        const stop = () => { stopped = true; wake.abort(); };
-        process.once('SIGINT', stop);
-        process.once('SIGTERM', stop);
-        try {
-            const end = node_perf_hooks_1.performance.now() + duration;
-            ready({ status: 'watching', seconds: duration / 1000, documentHash: page.documentHash });
-            for (;;) {
-                const remaining = end - node_perf_hooks_1.performance.now();
-                if (remaining > 0 && !stopped && !log.incident)
-                    await (0, promises_1.setTimeout)(Math.min(420, remaining), undefined, { signal: wake.signal }).catch(e => { if (!wake.signal.aborted)
-                        throw e; });
-                const { trigger, steps, tail } = await check();
-                if (trigger)
-                    return await record(page, out, trigger, steps, tail, keys, goal);
-                if (stopped || node_perf_hooks_1.performance.now() >= end)
-                    return { status: 'quiet', stoppedBy: stopped ? 'signal' : 'timer' };
+    let owner;
+    try {
+        if (o.goal !== undefined) {
+            if (!o.goal || o.host || o.serial || o.package || o['target-id'] || o['webview-socket'])
+                throw local.fail('WATCH_GOAL');
+            try {
+                owner = require('./game-goal.cjs').watchTarget(o.goal);
+                await owner.check();
+            }
+            catch (error) {
+                if (['SESSION_STORE_UNAVAILABLE', 'GAMEPLAY_RUNTIME_UNAVAILABLE'].includes(error.code || ''))
+                    throw error;
+                throw local.fail('WATCH_GOAL');
             }
         }
-        finally {
-            process.off('SIGINT', stop);
-            process.off('SIGTERM', stop);
-        }
-    }), { onDocumentEvent: notify }));
+        return await pages.use(owner?.options ?? o, page => monitor(page, log, duration, async (check) => {
+            let stopped = false;
+            const stop = () => { stopped = true; wake.abort(); };
+            process.once('SIGINT', stop);
+            process.once('SIGTERM', stop);
+            try {
+                const end = node_perf_hooks_1.performance.now() + duration;
+                ready({ status: 'watching', seconds: duration / 1000, documentHash: page.documentHash });
+                for (;;) {
+                    const remaining = end - node_perf_hooks_1.performance.now();
+                    if (remaining > 0 && !stopped && !log.incident)
+                        await (0, promises_1.setTimeout)(Math.min(420, remaining), undefined, { signal: wake.signal }).catch(e => { if (!wake.signal.aborted)
+                            throw e; });
+                    const { trigger, steps, tail } = await check();
+                    if (trigger) {
+                        await owner?.check();
+                        return await record(page, out, trigger, steps, tail);
+                    }
+                    if (stopped || node_perf_hooks_1.performance.now() >= end)
+                        return { status: 'quiet', stoppedBy: stopped ? 'signal' : 'timer' };
+                }
+            }
+            finally {
+                process.off('SIGINT', stop);
+                process.off('SIGTERM', stop);
+            }
+        }), { onDocumentEvent: notify });
+    }
+    finally {
+        owner?.close();
+    }
 }
-const watch = { run, record, trace, monitor };
+const watch = { run, record, trace };
 module.exports = watch;

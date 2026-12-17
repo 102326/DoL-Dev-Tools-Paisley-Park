@@ -4,7 +4,7 @@
 
 ## 一步看结果
 
-在 [中性面板](STAR.md#回到刚才的页面)运行下面的命令。将 `HOST_JSON` 换成实际绑定记录。本例的按钮令 `$readings` 从 0 变为 1。路径使用单引号，避免终端展开美元符号。
+在 [中性面板](STAR.md#试一次中性页面)运行下面的命令。将 `HOST_JSON` 换成实际绑定记录。本例的按钮令 `$readings` 从 0 变为 1。路径使用单引号，避免终端展开美元符号。
 
 ```sh
 node scripts/dol-dev.cjs play action --target "chrome:$HOST_JSON" --test-environment yes --file examples/workshop/reading.json --state-diff yes --out artifacts/reading-01
@@ -12,7 +12,7 @@ node scripts/dol-dev.cjs play action --target "chrome:$HOST_JSON" --test-environ
 
 Chrome 单步新增 `state-diff.json`，默认仅写差异和覆盖情况，不保存前后整棵变量树。原有 `diff.json` 和派发结果分别保留。Android 单步与 `play journey` 按网页动作出 `step-N-state-diff.json`。启用此选项的 Journey 仅接受网页动作、等待与检查点；覆盖不全时保留已确认的派发并停止后续步骤。不能根据差异单独推断动作因果关系。
 
-希望一次声明预期变动、保护其他路径并等待界面信号时，可以用[隔离冒烟](SMOKE.md)。
+若按钮先响应、页面稍后才结算，等到可核对的完成信号后再取第二份快照。保留中途报错和未完成的状态。
 
 ## 自行控制两个观测时刻
 
