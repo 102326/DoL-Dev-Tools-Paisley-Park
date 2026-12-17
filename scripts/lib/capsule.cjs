@@ -1,10 +1,11 @@
-// Generated from capsule.cts by TypeScript 6.0.2; source-lf-sha256=eef1ea8ed140793bdd3fe5050b51a485426aecff86374294d29290d67283a998
+// Generated from capsule.cts by TypeScript 6.0.2; source-lf-sha256=0026ec1db35b91470ac5dec5811462acdffde0721a3080b4729bed117db31ad5
 "use strict";
 const promises_1 = require("node:timers/promises");
 const path = require("node:path");
 const node_crypto_1 = require("node:crypto");
 const pages = require("./bound-page.cjs");
 const local = require("./local-evidence.cjs");
+const receipts = require("./game-receipts.cjs");
 const probe = require("./browser/capsule.cjs");
 const object = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const digest = (v) => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v);
@@ -35,7 +36,7 @@ async function handle(page, run) {
         return await run(async (input) => {
             // The capsule is passed as data only, never as a script or a reviver.
             const response = await page.send('Runtime.callFunctionOn', { objectId, functionDeclaration: 'function(input){return this(input)}',
-                arguments: [{ value: input }], awaitPromise: true, returnByValue: true });
+                arguments: [{ value: { ...input, receiptKey: receipts.namespace } }], awaitPromise: true, returnByValue: true });
             const reply = response.result?.value;
             if (response.exceptionDetails || !object(reply))
                 throw fail('CAPSULE_UNSAFE');

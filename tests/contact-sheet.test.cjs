@@ -2,7 +2,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const {browser,options,run,json}=require('./owned-chrome.cjs');
+const {browser,options,run,json,example}=require('./owned-chrome.cjs');
 const cmd=['audit','--mode','contact-sheet'];
 test('sheet plan is offline and actual overrides need an isolated, exclusive target',t=>{
   const base=fs.mkdtempSync(path.join(os.tmpdir(),'ge-sheet-plan-'));
@@ -22,7 +22,7 @@ test('sheet plan is offline and actual overrides need an isolated, exclusive tar
   }
 });
 test('sheet has nine real CSS samples, renders a single bounded PNG and restores the original document',options,async t=>{
-  const {run,file,isolated,evaluate}=await browser(t,fs.readFileSync(path.resolve(__dirname,'../examples/workshop/panel.html'),'utf8'));
+  const {run,file,isolated,evaluate}=await browser(t,fs.readFileSync(example('panel.html'),'utf8'));
   const read=()=>evaluate('[innerWidth,innerHeight,devicePixelRatio,getComputedStyle(document.documentElement).fontSize,document.querySelectorAll("[data-ge-preview]").length]');
   const old=await read();
   run([...cmd,...isolated,'--exclusive-metrics','yes','--out',file('grid')]);

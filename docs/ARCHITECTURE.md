@@ -1,4 +1,8 @@
-# DoL Dev Tools — Gold Experience（黄金体验）：公共开发工具架构约束
+# DoL Dev Tools — Gold Experience 架构与验证边界
+
+8.1 的实际入口见[当前状态](CURRENT_STATUS.md)。[Chrome](PC_RUNTIME.md) 和 [Android](DIAGNOSTICS.md) 共享观察和操作能力，保留各自的目标与连接校验。[研发接手](DEV_RECEIPT.md) 以输入、制品、实载、行为的独立证据为准。[GER](GAMEPLAY.md) 持有业务账本与预算。隔离试玩的 [`star`](STAR.md) 只能重现可核对的页面条件，不能倒退业务账本。
+
+下文保留早期版本的设计背景。原计划、名称和验收仅适用于各自时期。
 
 2026-10-06更新：正式v3.0.0已撤为Foundation，最新Gameplay架构以[重新审计](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cf405fdf132468a8ca9dbb8a3a2c7efbf8e874b1/docs/GOLD_EXPERIENCE_REAUDIT.md)为准。保留通用诊断/业务真相/安全边界；原“只允许薄层、不建设Agent Runtime”的限制不再适用于新的正式3.0研发。能复用就复用，缺核心就设计，旧结构阻碍就重构。
 
@@ -163,4 +167,4 @@ Inspect 默认只观察；明确测试环境中的任务相关普通游戏操作
 
 Gameplay的最高层是Goal→Observe→Interpret→Act→Observe Again→Replan，Journey是可跨越/替换的执行片段。正常随机事件、分支、战斗、时间推进、买卖、穿脱、菜单与绕路默认由Agent自主处理；不能把固定路径偏离等同异常。禁止未授权删除/覆盖已有存档，允许列表读取和已允许测试档加载。可靠观察丢失、连续结果无法解释、明显损坏或真正高风险才暂停；开发验收仍可要求固定起点/检查点。显式`play observe --gameplay yes`提供有限私有选择标签用于理解，不加入Generic Evidence/Support，不把标签或Mod文本当作权限来源。
 
-有限`game-goal-start/step/status`日志拥有跨片段预算与原状态谓词；显式选用的`integrations/soft-and-wet/gameplay.cjs`提供简单头饰原控件映射，与诊断Contract 1分离。`scripts/lib/game-shop.cjs`提供独立于SW的原商店简单头饰一件购买、数量输入、报价/资金/库存核对；消费差价必须经新鲜现场与Agent解释。业务原字段、UI解释、执行回执与目标完成分别记录；未知结果先核对，不重放。实际支持范围只限已审阅的映射；其它原动作仍可由当前Agent通过可靠底层工具理解和执行，不因未有专属映射把正常Gameplay列为异常。
+早期的有限 Goal 日志跟踪跨片段预算与原状态谓词；显式选用的`integrations/soft-and-wet/gameplay.cjs`提供简单头饰原控件映射，与诊断Contract 1分离。`scripts/lib/game-shop.cjs`提供独立于SW的原商店简单头饰一件购买、数量输入、报价/资金/库存核对；消费差价必须经新鲜现场与Agent解释。业务原字段、UI解释、执行回执与目标完成分别记录；未知结果先核对，不重放。实际支持范围只限已审阅的映射；其它原动作仍可由当前Agent通过可靠底层工具理解和执行，不因未有专属映射把正常Gameplay列为异常。

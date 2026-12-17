@@ -1,9 +1,9 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {browser,options,json}=require('./owned-chrome.cjs');
-const fs=require('node:fs'), path=require('node:path');
-const demo=fs.readFileSync(path.resolve(__dirname,'../examples/workshop/index.html'),'utf8');
+const {browser,options,json,example}=require('./owned-chrome.cjs');
+const fs=require('node:fs');
+const demo=fs.readFileSync(example('index.html'),'utf8');
 test('preview: local CSS, private comparison slider and exact undo in another CLI process',options,async t=>{
   const {file,write,run,isolated,evaluate}=await browser(t,demo);
   const css=write('new.css','#fixture button { width:48px; height:48px; background:#289576; border-radius:12px }');
@@ -76,4 +76,27 @@ test('preview: CSS token consumes local WebP and restores original pixels withou
   const invalid=write('invalid.css','this is not css');
   assert.match(run(['inject',...isolated,'--css',invalid,'--out',file('invalid')],1).stderr,/PATCH_UNAVAILABLE/);
   assert.equal(await evaluate('document.querySelectorAll("style[data-ge-preview]").length'),0);
+});
+test('bundled survey preview changes both the illustration and controls and restores the original pixels',options,async t=>{
+  const f=await browser(t,fs.readFileSync(example('panel.html'),'utf8'));
+  // Stable CSS viewport for the neutral showcase. The owner closes only its
+  // own isolated browser. Normal previews make no metrics changes.
+  const {ChromeHost}=require('../scripts/lib/chrome-host.cjs');
+  const metrics=await new ChromeHost(f.record.target,{allowMetrics:true}).open();
+  try{
+    await metrics.send('Emulation.setDeviceMetricsOverride',{width:1360,height:820,deviceScaleFactor:1,mobile:false});
+    const colors=()=>f.evaluate(`['svg circle','#add'].map((s,i)=>getComputedStyle(document.querySelector(s))[i?'backgroundColor':'fill'])`);
+    const before=await colors();
+    f.run(['inject',...f.isolated,'--css',example('night.css'),'--out',f.file('coast')]);
+    const after=await colors();
+    assert.ok(after.every((v,i)=>v!==before[i]));
+    const sheet=json(f.file('coast','manifest.json'));
+    assert.notEqual(sheet.after.sha256,sheet.before.sha256);
+    assert.equal(sheet.before.width,1360);
+    f.run(['inject',...f.isolated,'--revert',f.file('coast'),'--out',f.file('revert')]);
+    assert.equal(json(f.file('revert','manifest.json')).after.sha256,sheet.before.sha256);
+    assert.deepEqual(await colors(),before);
+  }finally{
+    try{await metrics.send('Emulation.clearDeviceMetricsOverride')}finally{metrics.close()}
+  }
 });

@@ -6,7 +6,7 @@
 <style>
 *{box-sizing:border-box}
 html{font:16px/1.45 system-ui,sans-serif;background:#f6f5ee;color:#112f32}
-body{margin:0}
+body{margin:0;min-height:100vh}
 header,main{width:min(90%,1120px);margin:auto}
 header,footer,nav{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap}
 header{padding:1.5rem 0;border-bottom:1px solid #b8c9c3;font-weight:680;letter-spacing:-.02em}
@@ -23,9 +23,10 @@ output{font-size:1.6rem;font-weight:600;font-variant-numeric:tabular-nums}
 button{font:inherit;font-weight:610;padding:.82rem 1.4rem;border-radius:.55rem;border:0;background:#124d49;color:white;cursor:pointer}
 button:focus-visible{outline:3px solid #ef7838;outline-offset:4px}
 button+button{background:#e0e9df;color:#124d49}
+#signal{background:#e3eae2;color:#355952;font-size:.8rem;padding:.55rem .9rem;border-radius:2rem}
 @media(max-width:780px){header{padding:.95rem 0}main{grid-template-columns:1fr;gap:1.7rem}svg{height:25vh}h1{font-size:2.6rem}p{margin-bottom:1.3rem}footer{margin:1rem 0}nav{gap:.6rem}button{padding:.7rem 1rem}}
 </style>
-<header><span><i></i>Coast survey</span><small>Field notes &nbsp; / &nbsp; 04</small></header>
+<header><span><i></i>Coast survey</span><button id="signal" type="button">Simulate alert</button></header>
 <main>
 <div>
 <svg viewBox="0 0 520 490" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Mountains above a sheltered bay">
@@ -37,8 +38,8 @@ button+button{background:#e0e9df;color:#124d49}
 <path d="M0 196L197 269 347 282 142 304 87 337 0 349Z" fill="#124840"/>
 <path d="M520 331Q176 384 102 490H520Z" fill="#103c3a"/>
 <path d="M232 337l114-9M302 310l117-7M74 385l135-20M28 422l83-17" stroke="#99cfc2" stroke-width="4" stroke-linecap="round"/>
-<path d="M104 163l8-60h15l9 68M98 102l19-17 19 17Z" fill="#ffeed2"/>
-<path d="M112 103h15l2 12h-19Z" fill="#eb813e"/>
+<path d="M101 183l10-59h16l10 79Z M99 125l20-17 20 17Z" fill="#ffeed2"/>
+<path d="M111 125h16l2 12h-20Z" fill="#eb813e"/>
 </svg>
 <aside><span>Eastern shore</span><span>07:45 local</span></aside>
 </div>
@@ -71,6 +72,7 @@ window.SugarCube={
   Config:{saves:{maxAutoSaves:0,maxSlotSaves:0}},
   Save:{browser:{auto:{isEnabled:()=>false},slot:{isEnabled:()=>false}}}
 };
+document.querySelector('#signal').onclick=()=>console.error('Simulated sensor fault');
 document.querySelector('#add').onclick=()=>{State.variables.readings++;render()};
 document.querySelector('#next').onclick=()=>{
   frames.push({title:State.passage==='Station'?'North':'Station',variables:{...State.variables}});

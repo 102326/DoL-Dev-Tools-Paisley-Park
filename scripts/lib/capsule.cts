@@ -3,6 +3,7 @@ import path = require('node:path');
 import {randomUUID,createHmac,timingSafeEqual} from 'node:crypto';
 import pages = require('./bound-page.cjs');
 import local = require('./local-evidence.cjs');
+import receipts = require('./game-receipts.cjs');
 import probe = require('./browser/capsule.cjs');
 
 type Goal=ReturnType<typeof import('./game-goal.cjs').rehearsal>;
@@ -34,7 +35,7 @@ async function handle<T>(page:pages.Page,run:(call:Command)=>Promise<T>){
     return await run(async input=>{
       // The capsule is passed as data only, never as a script or a reviver.
       const response=await page.send('Runtime.callFunctionOn',{objectId,functionDeclaration:'function(input){return this(input)}',
-        arguments:[{value:input}],awaitPromise:true,returnByValue:true}) as {result?:{value?:unknown};exceptionDetails?:unknown};
+        arguments:[{value:{...input,receiptKey:receipts.namespace}}],awaitPromise:true,returnByValue:true}) as {result?:{value?:unknown};exceptionDetails?:unknown};
       const reply=response.result?.value;
       if(response.exceptionDetails||!object(reply))throw fail('CAPSULE_UNSAFE');
       return reply;

@@ -35,7 +35,7 @@ node "$CLI" project resume --receipt . --format text
 
 以顶层 `reason`、`hint` 和可选的 `argv` 确定下一步。先处理未决目标、文档和实载问题。确认脚本后，若本地 ZIP 无法匹配，`inspect-local-archives` 提示核对原包，不能把历史通过归给替换包。旧回执未封存时可继续使用下表的单步入口。
 
-`continue --receipt . --step rebind` 需要原浏览器、Tab 与完整 URL 均相符，并独占记录新文档绑定。已确认的实载或派发回执锁定文档，替换文档需要单独核验。`check-load` 记录当前实载；`check-behavior` 在收到授权后执行封存的本地探针并留下`snapshot --only page` 证据，也可通过 `--evidence ABS_DIR` 核对已有的 pc-action 或 pc-observe 证据。行为需要操作时，先完成已授权的项目操作。每次继续前都会重新检查现场。构建、部署、刷新及交互仍由项目显式执行。来自未知来源的探针、驱动和回执应先审阅。
+`continue --receipt . --step rebind` 需要原浏览器、Tab 与完整 URL 均相符，并独占记录新文档绑定。已确认的实载或派发回执锁定文档，替换文档需要单独核验。`check-load` 记录当前实载；`check-behavior` 在收到授权后执行封存的本地探针并留下`snapshot --only page` 证据，也可通过 `--evidence ABS_DIR` 核对已有的 `play action` 或 `snapshot --only page` 证据。行为需要操作时，先完成已授权的项目操作。每次继续前都会重新检查现场。构建、部署、刷新及交互仍由项目显式执行。来自未知来源的探针、驱动和回执应先审阅。
 
 `resume` 返回诊断时退出 0，通过与否应读取 JSON；输入损坏或命令失败退出 1。曾通过的行为保持历史身份。成功采集的本地 Evidence 可通过 `history.localEvidence` 打开。一次新采证失败后可在回执的 `evidence-*` 目录查看现场；未决部署继续保留。
 

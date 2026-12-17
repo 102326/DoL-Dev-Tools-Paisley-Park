@@ -1,0 +1,19 @@
+/* Local style preview for the coast survey fixture. */
+html { background: #0e1e31; color: #eff6fc }
+body { background: radial-gradient(90% 120% at 8% 100%, #162f4f, transparent) }
+header, footer { border-color: #364d63 }
+em, small, aside { color: #88dacf }
+i { border-color: #82dbcb }
+p { color: #bacbdd }
+button { background: #8ee3ce; color: #10333a }
+button + button, #signal { color: #c9e2f9; background: #243d58 }
+svg { background: #1b3055 }
+svg rect { fill: #294978 }
+svg circle { fill: #fff4c0 }
+svg path:nth-of-type(1) { fill: #426486 }
+svg path:nth-of-type(2) { fill: #284565 }
+svg path:nth-of-type(3) { fill: #1a3754 }
+svg path:nth-of-type(4) { fill: #10293f }
+svg path:nth-of-type(5) { fill: #091932 }
+svg path:nth-of-type(6) { stroke: #74a9c4 }
+svg path:last-of-type { fill: #ffc16b }

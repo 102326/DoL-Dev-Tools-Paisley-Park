@@ -12,7 +12,7 @@ function handle(){
     Save:{browser:{auto:{isEnabled():boolean};slot:{isEnabled():boolean}}};
   };
   type Marker={secret:string;functions:unknown[];retired:boolean;goalOnly?:boolean;pending?:string};
-  type Input={mode:'freeze'|'inspect'|'restore'|'verify'|'finish';keys:string[];linked?:boolean;attempt?:string;
+  type Input={mode:'freeze'|'inspect'|'restore'|'verify'|'finish';keys:string[];receiptKey:string;linked?:boolean;attempt?:string;
     expected?:{state:History;preferences:Record<string,string|null>;passage:string}};
   const host=window as unknown as {SugarCube?:Reader;idb?:{active?:unknown}};
   const key=Symbol.for('gold-experience.star.8.1.document');
@@ -125,6 +125,16 @@ function handle(){
       try{if((await indexedDB.databases()).length!==0)return fail('persistence')}
       catch{return fail('persistence')}
       if(!sameDocument()||pin?.retired)return fail('document-changed');
+      // Never initialize, retire or translate a GER receipt. Keep unlinked
+      // restores out of a document which already carries a receipt namespace.
+      const descriptor=Object.getOwnPropertyDescriptor(window,input.receiptKey);
+      if(descriptor){
+        if(!input.linked)return fail('goal-required');
+        const ledger=descriptor.value as {version?:unknown;records?:Record<string,{status?:unknown;remoteClosed?:unknown}>};
+        if(ledger?.version!==1||!ledger.records||Object.getPrototypeOf(ledger.records)!==null||
+           Object.values(ledger.records).some(r=>r?.status!=='terminal'||r.remoteClosed!==true))
+          return fail('goal-required');
+      }
       const sc=host.SugarCube;
       const observed=capture(sc,input.keys);
       if(observed.status!=='ready')return observed;

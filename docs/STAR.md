@@ -1,6 +1,6 @@
 # 隔离试玩现场
 
-在自有、可丢弃且不接触正式存档或云同步的测试副本上使用。先按 [PC Chrome](PC_RUNTIME.md) 启动独立实例，记下输出的 `hostFile`。Android 要另外核对测试包、用户、进程、WebView 和页面，使用 `--target android:SERIAL/PACKAGE --target-id PAGE_ID`。只给调试端口不能运行这些命令。
+在自有、可丢弃且不接触正式存档或云同步的测试副本上使用。先建好 `artifacts` 输出父目录。按 [PC Chrome](PC_RUNTIME.md) 启动独立实例，记下输出的 `hostFile`。Android 要另外核对测试包、用户、进程、WebView 和页面，使用 `--target android:SERIAL/PACKAGE --target-id PAGE_ID`。只给调试端口不能运行这些命令。
 
 ## 等待偶发故障
 
@@ -24,19 +24,25 @@ node scripts/dol-dev.cjs star watch --target chrome:HOST_JSON --test-environment
 只在已审阅页面副作用的独占测试副本中使用。先打开工具包的 [Coast survey](../examples/workshop/panel.html) 试一遍。这个示例只模拟状态接口。它不包含游戏或上游引擎。
 
 ```sh
-node scripts/dol-dev.cjs host start --file "$PWD/examples/workshop/panel.html" --chrome "$CHROME" --port 18762 --mode visible --out owned-panel
+node scripts/dol-dev.cjs host start --file "$PWD/examples/workshop/panel.html" --chrome "$CHROME" --port 18762 --mode visible --out artifacts/owned-panel
 ```
 
 保留启动终端。点一次 **Log reading**，确认读数为 1。第二个终端将 `HOST_JSON` 指向启动结果的 `hostFile`，运行第一条命令。再点 **Next point** 和 **Log reading**，确认地点和读数变了，执行第二条。
 
 ```sh
-node scripts/dol-dev.cjs star freeze --target "chrome:$HOST_JSON" --test-environment yes --out station.json
-node scripts/dol-dev.cjs star jump --target "chrome:$HOST_JSON" --test-environment yes --capsule station.json --out return-01
+node scripts/dol-dev.cjs star freeze --target "chrome:$HOST_JSON" --test-environment yes --out artifacts/station.json
+node scripts/dol-dev.cjs star jump --target "chrome:$HOST_JSON" --test-environment yes --capsule artifacts/station.json --out artifacts/return-01
 ```
 
-应重新看到 **Beacon Bay** 和 **1**。`return-01/manifest.json` 的 `status` 为 `restored`，`expectedHash` 和 `observedHash` 相同。进一步的业务判断仍需核对业务状态。不要把回场成功当成已经复现了报错。
+应重新看到 **Beacon Bay** 和 **1**。`artifacts/return-01/manifest.json` 的 `status` 为 `restored`，`expectedHash` 和 `observedHash` 相同。进一步的业务判断仍需核对业务状态。不要把回场成功当成已经复现了报错。
 
-监看命中时也自动尝试一次 `freeze`。如果 `manifest.json` 的 `capsule.status` 为 `ready`，可直接在原测试页面上使用 `--capsule artifacts/incident-01/capsule.json`。这是发生异常**之后**采到的状态。要重走前置步骤，先在正常的稳定节点主动冻结，再核对差异。两种胶囊都不重放交互轨迹。
+在上面的示例页试黑匣子时，先启动 `star watch`，等到 `watching` 后点 **Simulate alert**。也可以由另一个终端发出同一点击。
+
+```sh
+node scripts/dol-dev.cjs play action --target "chrome:$HOST_JSON" --test-environment yes --file examples/workshop/signal.json --out artifacts/signal
+```
+
+`incident.json` 应包含点击和 `console.error`，不会抄录消息原文。监看命中时也自动尝试一次 `freeze`。如果 `manifest.json` 的 `capsule.status` 为 `ready`，可直接在原测试页面上使用 `--capsule artifacts/incident-01/capsule.json`。这是发生异常**之后**采到的状态。要重走前置步骤，先在正常的稳定节点主动冻结，再核对差异。两种胶囊都不重放交互轨迹。
 
 ### 哪些现场可以恢复
 
@@ -57,12 +63,12 @@ node scripts/dol-dev.cjs star jump --target "chrome:$HOST_JSON" --test-environme
 
 ```sh
 node scripts/dol-dev.cjs play status --goal DIR --format text
-node scripts/dol-dev.cjs play request --goal DIR --test-environment yes --freeze decision-01.json
-node scripts/dol-dev.cjs star jump --goal DIR --test-environment yes --capsule decision-01.json --out return-02
+node scripts/dol-dev.cjs play request --goal DIR --test-environment yes --freeze artifacts/decision-01.json
+node scripts/dol-dev.cjs star jump --goal DIR --test-environment yes --capsule artifacts/decision-01.json --out artifacts/return-02
 node scripts/dol-dev.cjs play status --goal DIR --format text
 ```
 
 - `play start`、`request`、`resume` 可选 `--freeze NEW_JSON`，仅在获得安全的待决策状态时产生可恢复文件。输出父目录要先存在。附带的冻结失败时检查原结果中的 `capsule` 和 `goalId`，不要重建任务。已有决策可直接 `star freeze --goal DIR --test-environment yes --out NEW_JSON`，无需再请求。`star watch` 也接受 `--goal DIR`。
-- 复用原目标、原资源代次、Store、会话、决策、租约和预算。若原任务限定了授权范围，还需包含 `debug`。Android 要在创建原任务时明确给出页面 ID 和已核对的 WebView Socket。待决策以外的阶段、同目标任一未决动作、决策或代次变化都拒绝回场。没有跨 Store 全局锁，普通 Debug 也无法发现所有并行任务，不能换 Store、另开页面或省略 `--goal` 绕过 Unknown。
+- 复用原目标、原资源代次、Store、会话、决策、租约和预算。若原任务限定了授权范围，还需包含 `debug`。Android 要在创建原任务时明确给出页面 ID 和已核对的 WebView Socket。待决策以外的阶段、同目标任一未决动作、决策或代次变化都拒绝回场。没有跨 Store 全局锁，普通 Debug 也无法发现所有并行任务，不能换 Store、另开页面或省略 `--goal` 绕过 Unknown。检测到页面已有 GER 回执空间时，独立目标模式拒绝回场。未结束的页面回执也会挡住联动回场，工具不会清除它。
 - 联动回场先持久暂停会话，使旧决策作废、记忆待复核，并预留一次动作预算。它不退还已用预算、不重写支出或截止时间、不结算业务副作用、不恢复旧的决策。状态确认后仍暂停。先检查回执与现场，再显式 `play resume --goal DIR --test-environment yes` 重新观察。新决策需要新胶囊。
 - 发生 `star-jump-unknown-inspect` 时，原租约内不能抢占或重复回场。进程中断后待原租约届满，检查原状态再决定是否显式接管并获取新观察。超时和新观察都不能证明旧操作未发生。未确认的文档内标记会阻止再次跳转。不要为重试而删数据。

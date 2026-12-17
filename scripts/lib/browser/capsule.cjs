@@ -1,4 +1,4 @@
-// Generated from capsule.cts by TypeScript 6.0.2; source-lf-sha256=f5086303234442bc49a87f8d9f8393d05a7d5ec248ff8e08581cd52d189ac9ac
+// Generated from capsule.cts by TypeScript 6.0.2; source-lf-sha256=cf01d951d3a17f2894978bb4c38ee31d6d0602d681224efa9d7498801aac1814
 "use strict";
 // This function runs in the bound main world. The page is an authorized
 // rehearsal, not a sandbox. Do not call Save, clear a Store or render on read.
@@ -147,6 +147,17 @@ function handle() {
             }
             if (!sameDocument() || pin?.retired)
                 return fail('document-changed');
+            // Never initialize, retire or translate a GER receipt. Keep unlinked
+            // restores out of a document which already carries a receipt namespace.
+            const descriptor = Object.getOwnPropertyDescriptor(window, input.receiptKey);
+            if (descriptor) {
+                if (!input.linked)
+                    return fail('goal-required');
+                const ledger = descriptor.value;
+                if (ledger?.version !== 1 || !ledger.records || Object.getPrototypeOf(ledger.records) !== null ||
+                    Object.values(ledger.records).some(r => r?.status !== 'terminal' || r.remoteClosed !== true))
+                    return fail('goal-required');
+            }
             const sc = host.SugarCube;
             const observed = capture(sc, input.keys);
             if (observed.status !== 'ready')

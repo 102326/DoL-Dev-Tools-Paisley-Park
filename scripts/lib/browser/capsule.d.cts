@@ -1,7 +1,8 @@
-// Generated from capsule.cts by TypeScript 6.0.2; source-lf-sha256=f5086303234442bc49a87f8d9f8393d05a7d5ec248ff8e08581cd52d189ac9ac
+// Generated from capsule.cts by TypeScript 6.0.2; source-lf-sha256=cf01d951d3a17f2894978bb4c38ee31d6d0602d681224efa9d7498801aac1814
 declare function handle(): (input: {
     mode: "freeze" | "inspect" | "restore" | "verify" | "finish";
     keys: string[];
+    receiptKey: string;
     linked?: boolean;
     attempt?: string;
     expected?: {

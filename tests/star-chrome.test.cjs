@@ -1,8 +1,8 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-const {browser,options,background,json}=require('./owned-chrome.cjs');
+const {browser,options,background,json,example}=require('./owned-chrome.cjs');
 const {story}=require('./neutral-story.cjs');
-const html=fs.readFileSync(require.resolve('../examples/workshop/panel.html'),'utf8');
+const html=fs.readFileSync(example('panel.html'),'utf8');
 const freeze=(f,name='one',extra=[],code=0)=>f.run(['star','freeze',...f.isolated,'--out',f.file(name+'.json'),...extra],code);
 const jump=(f,name='one',out='restored',extra=[],code=0)=>f.run(['star','jump',...f.isolated,'--capsule',f.file(name+'.json'),'--out',f.file(out),...extra],code);
 function click(f,selector,id){
@@ -93,10 +93,12 @@ test('watch automatically attempts a capsule on a single incident and jump needs
   const f=await browser(t,html);
   const watcher=background(['star','watch',...f.isolated,'--out',f.file('failure'),'--seconds','8']);
   await watcher.ready();
-  await f.evaluate("console.error('private_fixture_error')");
+  f.run(['play','action',...f.isolated,'--file',example('signal.json'),'--out',f.file('signal')]);
   const result=await watcher.exit;
   assert.equal(result.code,2,result.errors);
   assert.equal(json(f.file('failure','manifest.json')).capsule.status,'ready');
+  assert.equal(json(f.file('failure','incident.json')).trigger.kind,'console.error');
+  assert.equal(json(f.file('failure','incident.json')).steps.at(-1).kind,'click');
   click(f,'#next','next');
   jump(f,'failure/capsule');
   assert.deepEqual(await f.evaluate(readings),['Station',0,'0',null]);
@@ -234,4 +236,24 @@ test('an original engine plus transient changes to the display, storage and gene
   await f.evaluate("(()=>{history.pushState(null,'','#other');history.replaceState(null,'','/index.html');return true})()").catch(()=>{});
   assert.match(jump(f,'one','aba',[],1).stderr,/CAPSULE_DOCUMENT|PC_DOCUMENT_CHANGED/);
   assert.equal(await f.evaluate('SugarCube.State.passage'),'North');
+});
+test('an existing GER receipt remains private, blocks standalone rewind and is never initialized or removed by star',options,async t=>{
+  const f=await browser(t,html);
+  freeze(f);
+  assert.equal(await f.evaluate("Object.hasOwn(window,'__paisleyParkGameplayReceiptsV1')"),false);
+  await f.evaluate(`(()=>{
+    const records=Object.create(null);
+    records.original={status:'started',requestDigest:'private-original'};
+    Object.defineProperty(window,'__paisleyParkGameplayReceiptsV1',{value:Object.freeze({version:1,nonce:'test',records})});
+    document.querySelector('#next').click();
+    return true
+  })()`);
+  const rejected=jump(f,'one','denied',[],1);
+  assert.match(rejected.stderr,/CAPSULE_GOAL/);
+  assert.doesNotMatch(rejected.stderr,/private-original/);
+  const result=freeze(f,'blocked',[],1);
+  assert.equal(JSON.parse(result.stdout).reason,'goal-required');
+  assert.equal(fs.existsSync(f.file('denied')),false);
+  assert.deepEqual(await f.evaluate("[SugarCube.State.passage,window.__paisleyParkGameplayReceiptsV1.records.original]"),
+    ['North',{status:'started',requestDigest:'private-original'}]);
 });

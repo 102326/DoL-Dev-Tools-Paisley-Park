@@ -4,10 +4,10 @@
 
 ## 第一次预览
 
-使用 Node 26 和一个自有的[独立 Chrome](PC_RUNTIME.md)。例如在工具根目录执行以下命令，`CHROME` 换成已安装的可执行文件绝对路径。保留第一个终端，第二个终端在同一目录使用启动结果中的 `hostFile`。
+先建好 `artifacts` 输出父目录。使用 Node 26 和一个自有的[独立 Chrome](PC_RUNTIME.md)。例如在工具根目录执行以下命令，`CHROME` 换成已安装的可执行文件绝对路径。保留第一个终端，第二个终端在同一目录使用启动结果中的 `hostFile`。
 
 ```sh
-node scripts/dol-dev.cjs host start --file "$PWD/examples/workshop/index.html" --chrome "$CHROME" --port 18767 --mode visible --out owned-demo
+node scripts/dol-dev.cjs host start --file "$PWD/examples/workshop/index.html" --chrome "$CHROME" --port 18767 --mode visible --out artifacts/owned-demo
 ```
 
 新建 `preview.css`，内容如下。
@@ -22,16 +22,18 @@ node scripts/dol-dev.cjs host start --file "$PWD/examples/workshop/index.html" -
 ```
 
 ```sh
-node scripts/dol-dev.cjs inject --target "chrome:$HOST_JSON" --test-environment yes --css preview.css --out preview
-node scripts/dol-dev.cjs inject --target "chrome:$HOST_JSON" --test-environment yes --revert preview --out reverted
+node scripts/dol-dev.cjs inject --target "chrome:$HOST_JSON" --test-environment yes --css preview.css --out artifacts/preview
+node scripts/dol-dev.cjs inject --target "chrome:$HOST_JSON" --test-environment yes --revert artifacts/preview --out artifacts/reverted
 ```
 
-在第一条命令后先确认按钮大小与命中范围。打开 `preview/compare.html`，可拖动、用方向键移动或点两侧按钮切换整幅图。第二条命令核对原始节点与样式规则，移除这一次的样式，并单独保存撤销前后的对比。浏览器与服务器由启动终端按 Ctrl+C 结束。输出和独立 Profile 留在本地。
+在第一条命令后先确认按钮大小与命中范围。打开 `artifacts/preview/compare.html`，可拖动、用方向键移动或点两侧按钮切换整幅图。第二条命令核对原始节点与样式规则，移除这一次的样式，并单独保存撤销前后的对比。浏览器与服务器由启动终端按 Ctrl+C 结束。输出和独立 Profile 留在本地。
+
+也可以用[隔离试玩样例](STAR.md#回到刚才的页面)中的 `panel.html`。在该页面的目标上将 `--css preview.css` 换成 `--css examples/workshop/night.css`，拖动拉帘查看日间和夜间两套配色。
 
 ## 使用本地图片
 
 ```sh
-node scripts/dol-dev.cjs inject --target "chrome:$HOST_JSON" --test-environment yes --asset layer.webp --token wallpaper --css layer.css --out layer-preview
+node scripts/dol-dev.cjs inject --target "chrome:$HOST_JSON" --test-environment yes --asset layer.webp --token wallpaper --css layer.css --out artifacts/layer-preview
 ```
 
 `layer.css` 可写 `body { background-image: var(--wallpaper); }`。如果现有主题使用同名根变量，可省略 `--css`。省略 `--token` 时提供 `--ge-asset`。仅接收本地 PNG/WebP，最大 2 MiB。图片会以内联数据提供，动态图片截到的是当时的一帧。样式采用浏览器实际级联，注入成功不保证声明命中。

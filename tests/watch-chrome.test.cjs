@@ -12,8 +12,8 @@ async function watch(t,f,name,seconds=12){
   assert.equal(fs.existsSync(f.file(name)),false);
   return monitor;
 }
-async function verify(f,name,exit,kind){
-  const result=await exit.exit;
+async function verify(f,name,monitor,kind){
+  const result=await monitor.exit;
   assert.equal(result.code,2,JSON.stringify(result));
   assert.doesNotMatch(result.errors+result.stdout,/private_/);
   const incident=json(f.file(name,'incident.json'));
@@ -26,25 +26,25 @@ async function verify(f,name,exit,kind){
 }
 test('watch ignores initial console, same-origin child errors and short blanks, stops quietly with no output',options,async t=>{
   const f=await browser(t,html);
-  const exit=await watch(t,f,'clean',2);
+  const monitor=await watch(t,f,'clean',2);
   await f.evaluate(`(()=>{const child=document.createElement("iframe");document.body.append(child);
     child.contentWindow.console.error('private_frame');document.body.hidden=true;
     setTimeout(()=>{document.body.hidden=false},180);return true})()`);
-  const result=await exit.exit;
+  const result=await monitor.exit;
   assert.equal(result.code,0,result.errors);
   assert.match(result.stdout,/"status":"quiet"/);
   assert.equal(fs.existsSync(f.file('clean')),false);
 });
 test('watch captures the last 15 gestures including a separate CLI action and no typed or console payloads',options,async t=>{
   const f=await browser(t,html);
-  const exit=await watch(t,f,'caught');
+  const monitor=await watch(t,f,'caught');
   await f.evaluate(`(()=>{for(let i=0;i<25;i++){document.querySelector('button').click();console.log("private_console",i)}
     const field=document.querySelector('input');field.value='private_value';
     field.dispatchEvent(new InputEvent('input',{data:'private_input'}));return true})()`);
   f.run(['play','action',...f.isolated,'--file',f.write('click.json',{type:'web-click',selector:'#one'}),'--out',f.file('action')]);
   assert.equal(await f.evaluate('count'),26);
   await f.evaluate(`(()=>{console.error('private_broken');console.error('private_again');return true})()`);
-  const incident=await verify(f,'caught',exit,'console.error');
+  const incident=await verify(f,'caught',monitor,'console.error');
   assert.equal(incident.steps.length,15);
   assert.equal(incident.steps.at(-1).kind,'click');
   assert.equal(incident.steps.at(-2).kind,'input');
@@ -59,18 +59,18 @@ test('watch records exceptions, promises and sustained layout symptoms separatel
     ['overflow',"document.body.style.width='300vw'"],
     ['blank',"document.body.innerHTML='<div hidden>private_hidden</div>'"]
   ]){
-    const exit=await watch(t,f,kind);
+    const monitor=await watch(t,f,kind);
     await f.evaluate(action);
-    const incident=await verify(f,kind,exit,kind);
+    const incident=await verify(f,kind,monitor,kind);
     if(kind==='overflow')await f.evaluate("document.body.style.width=''");
     if(['error','unhandledrejection'].includes(kind))assert.ok(incident.trigger.stack.length);
   }
 });
 test('watch cannot adopt a different same-tab location',options,async t=>{
   const f=await browser(t,html);
-  const exit=await watch(t,f,'stale');
+  const monitor=await watch(t,f,'stale');
   await f.evaluate("setTimeout(()=>{location.hash='another';console.error('private_after')},50)");
-  const result=await exit.exit;
+  const result=await monitor.exit;
   assert.equal(result.code,1);
   assert.match(result.errors,/PC_DOCUMENT_CHANGED/);
   assert.equal(fs.existsSync(f.file('stale')),false);
