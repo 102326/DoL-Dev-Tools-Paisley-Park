@@ -1,7 +1,7 @@
 // CLI projections remain separate from the lazily loaded production owners.
 interface StatusView {status:string}
 interface TargetView {type?:unknown;id?:unknown;title?:unknown;webSocketDebuggerUrl?:unknown}
-interface Options { [key:string]:unknown;paths?:string;ignore?:string;'show-strings'?:string;stateSelection?:state.Selection; 'target-id'?:string;'webview-socket'?:string;'integration-file'?:string;'authorization-file'?:string;'host-file'?:string; out?:string;file?:string;probe?:string;'test-environment'?:string;scope?:string;endpoint?:string;from?:string;before?:string;after?:string;goal?:string;operation?:string;host?:string;integration?:string;serial?:string;package?:string;input?:string;label?:string;snapshots?:string;mode?:string;region?:string;tolerance?:string;milliseconds?:string;seconds?:string;resume?:string|boolean;deep?:boolean;full?:boolean;plan?:boolean;sensitive?:string|boolean;inspectors?:string|string[];targetId?:string;webviewSocket?:string;testEnvironment?:boolean;exclusiveMetrics?:boolean;webPerformance?:boolean;windowMs?:number;profile?:string;samples?:number;intervalMs?:number;seriesWebview?:boolean;allowHelper?:boolean;timelineMs?:number;observerInstrumentation?:boolean;deepSeconds?:number;bugreport?:boolean;logcatSeconds?:number;recordSeconds?:number;authorization?:unknown }
+interface Options { [key:string]:unknown;passage?:string;rules?:string;property?:string;widget?:string;paths?:string;ignore?:string;'show-strings'?:string;stateSelection?:state.Selection; 'target-id'?:string;'webview-socket'?:string;'integration-file'?:string;'authorization-file'?:string;'host-file'?:string; out?:string;file?:string;probe?:string;'test-environment'?:string;scope?:string;endpoint?:string;from?:string;before?:string;after?:string;goal?:string;operation?:string;host?:string;integration?:string;serial?:string;package?:string;input?:string;label?:string;snapshots?:string;mode?:string;region?:string;tolerance?:string;milliseconds?:string;seconds?:string;resume?:string|boolean;deep?:boolean;full?:boolean;plan?:boolean;sensitive?:string|boolean;inspectors?:string|string[];targetId?:string;webviewSocket?:string;testEnvironment?:boolean;exclusiveMetrics?:boolean;webPerformance?:boolean;windowMs?:number;profile?:string;samples?:number;intervalMs?:number;seriesWebview?:boolean;allowHelper?:boolean;timelineMs?:number;observerInstrumentation?:boolean;deepSeconds?:number;bugreport?:boolean;logcatSeconds?:number;recordSeconds?:number;authorization?:unknown }
 const fs:typeof import('node:fs') = require('node:fs');
 const path:typeof import('node:path') = require('node:path');
 const { randomUUID, createHash }:typeof import('node:crypto') = require('node:crypto');
@@ -55,6 +55,10 @@ const usage={
     Match two snapshot JSON files, Evidence/Journey directories or PNGs (optional Python + Pillow).
     Check scope, incomplete fields and comparable counts. File changes alone do not prove a fix.`,
   audit: `audit --mode selector-health|accessibility|overlays|scroll|ownership|hitboxes --target TARGET --scope SELECTOR --out NEW_JSON
+  audit --mode patch --passage NAME --target TARGET [--widget NAME] [--rules JSON] --out NEW_DIR
+    Offline use --input INTEGRATION_JSON alone or --file PASSAGE_TEXT --rules JSON in place of target.
+  audit --mode cascade --target TARGET --scope SELECTOR --property color --out NEW_DIR
+    Bound audits require --target-id on Android. Partial coverage exits 2. See docs/MOD_AUDIT.md.
   audit --mode overlay --input HITBOX_JSON --out NEW_SVG [--minimum-css-px 44]
   audit --mode leak --target TARGET --out NEW_JSON [--detached yes]
   audit --mode timeline --target TARGET --scope SELECTOR --milliseconds 1000 --out NEW_JSON [--observer-instrumentation yes]
@@ -176,6 +180,11 @@ function errorMessage(value:unknown) {
   const detail = (require('./lib/diagnostics.cjs') as typeof import('./lib/diagnostics.cjs')).describe(error);
   if (detail) return `[${detail.code} stage=${detail.stage}] ${detail.method?'method='+detail.method+'; ':''}${detail.field?'field='+detail.field+': ':''}${detail.reason?'reason='+detail.reason+'; ':''}${detail.hint}`;
   const known:Record<string,[string,string]>={
+    PATCH_QUERY:['audit.patch','field=passage: select one exact Passage and an optional simple --widget name.'],
+    PATCH_RULES:['audit.patch','field=rules: provide 1..32 reviewed findString or findRegex checks. No replacements or callbacks.'],
+    PATCH_AUDIT_INPUT:['audit.patch','field=input: use one integration-N.json or supply --file with one bounded UTF-8 passage and --rules.'],
+    AUDIT_SCOPE:['audit.scope','field=scope: select exactly one element in the bound document.'],
+    CASCADE_PROPERTY:['audit.cascade','field=property: use one supported lowercase CSS property such as color.'],
     STAGE_RECIPE:['stage.input','field=file: use set, passage, expect only. Use bounded scalar path values and review the recipe before running.'],
     STAGE_FIELD:['stage.preflight','field=set: check the zero-based fieldIndex in manifest.json. Use existing writable data fields of the same type.'],
     STAGE_PASSAGE:['stage.preflight','field=passage: confirm the exact existing destination, Story.has and Engine.play.'],
@@ -488,7 +497,7 @@ async function main(args:string[] = process.argv.slice(2)) {
     const preview=require('./lib/preview.cjs') as typeof import('./lib/preview.cjs');
     console.log(JSON.stringify(await preview.run(options)));
   }else if(command==='audit'){
-    const options=parse(args,[...targetFlags,'--mode','--endpoint','--scope','--out','--input','--minimum-css-px','--detached','--milliseconds','--observer-instrumentation','--file','--test-environment','--exclusive-metrics','--plan']);
+    const options=parse(args,[...targetFlags,'--mode','--endpoint','--scope','--out','--input','--minimum-css-px','--detached','--milliseconds','--observer-instrumentation','--file','--test-environment','--exclusive-metrics','--plan','--passage','--widget','--rules','--property']);
     const mode=options.mode;
     if(!mode||!options.out)throw invalid('INVALID_SELECTION');
     if(fs.existsSync(options.out))throw invalid('OUTPUT_EXISTS');
@@ -496,6 +505,15 @@ async function main(args:string[] = process.argv.slice(2)) {
       const allowed=['out','mode',...fields,...(target?['host','host-file','serial','package','webview-socket','target-id','endpoint']:[])];
       if(Object.keys(options).some(k=>!allowed.includes(k)))throw invalid();
     };
+    if(mode==='patch'||mode==='cascade'){
+      if(options.endpoint!==undefined)throw invalid('INVALID_TARGET');
+      requireOnly(mode==='patch'?['passage','widget','rules','input','file']:['scope','property'],
+        mode==='cascade'||options.input===undefined&&options.file===undefined);
+      const audit=require('./lib/patch-audit.cjs') as typeof import('./lib/patch-audit.cjs');
+      const result=await audit[mode](options);
+      console.log(JSON.stringify(result));if(result.status==='partial')process.exitCode=2;
+      return;
+    }
     if(mode==='overlay'){
       requireOnly(['input','minimum-css-px'],false);
       (require('./lib/hitbox-overlay.cjs') as typeof import('./lib/hitbox-overlay.cjs')).write(options.input!,options.out,options['minimum-css-px']===undefined?44:Number(options['minimum-css-px']));return;

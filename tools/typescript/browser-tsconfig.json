@@ -38,6 +38,7 @@
     "../../probes/typescript/style-preview.cts",
     "../../probes/typescript/watch.cts",
     "../../probes/typescript/capsule.cts",
-    "../../probes/typescript/state-tree.cts"
+    "../../probes/typescript/state-tree.cts",
+    "../../probes/typescript/patch-audit.cts"
   ]
 }
