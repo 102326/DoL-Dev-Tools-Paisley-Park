@@ -73,7 +73,7 @@ function chain(value:unknown,name:string,current:string|null){
   const actual=view(r.actual),reviewed=view(r.reviewed);
   const gaps=new Set<string>();
   const events:{sequence:number|null;kind:string;modNameHash:string|null;phase:string;before:string|null;after:string|null;
-    bytesChanged:boolean|null;executionMatches:null}[]=[];
+    bytesChanged:boolean|null;executionMatches:null;matchesCurrentText:boolean|null}[]=[];
   const result={completeHistory:false,events,lastPublicationMatches:null as boolean|null,
     dropped:count(o.dropped),filtered:count(o.filtered),observerErrors:count(o.observerErrors)};
   const missing=(reason:string)=>({...result,gaps:[reason]});
@@ -105,7 +105,8 @@ function chain(value:unknown,name:string,current:string|null){
     else if(kind==='unknown'||phase!==(kind==='publication'?'returned':'resolved'))gaps.add('phase-unconfirmed');
     const modNameHash=typeof e.mod==='string'?sha(e.mod.slice(0,160)):digest(e.modNameHash);
     if(kind==='do_patch'&&!modNameHash)gaps.add('owner-unavailable');
-    events.push({sequence,kind,phase,modNameHash,before,after,bytesChanged:before&&after?before!==after:null,executionMatches:null});
+    events.push({sequence,kind,phase,modNameHash,before,after,bytesChanged:before&&after?before!==after:null,
+      matchesCurrentText:current&&after?current===after:null,executionMatches:null});
     if(kind==='publication')publication=phase==='returned'?after:null;
   }
   if(!publication)gaps.add('publication-unavailable');
@@ -116,14 +117,14 @@ function chain(value:unknown,name:string,current:string|null){
   return {...result,gaps:[...gaps],windowHash:pages.digest([doc.nonce,doc.timeOrigin]),
     patchSha256:digest(actual.patchSha256),publicationSha256:digest(actual.publicationSha256)};
 }
-function selectedWidget(text:string|null,widget:string,registered:boolean|null){
+function selectedWidget(text:string|null,widget:string,registered:boolean|null,handlerHash:string|null){
   let declarations:number|null=null;
   if(text!==null){
     declarations=0;
     for(const match of text.matchAll(/<<widget\s+(['"])([A-Za-z][\w-]*)\1(?:\s+container)?\s*>>/g))
       if(match[2]===widget)declarations++;
   }
-  return {nameHash:sha(widget),declarations,registered,definitionBinding:'unknown'};
+  return {nameHash:sha(widget),declarations,registered,handlerHash,definitionBinding:'unknown'};
 }
 
 async function patch(o:Options){
@@ -132,7 +133,7 @@ async function patch(o:Options){
      widget!==null&&!/^[A-Za-z][\w-]{0,79}$/.test(widget))throw fail('PATCH_QUERY');
   const checks=o.rules===undefined?[]:rules(local.json(o.rules,32768,'PATCH_RULES'));
   let doc:string|null=null,record:unknown=null,registered:boolean|null=null,text:string|null=null,source='bound-story',inputHash:string|null=null;
-  let status='not-read';
+  let status='not-read',handlerHash:string|null=null;
   if(o.input!==undefined){
     if(checks.length||widget||o.file!==undefined)throw fail('INVALID_CLI_ARGUMENTS');
     const raw=local.text(o.input,262144,'PATCH_AUDIT_INPUT');
@@ -153,15 +154,25 @@ async function patch(o:Options){
       status=choice(r?.status,['read','content-limit','absent','ambiguous','unavailable']);
       text=typeof r?.text==='string'&&r.text.length<=131072?r.text:null;
       registered=typeof r?.registered==='boolean'?r.registered:null;record=r?.record;
+      if(registered&&typeof r?.handler==='string'&&r.handler.length<=32768)handlerHash=sha(r.handler);
     });
   }
   const textHash=text===null?null:sha(text);
   const history=source==='reviewed-text'?null:chain(record,name,textHash);
-  const widgetResult=widget?selectedWidget(text,widget,registered):null;
+  const widgetResult=widget?selectedWidget(text,widget,registered,handlerHash):null;
   const tests=scan(text,checks);
   const partial=(source!=='integration-record'&&text===null)||history?.gaps.length||tests.some(v=>v.occurrences===null)||
     (widgetResult&&(widgetResult.declarations!==1||source==='bound-story'&&widgetResult.registered!==true));
-  const result={status:partial?'partial':'observed',events:history?.events.length??0,
+  const calls=history&&'windowHash' in history?history.events.filter(e=>e.kind==='do_patch'):undefined;
+  const observations={
+    patchCalls:calls?.length??null,
+    changedAtBoundary:calls?.filter(e=>e.bytesChanged).length??null,
+    unknownBoundaries:calls?.filter(e=>e.bytesChanged===null).length??null,
+    differentFromStory:textHash?calls?.filter(e=>e.matchesCurrentText===false).length??null:null,
+    ruleExecutions:null,lastPublicationMatches:history?.lastPublicationMatches??null,
+    ...(widgetResult?{declarations:widgetResult.declarations,registered,handlerObserved:!!handlerHash}:{})
+  };
+  const result={status:partial?'partial':'observed',events:history?.events.length??0,observations,evidence:'patch.json',
     zeroOnSelectedText:tests.filter(t=>t.occurrences===0).map(t=>t.index)};
   local.directory(out);
   local.save(path.join(out,'patch.json'),{schemaVersion:1,...result,source,documentHash:doc,inputHash,
@@ -180,7 +191,11 @@ async function cascade(o:Options){
   if(!data)throw fail('AUDIT_SCOPE');
   if(data.unsupported)throw fail('CASCADE_PROPERTY');
   const candidates=data.candidates.map(({owner,sheetId,...c})=>({...c,ownerHash:owner?sha(owner):null,sheetIdHash:sheetId?sha(sheetId):null}));
-  const result={status:data.gaps.length?'partial':'observed',candidates:candidates.length,likelyDeclaration:data.likelyDeclaration};
+  const {hasArea,cssVisible,inViewport,centerHit}=data.surface;
+  const flag=(v:unknown)=>typeof v==='boolean'?v:null;
+  const surface={hasArea:flag(hasArea),cssVisible:flag(cssVisible),inViewport:flag(inViewport),centerHit:flag(centerHit)};
+  const result={status:data.gaps.length?'partial':'observed',candidates:candidates.length,
+    likelyDeclaration:data.likelyDeclaration,surface,evidence:'cascade.json'};
   local.directory(out);
   local.save(path.join(out,'cascade.json'),{schemaVersion:1,...result,scopeHash:sha(o.scope),property:o.property,documentHash,
     computed:data.computed,gaps:data.gaps,candidates,responsibleMod:null,requiresPrivacyReview:true});

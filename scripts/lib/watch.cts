@@ -10,7 +10,7 @@ import type cdp from './cdp.cjs';
 interface Options extends pages.Options {out?:string;seconds?:string;goal?:string}
 interface Frame {line:number;column:number;scriptId?:string;sourceHash?:string;functionHash?:string}
 interface Signal {kind:string;at:number;stack:Frame[];errorClass?:string;clock?:'node';elapsedMs?:number}
-interface Entry {kind:string;at:number;arguments:number;messageHash?:string}
+interface Entry {kind:string;at:number;arguments:number;messageHash?:string;repeat?:Frame[]}
 interface Step {kind:string;at:number;trusted:boolean;tag:string;path:number[];center?:string;focus:number;passage:number}
 const object=(v:unknown):v is Record<string,unknown>=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const index=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
@@ -20,12 +20,23 @@ function frames(source:unknown):Frame[]{
   if(!object(source))return [];
   const stack=object(source.stackTrace)?source.stackTrace:null;
   const list=Array.isArray(stack?.callFrames)?stack.callFrames:[source];
-  return list.slice(0,12).flatMap((f:unknown)=>{
-    if(!object(f)||!index(f.lineNumber)||!index(f.columnNumber))return [];
-    return [{line:f.lineNumber+1,column:f.columnNumber+1,
+  const result:Frame[]=[];
+  for(const f of list.slice(0,12)){
+    if(!object(f)||!index(f.lineNumber)||!index(f.columnNumber))break;
+    result.push({line:f.lineNumber+1,column:f.columnNumber+1,
       scriptId:typeof f.scriptId==='string'&&/^\d{1,12}$/.test(f.scriptId)?f.scriptId:undefined,
-      sourceHash:hash(f.url),functionHash:hash(f.functionName)}];
-  });
+      sourceHash:hash(f.url),functionHash:hash(f.functionName)});
+  }
+  return result;
+}
+// Only report A -> B -> A from consecutive frames in one synchronous
+// stack. Never infer nesting from alternating logs or DOM activity.
+function repeatedSite(frames:Frame[]=[]){
+  const same=(a:Frame,b:Frame)=>a.scriptId===b.scriptId&&a.line===b.line&&a.column===b.column;
+  for(let i=2;i<frames.length;i++){
+    const a=frames[i],b=frames[i-1],c=frames[i-2];
+    if(a.scriptId&&b.scriptId&&same(a,c)&&!same(a,b))return [a,b,c];
+  }
 }
 function trace(){
   const tail:Entry[]=[];
@@ -37,7 +48,8 @@ function trace(){
       const kind=raw.type;
       if(typeof kind!=='string'||!['log','info','warning','debug','error','assert','trace'].includes(kind))return;
       const args=Array.isArray(raw.args)?raw.args:[];
-      tail.push({kind,at,arguments:args.length,messageHash:hash(args[0]?.value??args[0]?.description)});
+      const repeat=['warning','assert','trace','error'].includes(kind)?repeatedSite(frames(raw)):undefined;
+      tail.push({kind,at,arguments:args.length,messageHash:hash(args[0]?.value??args[0]?.description),repeat});
       if(tail.length>15)tail.shift();
       if(kind==='error')incident={kind:'console.error',at,stack:frames(raw)};
     }else if(method==='Runtime.exceptionThrown'&&object(raw.exceptionDetails)){
@@ -97,7 +109,12 @@ function problem(error:unknown){
     'ANDROID_DOCUMENT_CHANGED','ANDROID_TARGET_CHANGED','CDP_CONNECTION_CLOSED','ETIMEDOUT','CDP_TIMEOUT',
     'SCREENSHOT_INVALID','CDP_RESPONSE_TOO_LARGE','CDP_COMMAND_REJECTED','WATCH_PROBE'].includes(code)?code:'unavailable';
 }
-interface Context {before?:Scene;after?:Scene;lost?:string}
+function lastRepeat(items:Entry[],at:number){
+  for(let i=items.length-1;i>=0;i--){
+    if(items[i].repeat&&items[i].at<=at)return items[i];
+  }
+}
+interface Context {before?:Scene;after?:Scene;lost?:string;priorRepeat?:Entry}
 async function record(page:pages.Page,out:string,trigger:Signal,steps:Step[],tail:Entry[],context:Context={}){
   local.directory(out);
   // Device and host wall clocks need not agree. Retain only the last
@@ -106,14 +123,22 @@ async function record(page:pages.Page,out:string,trigger:Signal,steps:Step[],tai
   const stepsBefore=steps.filter(step=>step.at<=limit);
   const before=context.before&&context.before.at<=limit?context.before:null;
   const after=context.after&&(trigger.clock==='node'||context.after.at>=Math.floor(trigger.at))?context.after:null;
+  const events=tail.filter(entry=>entry.at<=limit);
+  const direct=repeatedSite(trigger.stack);
+  // A burst can evict every pre-trigger console row between two polls.
+  // A single retained stack from the prior sample can still be cited.
+  const prior=lastRepeat(events,limit)??(context.priorRepeat&&context.priorRepeat.at<=limit?context.priorRepeat:undefined);
+  const reentry=direct?{event:trigger.kind,at:trigger.at,frames:direct,responsibleMod:null}:
+    prior?{event:prior.kind,at:prior.at,frames:prior.repeat,responsibleMod:null}:null;
   const clues={
+    ...(reentry?{repeatedCallSite:true}:{}),
     focusChanged:before&&after?before.focus.id!==after.focus.id:null,
     passageChanged:before?.passage&&after?.passage?before.passage!==after.passage:null,
     centerMisses:stepsBefore.filter(s=>s.center==='other').length,
     ...(trigger.elapsedMs===undefined?{}:{elapsedMs:trigger.elapsedMs})
   };
   const incident=local.save(path.join(out,'incident.json'),{schemaVersion:1,trigger,
-    steps:stepsBefore,console:tail.filter(entry=>entry.at<=limit),before,after,clues,
+    steps:stepsBefore,console:events.map(({repeat,...event})=>event),before,after,clues,reentry,
     timings:'page-wall-ms',classification:'symptom',stackCoordinates:'one-based'});
   let screenshot,screenshotReason=context.lost;
   if(!screenshotReason){
@@ -145,6 +170,7 @@ async function monitor<T>(page:pages.Page,log:ReturnType<typeof trace>,duration:
   try{
     let prior=sample(await read(false));
     log.start(prior.started);
+    let retained:Entry|undefined;
     return await work(async()=>{
       const start=performance.now();
       let lag:Signal|undefined;
@@ -161,15 +187,17 @@ async function monitor<T>(page:pages.Page,log:ReturnType<typeof trace>,duration:
         const trigger=(a&&(!b||a.at<=b.at||a.kind===b.kind)?a:b)??lag;
         const before=prior.scene;
         const steps=trigger?.clock==='node'?prior.steps:current.steps;
+        const priorRepeat=retained;
+        retained=lastRepeat(log.tail,current.scene.at);
         prior=current;
-        return {trigger,steps,tail:log.tail,before,after:current.scene};
+        return {trigger,steps,tail:log.tail,before,after:current.scene,priorRepeat};
       }catch(e){
         const lost=problem(e);
         if(!lag&&!log.incident&&['unavailable','WATCH_PROBE'].includes(lost))throw e;
         if(lag)lag.elapsedMs=Math.round(performance.now()-start);
         const kind=lost.endsWith('_CHANGED')?'binding-lost':'probe-lost';
         const trigger:Signal=log.incident??lag??{kind,clock:'node',at:Date.now(),stack:[]};
-        return {trigger,lost,steps:prior.steps,tail:log.tail,before:prior.scene};
+        return {trigger,lost,steps:prior.steps,tail:log.tail,before:prior.scene,priorRepeat:retained};
       }finally{clearTimeout(timer)}
     });
   }catch(e){failed=true;throw e}

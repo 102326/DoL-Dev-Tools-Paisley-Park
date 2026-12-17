@@ -75,3 +75,33 @@ test('a lost screenshot retains partial evidence and never reports a full captur
   assert.equal(JSON.parse(manifest).screenshotReason,'unavailable');
   assert.doesNotMatch(manifest,/private_payload/);
 });
+
+test('alternating warnings, missing frames and matching line numbers in unrelated scripts cannot establish a nested call',()=>{
+  const log=trace();log.start(2);
+  const frame=n=>({scriptId:String(n),lineNumber:9,columnNumber:1,functionName:'private'});
+  function warn(...callFrames){log.onEvent('Runtime.consoleAPICalled',{timestamp:10,type:'warning',args:[],stackTrace:{callFrames}})}
+  warn(frame(1));warn(frame(2));warn(frame(1));
+  warn(frame(1),frame(2),frame(3));
+  warn(frame(1),{},frame(2),frame(1));
+  assert.ok(log.tail.every(e=>!e.repeat));
+  warn(frame(1),frame(2),frame(1));
+  assert.deepEqual(log.tail.at(-1).repeat.map(f=>f.scriptId),['1','2','1']);
+  assert.doesNotMatch(JSON.stringify(log.tail),/private/);
+});
+
+test('a late console flood cannot reassign an earlier trigger to a newer call stack',async t=>{
+  const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ge-watch-clocks-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const {record}=require('../scripts/lib/watch.cjs');
+  const doc={documentHash:'a'.repeat(64)};
+  const edge=at=>({kind:'warning',at,arguments:0,repeat:[4,9,4].map(line=>({line,column:1,scriptId:String(at)}))});
+  for(const at of [8,12]){
+    const out=path.join(dir,String(at));
+    await assert.rejects(record(doc,out,{kind:'mutation-burst',at:10,stack:[]},[],
+      Array.from({length:15},(_,i)=>edge(i+11)),{priorRepeat:edge(at)}),{code:'WATCH_INCOMPLETE'});
+    const item=JSON.parse(fs.readFileSync(path.join(out,'incident.json')));
+    assert.equal(item.console.length,0);
+    assert.equal(item.reentry?.at,at===8?8:undefined);
+  }
+});

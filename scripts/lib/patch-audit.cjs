@@ -1,4 +1,4 @@
-// Generated from patch-audit.cts by TypeScript 6.0.2; source-lf-sha256=b9f40b0b2536c7e3a86498ac3012f87d61f2b4f52f2f6e24e37249a4aabc2fc0
+// Generated from patch-audit.cts by TypeScript 6.0.2; source-lf-sha256=28b785cb31c7d2ac215d169e26aee3ea45f90a8b1270cc3d254844f07809c8fd
 "use strict";
 const path = require("node:path");
 const vm = require("node:vm");
@@ -129,7 +129,8 @@ function chain(value, name, current) {
         const modNameHash = typeof e.mod === 'string' ? sha(e.mod.slice(0, 160)) : digest(e.modNameHash);
         if (kind === 'do_patch' && !modNameHash)
             gaps.add('owner-unavailable');
-        events.push({ sequence, kind, phase, modNameHash, before, after, bytesChanged: before && after ? before !== after : null, executionMatches: null });
+        events.push({ sequence, kind, phase, modNameHash, before, after, bytesChanged: before && after ? before !== after : null,
+            matchesCurrentText: current && after ? current === after : null, executionMatches: null });
         if (kind === 'publication')
             publication = phase === 'returned' ? after : null;
     }
@@ -144,7 +145,7 @@ function chain(value, name, current) {
     return { ...result, gaps: [...gaps], windowHash: pages.digest([doc.nonce, doc.timeOrigin]),
         patchSha256: digest(actual.patchSha256), publicationSha256: digest(actual.publicationSha256) };
 }
-function selectedWidget(text, widget, registered) {
+function selectedWidget(text, widget, registered, handlerHash) {
     let declarations = null;
     if (text !== null) {
         declarations = 0;
@@ -152,7 +153,7 @@ function selectedWidget(text, widget, registered) {
             if (match[2] === widget)
                 declarations++;
     }
-    return { nameHash: sha(widget), declarations, registered, definitionBinding: 'unknown' };
+    return { nameHash: sha(widget), declarations, registered, handlerHash, definitionBinding: 'unknown' };
 }
 async function patch(o) {
     const out = local.fresh(o.out), name = o.passage, widget = o.widget ?? null;
@@ -161,7 +162,7 @@ async function patch(o) {
         throw fail('PATCH_QUERY');
     const checks = o.rules === undefined ? [] : rules(local.json(o.rules, 32768, 'PATCH_RULES'));
     let doc = null, record = null, registered = null, text = null, source = 'bound-story', inputHash = null;
-    let status = 'not-read';
+    let status = 'not-read', handlerHash = null;
     if (o.input !== undefined) {
         if (checks.length || widget || o.file !== undefined)
             throw fail('INVALID_CLI_ARGUMENTS');
@@ -198,15 +199,26 @@ async function patch(o) {
             text = typeof r?.text === 'string' && r.text.length <= 131072 ? r.text : null;
             registered = typeof r?.registered === 'boolean' ? r.registered : null;
             record = r?.record;
+            if (registered && typeof r?.handler === 'string' && r.handler.length <= 32768)
+                handlerHash = sha(r.handler);
         });
     }
     const textHash = text === null ? null : sha(text);
     const history = source === 'reviewed-text' ? null : chain(record, name, textHash);
-    const widgetResult = widget ? selectedWidget(text, widget, registered) : null;
+    const widgetResult = widget ? selectedWidget(text, widget, registered, handlerHash) : null;
     const tests = scan(text, checks);
     const partial = (source !== 'integration-record' && text === null) || history?.gaps.length || tests.some(v => v.occurrences === null) ||
         (widgetResult && (widgetResult.declarations !== 1 || source === 'bound-story' && widgetResult.registered !== true));
-    const result = { status: partial ? 'partial' : 'observed', events: history?.events.length ?? 0,
+    const calls = history && 'windowHash' in history ? history.events.filter(e => e.kind === 'do_patch') : undefined;
+    const observations = {
+        patchCalls: calls?.length ?? null,
+        changedAtBoundary: calls?.filter(e => e.bytesChanged).length ?? null,
+        unknownBoundaries: calls?.filter(e => e.bytesChanged === null).length ?? null,
+        differentFromStory: textHash ? calls?.filter(e => e.matchesCurrentText === false).length ?? null : null,
+        ruleExecutions: null, lastPublicationMatches: history?.lastPublicationMatches ?? null,
+        ...(widgetResult ? { declarations: widgetResult.declarations, registered, handlerObserved: !!handlerHash } : {})
+    };
+    const result = { status: partial ? 'partial' : 'observed', events: history?.events.length ?? 0, observations, evidence: 'patch.json',
         zeroOnSelectedText: tests.filter(t => t.occurrences === 0).map(t => t.index) };
     local.directory(out);
     local.save(path.join(out, 'patch.json'), { schemaVersion: 1, ...result, source, documentHash: doc, inputHash,
@@ -230,7 +242,11 @@ async function cascade(o) {
     if (data.unsupported)
         throw fail('CASCADE_PROPERTY');
     const candidates = data.candidates.map(({ owner, sheetId, ...c }) => ({ ...c, ownerHash: owner ? sha(owner) : null, sheetIdHash: sheetId ? sha(sheetId) : null }));
-    const result = { status: data.gaps.length ? 'partial' : 'observed', candidates: candidates.length, likelyDeclaration: data.likelyDeclaration };
+    const { hasArea, cssVisible, inViewport, centerHit } = data.surface;
+    const flag = (v) => typeof v === 'boolean' ? v : null;
+    const surface = { hasArea: flag(hasArea), cssVisible: flag(cssVisible), inViewport: flag(inViewport), centerHit: flag(centerHit) };
+    const result = { status: data.gaps.length ? 'partial' : 'observed', candidates: candidates.length,
+        likelyDeclaration: data.likelyDeclaration, surface, evidence: 'cascade.json' };
     local.directory(out);
     local.save(path.join(out, 'cascade.json'), { schemaVersion: 1, ...result, scopeHash: sha(o.scope), property: o.property, documentHash,
         computed: data.computed, gaps: data.gaps, candidates, responsibleMod: null, requiresPrivacyReview: true });

@@ -1,6 +1,6 @@
 interface Game {
   Story?:{has?(name:string):boolean;get?(name:string):{text?:unknown};getWidgets?():unknown;getAllWidget?():unknown};
-  Macro?:{has?(name:string):boolean};
+  Macro?:{has?(name:string):boolean;get?(name:string):unknown};
 }
 function passage(name:string,widget:string|null,observe:()=>unknown){
   const game=(window as unknown as {SugarCube?:Game}).SugarCube;
@@ -29,13 +29,24 @@ function passage(name:string,widget:string|null,observe:()=>unknown){
       else{status='read';text=source}
     }
   }catch{status='unavailable'}
+  let handler:string|null=null;
   if(widget){
     try{
       const found=game?.Macro?.has?.(widget);
       if(typeof found==='boolean')registered=found;
+      if(registered){
+        const macro=game?.Macro?.get?.(widget);
+        if(macro&&typeof macro==='object'){
+          const property=Object.getOwnPropertyDescriptor(macro,'handler');
+          if(property&&'value' in property&&typeof property.value==='function'){
+            const source=Function.prototype.toString.call(property.value);
+            if(source.length<=32768&&!source.includes('[native code]'))handler=source;
+          }
+        }
+      }
     }catch{/* A declaration in Story does not prove registration. */}
   }
-  return {status,text,registered,record};
+  return {status,text,registered,handler,record};
 }
 
 // This is a bounded look at visible author declarations. Unsupported cascade
@@ -117,7 +128,14 @@ function cascade(scope:string,property:string){
       return d<0||v[d]>weights[best][d]?i:best;
     },0);
   }
-  return {unsupported:false as const,computed,candidates,likelyDeclaration,gaps:[...gaps]};
+  // A computed value can belong to a hidden or covered element.
+  const rect=el.getBoundingClientRect(),hasArea=rect.width>0&&rect.height>0;
+  const x=rect.left+rect.width/2,y=rect.top+rect.height/2;
+  const inViewport=hasArea&&rect.left<innerWidth&&rect.top<innerHeight&&rect.right>0&&rect.bottom>0;
+  const hit=inViewport&&x>=0&&x<innerWidth&&y>=0&&y<innerHeight?document.elementFromPoint(x,y):null;
+  const cssVisible=el.checkVisibility?.({opacityProperty:true,visibilityProperty:true})??null;
+  const surface={hasArea,cssVisible,inViewport,centerHit:hit?el===hit||el.contains(hit):null};
+  return {unsupported:false as const,computed,candidates,likelyDeclaration,surface,gaps:[...gaps]};
 }
 const probe={passage,cascade};
 export = probe;

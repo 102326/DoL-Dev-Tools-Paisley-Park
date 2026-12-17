@@ -18,6 +18,7 @@ test('patch associates the existing reviewed observer and the current passage; m
   assert.deepEqual(bare.rules.map(v=>v.occurrences),[3,0]);
   assert.equal(bare.widget.declarations,1);assert.equal(bare.widget.registered,true);
   assert.ok(bare.chain.gaps.includes('observer-unavailable'));
+  assert.equal(bare.observations.patchCalls,null);assert.equal(bare.observations.changedAtBoundary,null);
   await f.evaluate('('+ (async (install)=>{
     const sc={passageDataItems:{map:new Map([['Station',{content:'old'}]])}};
     const replacer={async do_patch(a,b){b.passageDataItems.map.get('Station').content=a.mod.text}};
@@ -38,6 +39,25 @@ test('patch associates the existing reviewed observer and the current passage; m
   assert.equal(r.chain.events[0].modNameHash,sha('PRIVATE_MOD'));
   assert.deepEqual(r.chain.events.map(v=>v.bytesChanged),[true,true,false]);
   assert.equal(r.chain.lastPublicationMatches,true);
+  assert.equal(r.observations.patchCalls,2);
+  assert.equal(r.observations.changedAtBoundary,2);
+  assert.equal(r.observations.differentFromStory,1);
+  assert.equal(r.observations.ruleExecutions,null);
+  assert.deepEqual(r.chain.events.map(e=>e.matchesCurrentText),[false,true,true]);
+  assert.equal(r.widget.handlerHash,sha('handler(){}'));
+  assert.equal(r.widget.definitionBinding,'unknown');
+  await f.evaluate('SugarCube.Macro.get=()=>({handler(){ return "PRIVATE_NEW" }})');
+  patch(f,'swapped',extra);
+  const swapped=json(f.file('swapped','patch.json'));
+  assert.equal(swapped.documentHash,r.documentHash);
+  assert.equal(swapped.passage.textHash,r.passage.textHash);
+  assert.notEqual(swapped.widget.handlerHash,r.widget.handlerHash);
+  assert.equal(swapped.widget.registered,true);
+  assert.doesNotMatch(JSON.stringify(swapped),/PRIVATE/);
+  await f.evaluate('SugarCube.Macro.get=()=>({get handler(){window.wasRead=true;return ()=>true}})');
+  patch(f,'accessor',extra);
+  assert.equal(json(f.file('accessor','patch.json')).widget.handlerHash,null);
+  assert.equal(await f.evaluate('!!window.wasRead'),false);
   assert.doesNotMatch(JSON.stringify(r),/PRIVATE/);
   await f.evaluate('SugarCube.Story.get("Station").text="replaced"');
   patch(f,'changed',[],2);
@@ -59,6 +79,7 @@ test('patch can inspect a live neutral SugarCube passage even without a diagnost
     const m=json(f.file('macro','patch.json'));
     assert.equal(m.widget.registered,true);assert.equal(m.widget.declarations,1);
     assert.equal(m.widget.definitionBinding,'unknown');
+    assert.match(m.widget.handlerHash,/^[0-9a-f]{64}$/);
   });
 test('cascade keeps computed style separate from matched source order and fails closed on layers and secrets',options,async t=>{
   const f=await browser(t,`<style data-mod="PRIVATE_LABEL">
@@ -71,6 +92,16 @@ test('cascade keeps computed style separate from matched source order and fails 
   assert.equal(r.computed,'rgb(255, 0, 0)');assert.deepEqual(r.candidates.map(v=>v.value),['red','blue']);
   assert.equal(r.candidates[0].ownerHash,sha('PRIVATE_LABEL'));
   assert.equal(r.likelyDeclaration,0);assert.equal(r.responsibleMod,null);
+  assert.deepEqual(r.surface,{hasArea:true,cssVisible:true,inViewport:true,centerHit:true});
+  await f.evaluate('document.querySelector(".tile").style.display="none"');
+  run('hidden','color');
+  const hidden=json(f.file('hidden','cascade.json'));
+  assert.equal(hidden.computed,r.computed);assert.equal(hidden.likelyDeclaration,0);
+  assert.deepEqual(hidden.surface,{hasArea:false,cssVisible:false,inViewport:false,centerHit:null});
+  await f.evaluate('document.querySelector(".tile").style.display=""');
+  await f.evaluate('document.body.appendChild(document.createElement("aside")).style.cssText="position:fixed;inset:0"');
+  run('covered','color');
+  assert.equal(json(f.file('covered','cascade.json')).surface.centerHit,false);
   assert.doesNotMatch(JSON.stringify(r),/PRIVATE/);
   run('url','background-image',2);assert.doesNotMatch(JSON.stringify(json(f.file('url','cascade.json'))),/PRIVATE|data:,/);
   await f.evaluate('document.querySelector(".tile").style.setProperty("color","green","important")');

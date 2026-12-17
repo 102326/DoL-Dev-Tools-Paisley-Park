@@ -1,4 +1,4 @@
-// Generated from patch-audit.cts by TypeScript 6.0.2; source-lf-sha256=5f20a2dc0ff0c2d47728ae23c1062d5d271206f8b6f30051371bc8df57ab31bd
+// Generated from patch-audit.cts by TypeScript 6.0.2; source-lf-sha256=ecd717aa4c74b6a84be322534fa8f305c4767b42352436c768f64197f50b29ff
 "use strict";
 function passage(name, widget, observe) {
     const game = window.SugarCube;
@@ -44,15 +44,27 @@ function passage(name, widget, observe) {
     catch {
         status = 'unavailable';
     }
+    let handler = null;
     if (widget) {
         try {
             const found = game?.Macro?.has?.(widget);
             if (typeof found === 'boolean')
                 registered = found;
+            if (registered) {
+                const macro = game?.Macro?.get?.(widget);
+                if (macro && typeof macro === 'object') {
+                    const property = Object.getOwnPropertyDescriptor(macro, 'handler');
+                    if (property && 'value' in property && typeof property.value === 'function') {
+                        const source = Function.prototype.toString.call(property.value);
+                        if (source.length <= 32768 && !source.includes('[native code]'))
+                            handler = source;
+                    }
+                }
+            }
         }
         catch { /* A declaration in Story does not prove registration. */ }
     }
-    return { status, text, registered, record };
+    return { status, text, registered, handler, record };
 }
 // This is a bounded look at visible author declarations. Unsupported cascade
 // mechanisms leave the browser's computed value intact but disable attribution.
@@ -174,7 +186,14 @@ function cascade(scope, property) {
             return d < 0 || v[d] > weights[best][d] ? i : best;
         }, 0);
     }
-    return { unsupported: false, computed, candidates, likelyDeclaration, gaps: [...gaps] };
+    // A computed value can belong to a hidden or covered element.
+    const rect = el.getBoundingClientRect(), hasArea = rect.width > 0 && rect.height > 0;
+    const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+    const inViewport = hasArea && rect.left < innerWidth && rect.top < innerHeight && rect.right > 0 && rect.bottom > 0;
+    const hit = inViewport && x >= 0 && x < innerWidth && y >= 0 && y < innerHeight ? document.elementFromPoint(x, y) : null;
+    const cssVisible = el.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) ?? null;
+    const surface = { hasArea, cssVisible, inViewport, centerHit: hit ? el === hit || el.contains(hit) : null };
+    return { unsupported: false, computed, candidates, likelyDeclaration, surface, gaps: [...gaps] };
 }
 const probe = { passage, cascade };
 module.exports = probe;

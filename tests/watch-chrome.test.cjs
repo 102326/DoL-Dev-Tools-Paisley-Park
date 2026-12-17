@@ -171,3 +171,34 @@ test('a reload ends the old watch without adopting the next document or taking i
   const i=json(f.file('reload','incident.json'));
   assert.ok(i.before);assert.equal(i.after,null);assert.equal(i.trigger.kind,'binding-lost');
 });
+
+test('watch: one live nested call stack identifies a repeated site, disabling one side breaks the loop',options,async t=>{
+  const f=await browser(t,html+`<script>
+    function refreshLeft(n,link){
+      document.querySelector('div').style.setProperty('--private_left',String(n));
+      if(link)refreshRight(n+1,link);
+    }
+    function refreshRight(n,link){
+      document.querySelector('button').classList.toggle('private_right');
+      if(n<15)refreshLeft(n+1,link);
+      else console.warn('private_limit');
+    }
+    function tick(link){
+      let runs=0;
+      const timer=setInterval(()=>{refreshLeft(runs%2*2,link);if(++runs===96)clearInterval(timer)},16);
+    }
+  </script>`);
+  const off=await watch(t,f,'one-side',2);
+  await f.evaluate('tick(false)');
+  const quiet=await off.exit;
+  assert.equal(quiet.code,0,quiet.errors);assert.equal(fs.existsSync(f.file('one-side')),false);
+  const both=await watch(t,f,'two-sides',5);
+  await f.evaluate('tick(true)');
+  const i=await verify(f,'two-sides',both,'mutation-burst');
+  assert.equal(i.clues.repeatedCallSite,true);
+  assert.equal(i.reentry.event,'warning');
+  const [a,b,c]=i.reentry.frames;
+  assert.deepEqual(a,c);assert.notEqual(a.line,b.line);
+  assert.equal(i.reentry.responsibleMod,null);assert.ok(i.reentry.at<=i.trigger.at);
+  assert.doesNotMatch(JSON.stringify(i),/refreshLeft|refreshRight/);
+});
