@@ -219,3 +219,57 @@ test('an undecodable canvas input and its repaired replacement retain distinct o
   assert.notEqual(restored.layers[0].image.srcHash,read.layers[0].image.srcHash);
   assert.deepEqual(json(f.file('decode-error','canvas.json')),read);
 });
+
+test('a filtered layer can change under an opaque cover without changing the screenshot',options,async t=>{
+  const f=await browser(t,fixture);
+  const {ChromeHost}=require('./owned-chrome.cjs');
+  const view=await new ChromeHost(f.record.target).open();
+  t.after(()=>view.close());
+  const shot=async()=>sha(Buffer.from((await view.send('Page.captureScreenshot',
+    {format:'png',fromSurface:true,captureBeyondViewport:false})).data,'base64'));
+  const center=name=>{
+    f.run(['audit','--mode','cascade',...f.target,'--scope','#chart','--property','display','--out',f.file(name)]);
+    return json(f.file(name,'cascade.json')).surface.centerHit;
+  };
+  // Only this synthetic page reads its own pixels. The observer never exports them.
+  const color=await view.evaluate(`good.decode().then(()=>{
+    document.body.style.margin='0';
+    c.style.display='block';
+    const cover=document.createElement('div');
+    cover.style.cssText='position:fixed;inset:0 auto auto 0;width:64px;height:64px;background:rgb(52,80,113)';
+    cover.hidden=true;
+    document.body.append(cover);
+    window.cover=cover;
+    window.paint=(filter='none')=>{
+      ctx.save();
+      ctx.filter=filter;
+      ctx.drawImage(good,0,0,64,64);
+      ctx.restore();
+      return Array.from(ctx.getImageData(32,32,1,1).data);
+    };
+    return paint();
+  })`);
+  assert.deepEqual(color,[0,0,0,255]);
+  assert.equal(center('exposed'),true);
+  const original=await shot();
+  const trace=background(args(f,'tint',[...watch.slice(0,-1),'1500']));
+  await trace.ready();
+  const inverted=await view.evaluate('paint("invert(1)")');
+  assert.deepEqual(inverted,[255,255,255,255]);
+  const tinted=await shot();assert.notEqual(tinted,original);
+  await view.evaluate('cover.hidden=false');
+  const covered=await shot();assert.notEqual(covered,tinted);
+  assert.deepEqual(await view.evaluate('paint()'),color);
+  assert.equal(await shot(),covered);
+  const done=await trace.exit;assert.equal(done.code,0,done.errors);
+  const traceData=json(f.file('tint','canvas.json'));
+  assert.deepEqual(traceData.draws.map(d=>d.layerCandidates),[[0],[0]]);
+  assert.match(traceData.draws[0].filter,/^invert\(/);
+  assert.equal(traceData.draws[1].filter,'none');
+  assert.equal(traceData.finalComposition,'unknown');assert.equal(traceData.cleanup,'restored');
+  assert.equal(center('covered'),false);
+  assert.equal(await view.evaluate('ctx.drawImage===initialDraw&&!Object.hasOwn(ctx,"drawImage")'),true);
+  await view.evaluate('cover.remove()');
+  assert.equal(center('exposed-again'),true);
+  assert.equal(await shot(),original);
+});
