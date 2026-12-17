@@ -1,6 +1,6 @@
 # DoL Dev Tools — Gold Experience 架构与验证边界
 
-8.1 的实际入口见[当前状态](CURRENT_STATUS.md)。[Chrome](PC_RUNTIME.md) 和 [Android](DIAGNOSTICS.md) 共享观察和操作能力，保留各自的目标与连接校验。[研发接手](DEV_RECEIPT.md) 以输入、制品、实载、行为的独立证据为准。[GER](GAMEPLAY.md) 持有业务账本与预算。隔离试玩的 [`star`](STAR.md) 只能重现可核对的页面条件，不能倒退业务账本。
+8.1 的实际入口见[当前状态](CURRENT_STATUS.md)。[Chrome](PC_RUNTIME.md) 和 [Android](DIAGNOSTICS.md) 共享观察和操作能力，保留各自的目标与连接校验。[研发接手](DEV_RECEIPT.md) 以输入、制品、实载、行为的独立证据为准。[GER](GAMEPLAY.md) 持有业务账本与预算。[`star watch`](STAR.md) 在隔离试玩时记录首个异常和附近的操作，不恢复游戏状态，也不更改业务账本。
 
 下文保留早期版本的设计背景。原计划、名称和验收仅适用于各自时期。
 

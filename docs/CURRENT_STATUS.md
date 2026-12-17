@@ -1,8 +1,23 @@
-# Gold Experience 8.1.0 开发状态
+# Gold Experience 8.1.0-beta.1 试用说明
 
 [中文入口](../README.md) · [English](../README.en.md) · [安装与升级](SKILL_INSTALL.md) · [8.0 当时的验证记录](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/a016978f39a47d7c6bc11f6f70ab537c8cad9022/docs/CURRENT_STATUS.md)
 
 ## 从 8.0 迁移
+
+可在新目录中直接试用。下表只列变化的部分，脚本中的输入、输出和测试参数请按对应命令的 `--help` 核对。
+
+| 8.0 用法 | 8.1 Beta 用法 |
+| --- | --- |
+| `Paisley-Park.cmd` | `DoL-Dev.cmd` |
+| `pc-start`、`pc-pages`、`pc-bind` | `host start`、`host pages`、`host bind` |
+| `pc-observe --host-file FILE` | `snapshot --only page --target chrome:FILE` |
+| `pc-action --host-file FILE` | `play action --target chrome:FILE` |
+| `game-observe --serial SERIAL --package PACKAGE` | `play observe --target android:SERIAL/PACKAGE` |
+| `source-find` | `source` |
+| `dev-receipt resume` | `project resume` |
+| `animation-frames`、`network-scenario` | 已移除。仍需使用的脚本保留在 8.0 |
+
+## 按任务查命令
 
 先保留原包、原回执和 Store。8.1 已移除旧命令分发。Windows 使用 `DoL-Dev.cmd`，跨平台入口为 `node scripts/dol-dev.cjs`。查看每组的 `--help`。有变化的是命令行和部分输出形状，旧记录中的操作名、诊断阶段、采集项和 Schema 标识保留原义。
 
@@ -20,7 +35,7 @@
 | 捕捉偶发异常 | [`star watch`](STAR.md) 记录首个异常、最近操作和截图。已绑定的空闲任务可用 `--goal` |
 | 自由试玩与 GER | `play observe / action / journey / record / matrix`。持久目标使用 `play start` 和 `play status / resume / request / propose / dispatch / reconcile / checkpoint / cancel`，旧的单步执行用 `play step` |
 
-移除了固定房间路线、日程和活动脚本，普通导航不能把活动 payload 当成空链接。商店、穿戴、保存等已有专用见证只在原合同可核对时生效。动画拆帧和网络情景注入退出本版。历史研究保存在 Git 历史中。
+移除了固定房间路线、日程和活动脚本，普通导航不能把活动 payload 当成空链接。商店、穿戴、保存等已有专用见证只在原合同可核对时生效。历史研究保存在 Git 历史中。
 
 ## 新增的隔离测试和调查入口
 
@@ -29,10 +44,12 @@
 - [视口九宫格](VIEWPORT.md)标出需要复核的控件裁切和中心遮挡。视口外及滚动区内的控件单列。原图保持不变。
 - [变量净变化](STATE_DIFF.md)可作为独立快照对比，也可以跟随 `play action` 或 `play journey`。原 Chrome 顶层差分保留。摘要列出增删改、非有限数、undefined 和覆盖缺口。离线 `diff` 默认隐藏路径，确认键名可公开后可用 `--sample-paths yes` 查看最多三条。
 - [异常监看](STAR.md#看触发前后的线索)会提示焦点和正文变化、点击中心、持续密集修改和响应延迟。换页时只保留原文档实际取得的记录。
-- 场景复写和整组冒烟命令已退出开发版。旧任务如有回场未确认，按[原任务接续](GAMEPLAY.md#接手时先看什么)核对。普通 GER 检查点保留。
+- 8.1 研发期间试过的场景复写和整组冒烟命令未进入 Beta。旧任务如有回场未确认，按[原任务接续](GAMEPLAY.md#接手时先看什么)核对。普通 GER 检查点保留。
 - [Mod 调查](MOD_AUDIT.md)包含 `audit --mode patch`、`cascade`、`canvas`。只读检查按可见证据给出候选和缺口。大模型可[分段查看图层](MOD_AUDIT.md#模型超过-128-层怎么办)。已在测试包起始页找到模型对应的隐藏画布，实际绘制和最终可见结果仍需另验。
 
 ## 当前验证范围
+
+以下包括 [8.1 开发阶段的实测](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/d914159b6488a413fb9619966c7bc45c7edd713c/docs/HANDOFF_8_1_WINDOWS.md)。Beta 沿用这些观察。大型 Mod 的真实编译与实载流程、具体 Mod 之间的冲突归因仍需结合项目核对。
 
 - Windows 独立 Chrome 在中性工程中验证了单步操作、Journey、旧记录接续、连续预览与构建、故障监看和从新配置复验。构建失败时，上一轮通过的结论不会套到新源码上。
 - Windows 的 0.5.12.13 起始页验证了 CSS 连续修改与撤销。未注入样式的对照也收到了相同的首条控制台错误，原因未定。

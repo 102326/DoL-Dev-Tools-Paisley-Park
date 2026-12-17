@@ -11,6 +11,8 @@ test('focused help recognizes shared syntax and leaves project help with its own
     ['diff',/BEFORE AFTER/],['install',/--diagnose/],['project',/prepare-handoff/],['source',/"kind":"selector"/]]){
     const r=run([...cmd.split(' '),'--help']);
     assert.equal(r.status,0,r.stderr);assert.match(r.stdout,pattern);assert.doesNotMatch(r.stdout,/game-goal-start/);
+    if(['install','diff','source','evidence reference'].includes(cmd))assert.doesNotMatch(r.stdout,/TARGET =|--webview-socket/);
+    if(cmd==='play journey'||cmd==='evidence')assert.match(r.stdout,/TARGET = chrome:HOST_JSON/);
   }
   assert.equal(run(['unknown-command','--help']).status,1);
   assert.match(run(['play','checkpoint','--help']).stdout,/--file JSON/);

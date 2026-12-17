@@ -1,12 +1,14 @@
 # DoL Dev Tools — Gold Experience
 
-**8.1.0 development build** · [中文](README.md) · [Stable 8.0.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.0.0) · [Feedback](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/issues/new?template=feedback.md)
+**[8.1.0-beta.1](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.1.0-beta.1)** · [中文](README.md) · [Stable 8.0.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.0.0) · [Feedback](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/issues/new?template=feedback.md)
 
 Inspect a Mod on an authorized test copy, trace a UI clue to source, try a change and verify what actually loaded. The tools run on your computer. Keep the game, Mod packages and private test data separate.
 
 ## Get started
 
-Use Node.js 26 or newer from the tool directory. Windows users can substitute `.\DoL-Dev.cmd` for `node scripts/dol-dev.cjs`.
+Extract `DoL-Dev-Tools-8.1.0-beta.1.zip` to a new folder. You can leave 8.0 and your current Skill in place. Keep the toolkit on your computer. Only Mod packages belong in the game's ModLoader.
+
+Use Node.js 26 or newer from the extracted folder. Check that `--version` prints `8.1.0-beta.1`. Windows users can substitute `.\DoL-Dev.cmd` for `node scripts/dol-dev.cjs`.
 
 ```sh
 node scripts/dol-dev.cjs --version
@@ -14,7 +16,7 @@ node scripts/dol-dev.cjs --help
 node scripts/dol-dev.cjs host --help
 ```
 
-To try a fix without game files, create a new parent directory and run `node examples/workshop/verify.cjs artifacts/workshop-001` with `artifacts` as the parent. The example uses an isolated profile with Edge on Windows or the installed Chromium executable specified by `DOL_WORKSHOP_BROWSER`. Check `workshop.json` for the change from 20×20 to 48×48. Choose a fresh output for each run.
+To try a fix without game files, create a new parent directory and run `node examples/workshop/verify.cjs artifacts/workshop-001` with `artifacts` as the parent. The example uses an isolated profile with Edge on Windows or the installed Chromium executable specified by `DOL_WORKSHOP_BROWSER`. Check `workshop.json` for the change from 20×20 to 48×48. See `comparison/compare.json` for the CSS changes. You still need to try the actual control in your Mod. Choose a fresh output for each run.
 
 ## Work on your mod
 
@@ -36,4 +38,6 @@ Use `--help all` for an overview or `COMMAND --help` for details. Confirm the ac
 
 ## Upgrade or connect Codex
 
-Keep your previous tools and records. Update scripts for the [grouped commands](docs/CURRENT_STATUS.md) before switching. Use [`install`](docs/SKILL_INSTALL.md) with a new directory named `dol-dev-tools-paisley-park`. Verify the resolver and host discovery separately. Install locked dependencies with `npm ci --ignore-scripts --no-audit --no-fund` for persistent Gameplay. Standard diagnostics and Skill installation work without them.
+Update scripts before switching. Use `DoL-Dev.cmd` on Windows. The common replacements are `pc-start` → `host start`, `pc-action --host-file FILE` → `play action --target chrome:FILE`, `source-find` → `source` and `dev-receipt resume` → `project resume`. Keep the original files and check each command's `--help` for required arguments. This beta drops `animation-frames` and `network-scenario`.
+
+For the [full migration table](docs/CURRENT_STATUS.md), see the Chinese guide. To install the optional Skill, use [`install`](docs/SKILL_INSTALL.md) with a new directory named `dol-dev-tools-paisley-park`. Verify the resolver and host discovery separately. Install locked dependencies with `npm ci --ignore-scripts --no-audit --no-fund` for persistent Gameplay. Standard diagnostics and Skill installation work without them.

@@ -49,7 +49,9 @@ const usage={
   evidence share --from EVIDENCE_DIR --out NEW_DIR [--include-screenshot yes]
   evidence report --from EVIDENCE_OR_SUPPORT_DIR --out NEW_DIR
   evidence timeline --from EVIDENCE_OR_JOURNEY_DIR --out NEW_DIR
-  evidence reference --from COMPLETE_DIR --out NEW_DIR [--label SLUG] [--snapshots dom-contract,css-contract,environment,storage]`,
+  evidence reference --from COMPLETE_DIR --out NEW_DIR [--label SLUG] [--snapshots dom-contract,css-contract,environment,storage]
+    Example: evidence reference --from artifacts/after --out artifacts/reference --snapshots css-contract
+    Add --css yes when collecting the original evidence. Use a complete capture and a new output directory.`,
   diff: `diff BEFORE AFTER --out NEW_DIR [--tolerance 8] [--region x,y,width,height]
     Compare state.json from the same document. Optional --ignore '$clock,$kit.tick' filters subtrees.
     For reviewed local state keys, --sample-paths yes lists up to three changed paths without values.
@@ -278,7 +280,7 @@ function focusedHelp(group:string,body:string,sub:string){
       text=text.replace('propose and checkpoint require --file JSON. ','');
       if(sub==='propose'||sub==='checkpoint')text=text.replace('--goal DIR','--goal DIR --file JSON');
     }
-    return text+(text.includes('--target TARGET')?'\n'+targetHelp:'');
+    return text;
   }
   throw invalid();
 }
@@ -300,7 +302,8 @@ async function main(args:string[] = process.argv.slice(2)) {
   const sub=['host','play','star','evidence'].includes(command)&&args.length&&!args[0].startsWith('-')?args.shift():undefined;
   if(args.length===1&&args[0]==='--help'){
     const body=usage[command as keyof typeof usage];
-    console.log(sub?focusedHelp(command,body,sub):body+'\n'+targetHelp);return;
+    const text=sub?focusedHelp(command,body,sub):body;
+    console.log(text.includes('--target TARGET')?text+'\n'+targetHelp:text);return;
   }
   if(command==='host'&&sub==='android'){
     const o=parse(args,['--serial','--out','--allow-helper']);

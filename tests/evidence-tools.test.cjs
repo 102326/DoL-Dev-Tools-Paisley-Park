@@ -227,6 +227,34 @@ test('knownGood keeps only projected snapshots, compares with source, and never 
   assert.equal(fs.readFileSync(path.join(out, 'sentinel'), 'utf8'), 'keep');
 });
 
+test('the reference help example creates a CSS baseline and refuses an occupied output', t => {
+  const base = fixture(t);
+  const cli = process.env.GE_ARCHIVE_CLI || path.resolve(__dirname, '../scripts/dol-dev.cjs');
+  const run = args => require('node:child_process').spawnSync(process.execPath, [cli, ...args],
+    { cwd: base, encoding: 'utf8', windowsHide: true });
+  const help = run(['evidence','reference','--help']);
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /--css yes/);
+  const example = help.stdout.match(/Example: (evidence reference .+)/);
+  assert.ok(example);
+  assert.deepEqual(fs.readdirSync(base), []);
+  const args = example[1].split(' ');
+  const parent = path.join(base, 'artifacts');
+  fs.mkdirSync(parent);
+  incidentDir(parent, 'after', {
+    'css-contract': { schemaVersion: 1, source: 'CSS', nodes: [cssNode('block')], truncated: false, scopeHash: 'a'.repeat(64) }
+  });
+  const first = run(args);
+  assert.equal(first.status, 0, first.stderr);
+  const out = path.join(parent, 'reference', 'manifest.json');
+  const original = fs.readFileSync(out, 'utf8');
+  assert.deepEqual(JSON.parse(original).steps.map(step => step.name), ['css-contract']);
+  const again = run(args);
+  assert.equal(again.status, 1);
+  assert.match(again.stderr, /OUTPUT_EXISTS/);
+  assert.equal(fs.readFileSync(out, 'utf8'), original);
+});
+
 test('CLI distinguishes a missing baseline check, an unchanged match and file-only evidence', t => {
   const base = fixture(t);
   const css = display => ({ schemaVersion: 1, source: 'CSS', nodes: [cssNode(display)], truncated: false, scopeHash: 'a'.repeat(64) });

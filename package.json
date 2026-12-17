@@ -1,7 +1,7 @@
 {
   "name": "dol-dev-tools-paisley-park",
   "displayName": "DoL Dev Tools — Gold Experience",
-  "version": "8.1.0",
+  "version": "8.1.0-beta.1",
   "private": true,
   "license": "MIT",
   "engines": {
