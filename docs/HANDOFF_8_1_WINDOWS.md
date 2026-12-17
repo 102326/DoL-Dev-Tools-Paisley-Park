@@ -7,7 +7,16 @@
 - 8.1 暂不定代号。保留现有 12 组 CLI、Node 26、CDP、GER、Evidence 与项目回执。六项能力沿用现有命令族。本文中的 Live Dev Loop、blame 是研发目标，不能当作已有命令调用。
 - 本轮取消多版本 × 多 Mod 的 Compat Matrix，冻结 Upstream Diff Radar。源码调查按需用 `source` 和 `git diff`。保留现有 Android Journey 的 `play matrix`。之前包含三个方向的下一版草案以本页的取舍为准。
 
-## 第一件事
+## 贯穿 M0–M6 的两条工程原则
+
+**不重复造轮子。** 先查现有实现和 Node 26、Chrome、CDP 能力。仍有缺口时再评估轻量纯 JS 库，默认不新增依赖本地编译或平台原生二进制的 npm 包。替换已验证的实现前，用同一份样例比较正确性、安装步骤和维护成本。把自研精力留给 DoL 的运行态判断和故障归属。
+
+- **M1、M4** 复用 [inject 的离线拉帘](../scripts/lib/preview.cts)。九宫格可用同一批九张截图对照[现有 Pillow 拼图](../scripts/lib/contact-sheet.py)和独立 Chrome 页排版。保留摘要、尺寸、标注及清理校验，截图不得交给被测页。文件监听先试 Node 的 `fs.watch`，合并重复通知并复核实际输入摘要。用连续保存、临时文件替换和分段写入检验是否漏更或重复构建，再决定是否引入库。
+- **M2、M3、M5** 保留[变量采集](../probes/typescript/state-tree.cts)和[深层差分](../scripts/lib/state-diff.cts)，复用现有 CDP、Timeline、Patch、样式和画布观察。重点补多 Mod 互刷的触发线索、规则实际生效情况及 Renderer 图层与素材的对应关系。
+
+**节省 Token。** 以完成同一任务、得出同样可靠的结论为前提，减少无关阅读和重复调用。M0 让 Skill 按任务直达必要章节，帮助定位到具体子命令。M1–M5 让终端先给出关键发现、覆盖缺口和证据位置，详情按需读取。保留机器可读输出、退出码、目标身份、隐私和未决操作保护。M6 按[对照方法](#token-check)验证，不硬设 Skill 字节上限或节省比例。
+
+## Windows 起步
 
 在独立工作目录核对分支、工作树、基线继承关系和实际帮助。若已有本地修改或分叉，先确认归属，保留原工作树。以下 PowerShell 片段适用于已取得本分支的源码目录。
 
@@ -73,9 +82,10 @@ node --experimental-sqlite --test --test-concurrency=2 'tests/*.test.cjs' 'exper
 if ($LASTEXITCODE -ne 0) { throw '运行回归' }
 ```
 
-## Windows 观察项 · 减少不必要的上下文读取
+<a id="token-check"></a>
+## 节省 Token 的对照方法与基线
 
-2026-12-17 补充。供 M0 清理入口、M6 验收时参考。六项优先级不变，以下优化尚未实施。
+以下是裁剪前的对照数据。两条原则已确认，六项优先级不变，优化效果待 Windows 验证。
 
 先核对宿主实际发现的 Skill 副本和它的 resolver 输出。[已安装的 Skill](SKILL_INSTALL.md) 不会随仓库自动更新。
 
@@ -107,4 +117,4 @@ if ($LASTEXITCODE -ne 0) { throw '运行回归' }
 
 - 原记录在 `757c9d6` 上使用 macOS ARM64、Node 26.13.0、独立 Chrome 158、临时 SQLite 与中性故事。Node 733 通过、0 失败、1 项 Windows 独占文件测试跳过。Python 10 通过。构建测试 5 通过、1 项 Windows 共享锁跳过。该数字不代表新范围通过。
 - 旧验证曾在并发 3 时遇到 Chrome 未按时就绪，原因未确认。遇到同类问题保留对应实例的启动阶段证据，不切换到日常 Profile。后续并发 2 通过只能说明该次结果。
-- 本次 Mac 只核对分支、源码和交接内容。未重新运行产品测试，未开展本轮 Windows、真实游戏或设备验收。
+- 本次 Mac 核对了分支、源码和交接内容，并用隔离 Chrome、合成数据和 CLI 检查了上文的上下文开销。未改产品代码，未重跑整套回归，未开展本轮 Windows、真实游戏或设备验收。
