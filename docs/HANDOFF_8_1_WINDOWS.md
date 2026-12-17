@@ -1,6 +1,6 @@
 # Gold Experience 8.1.0 开发版 · Windows 与设备接续
 
-正式 8.0.0 参照提交为 `a016978f39a47d7c6bc11f6f70ab537c8cad9022`。本轮开发分支为 `experiment/gold-experience-8.1`，前一批工具包基线为 `2e203ba958a55b0cb4b33ba0e8cd103285d5ca50`。M7 至 M11 运行代码固定于 `29cead2dee5ba6395eaf4f6614ab13eed24460ce`，随包样例和配套测试固定于 `c981c9ecd0c9851b5c871861446f7036bcea6030`。接手时以本次交付的 `artifact-manifest.json` 中的完整 `sourceCommit` 为准。后续若更换了源码或包，先确认差异，再决定复用哪些证据。此页随 Git 源码保留。
+正式 8.0.0 参照提交为 `a016978f39a47d7c6bc11f6f70ab537c8cad9022`。本轮开发分支为 `experiment/gold-experience-8.1`，前一批工具包基线为 `2e203ba958a55b0cb4b33ba0e8cd103285d5ca50`。M7 至 M11 的随包样例与配套测试在 `c981c9ecd0c9851b5c871861446f7036bcea6030` 齐备。`757c9d6d38815197e88e089845254899cc7cd9a0` 修正正则扫描预算，`316335ac1615ee1916c3ea2f8196f283b2f020a2` 将离线预检与写入场景的帮助分开。接手时以本次交付的 `artifact-manifest.json` 中的完整 `sourceCommit` 为准。后续若更换了源码或包，先确认差异，再决定复用哪些证据。此页随 Git 源码保留。
 
 ## Mac 已验证
 
@@ -16,7 +16,12 @@
 
 ### 新增的五项检查
 
-在 macOS 27.2.1 ARM64 上使用 Node 26.13.0、独立 Chrome 158、临时 SQLite 和中性 SugarCube 2.37.3。启用 `GE_TEST_CHROME`、`GE_TEST_STORY_FORMAT` 和 `DOL_PYTHON` 后执行 `node --test --test-concurrency=3 tests/*.test.cjs experiments/gold-runtime/test/*.test.cjs`，733 项中 732 通过、0 失败、1 项 Windows 文件独占跳过。另有 Python 10 项通过。TypeScript 生成物和类型边界核对通过，构建用例 5 项通过、1 项 Windows 共享锁跳过。没有使用真实游戏或设备。
+在 macOS 27.2.1 ARM64 上使用 Node 26.13.0、独立 Chrome 158、临时 SQLite 和中性 SugarCube 2.37.3。在 `757c9d6` 上启用 `GE_TEST_CHROME`、`GE_TEST_STORY_FORMAT` 和 `DOL_PYTHON` 后执行 `node --test --test-concurrency=2 tests/*.test.cjs experiments/gold-runtime/test/*.test.cjs`，734 项中 733 通过、0 失败、1 项 Windows 文件独占跳过。另有 Python 10 项通过。TypeScript 生成物和类型边界核对通过，构建用例 5 项通过、1 项 Windows 共享锁跳过。没有使用真实游戏或设备。
+
+复跑时遇到过以下问题，Windows 若遇到同类现象可按阶段排查。
+
+- 默认并发下，模拟宿主尚未打开就耗尽 10 ms 测试预算，普通正则计数也曾先耗尽 35 ms。现在测试使用可控时钟，明确核实打开一次、派发零次和关闭连接。正则每条最多 200 ms，整批 1 秒，超限或未执行都不算零次。修正后 `npm test` 通过 680 项，53 项浏览器用例和 1 项 Windows 文件独占跳过。
+- 并发 3 时有一次自有 Chrome 在 15 秒内未就绪，现场没有调试端口记录，测试服务器收到 0 个请求。预览的四项用例单独复跑通过，随后并发 2 整套通过。启动原因未确认，未延长启动超时。若复现，请保留本次实例的 `startup-failure.json` 与本地浏览器日志，不要换用日常 Profile。
 
 - [M7 变量](STATE_DIFF.md)在 3,001 个叶值中定位嵌套改写、新增、删除和指定计时噪音。循环引用、访问器和超限分支报告缺口。`$clock` 与 `$clockwise` 分开处理。同一对象出现在两处时保留两条路径。
 - [M8 场景](STAR.md#用-json-造景)在自制 SugarCube 2.37.3 故事中预置 99，进入 Passage 后为 100，回场复读仍为 100。不存在的目标、部分无效赋值、断言不符、保存开启和派发后异常各有反例。
@@ -42,7 +47,8 @@ if ($LASTEXITCODE -ne 0) { throw '版本入口' }
 if ($LASTEXITCODE -ne 0) { throw '帮助入口' }
 npm ci --ignore-scripts --no-audit --no-fund
 if ($LASTEXITCODE -ne 0) { throw '锁定依赖' }
-npm test
+# 已启用独立 Chrome，限制同时启动的测试文件数。两项通配符与 npm test 一致。
+node --experimental-sqlite --test --test-concurrency=2 'tests/*.test.cjs' 'experiments/gold-runtime/test/*.test.cjs'
 if ($LASTEXITCODE -ne 0) { throw '运行回归' }
 npm ci --prefix tools/typescript --ignore-scripts --no-audit --no-fund
 if ($LASTEXITCODE -ne 0) { throw '构建工具依赖' }
@@ -59,13 +65,20 @@ if ($LASTEXITCODE -ne 0) { throw '构建与文件占用' }
 ```powershell
 if (-not $env:GE_ARCHIVE_CLI -or -not (Test-Path -LiteralPath $env:GE_ARCHIVE_CLI -PathType Leaf)) { throw '未指定解压包入口' }
 if (-not $env:GE_TEST_CHROME) { throw '未指定独立 Chrome' }
-node --test --test-concurrency=3 tests/cli-chrome.test.cjs tests/inject-chrome.test.cjs tests/contact-sheet.test.cjs tests/watch-chrome.test.cjs tests/star-chrome.test.cjs tests/state-chrome.test.cjs tests/stage-chrome.test.cjs tests/patch-audit-chrome.test.cjs tests/canvas-audit-chrome.test.cjs tests/smoke-chrome.test.cjs
+node --test --test-concurrency=2 tests/cli-chrome.test.cjs tests/inject-chrome.test.cjs tests/contact-sheet.test.cjs tests/watch-chrome.test.cjs tests/star-chrome.test.cjs tests/state-chrome.test.cjs tests/stage-chrome.test.cjs tests/patch-audit-chrome.test.cjs tests/canvas-audit-chrome.test.cjs tests/smoke-chrome.test.cjs
 if ($LASTEXITCODE -ne 0) { throw '解压包回归' }
 ```
 
 ## Windows 手工复跑
 
-先在新目录建立 `artifacts`。用 `host start` 打开随包 `examples/workshop/panel.html`，在另一个 PowerShell 终端把 `GE_HOST_JSON` 设为刚刚输出的绑定文件。运行下列命令，验明正确性后再进入真实设备阶段。
+先在独立工具目录中建立新的 `artifacts` 文件夹。无需启动浏览器即可检查场景配方。
+
+```powershell
+.\DoL-Dev.cmd star stage --plan --file examples/workshop/station.json --out artifacts/stage-plan
+if ($LASTEXITCODE -ne 0) { throw '场景配方不合法' }
+```
+
+用 `host start` 打开随包 `examples/workshop/panel.html`，在另一个 PowerShell 终端把 `GE_HOST_JSON` 设为刚刚输出的绑定文件。运行下列命令，验明正确性后再进入真实设备阶段。
 
 ```powershell
 if (-not $env:GE_HOST_JSON -or -not (Test-Path -LiteralPath $env:GE_HOST_JSON -PathType Leaf)) { throw '缺少页面绑定' }
