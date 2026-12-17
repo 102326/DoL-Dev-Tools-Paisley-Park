@@ -36,6 +36,7 @@
     "../../probes/typescript/native-goal.cts",
     "../../probes/typescript/game-dol-provider.cts",
     "../../probes/typescript/style-preview.cts",
-    "../../probes/typescript/watch.cts"
+    "../../probes/typescript/watch.cts",
+    "../../probes/typescript/capsule.cts"
   ]
 }

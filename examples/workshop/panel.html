@@ -51,8 +51,30 @@ button+button{background:#e0e9df;color:#124d49}
 </main>
 <script>
 'use strict';
-let readings=0;
-document.querySelector('#add').onclick=()=>{document.querySelector('#count').textContent=String(++readings)};
-document.querySelector('#next').onclick=()=>{document.querySelector('h1').textContent='North Point';document.querySelector('em').textContent='Station 05'};
+// Minimal neutral stand-in for the rehearsal API. No game or save files.
+let frames=[{title:'Station',variables:{readings:0}}];
+const State={
+  get passage(){return frames.at(-1).title},
+  get variables(){return frames.at(-1).variables},
+  marshalForSave(){return {index:frames.length-1,history:structuredClone(frames)}},
+  unmarshalForSave(data){frames=structuredClone(data.history)}
+};
+function render(){
+  const north=State.passage==='North';
+  document.querySelector('.passage').dataset.passage=State.passage;
+  document.querySelector('h1').textContent=north?'North Point':'Beacon Bay';
+  document.querySelector('em').textContent=north?'Station 05':'Station 04';
+  document.querySelector('#count').textContent=String(State.variables.readings);
+}
+window.SugarCube={
+  version:'neutral-1',Story:{id:'coast-survey'},State,Engine:{show:render,isIdle:()=>true},
+  Config:{saves:{maxAutoSaves:0,maxSlotSaves:0}},
+  Save:{browser:{auto:{isEnabled:()=>false},slot:{isEnabled:()=>false}}}
+};
+document.querySelector('#add').onclick=()=>{State.variables.readings++;render()};
+document.querySelector('#next').onclick=()=>{
+  frames.push({title:State.passage==='Station'?'North':'Station',variables:{...State.variables}});
+  render();
+};
 </script>
 </html>

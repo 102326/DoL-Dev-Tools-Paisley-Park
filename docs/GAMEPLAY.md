@@ -52,7 +52,9 @@ TargetKey 保持原义；获授权 native data-reset 启用 Store schema 3（见
 
 ## GER 接入参考
 
-### 版本与语义边界
+#在已审阅、禁用存档的隔离测试页可以用 [`star` 联动原任务](STAR.md#与-ger-接续)。回场预留一次动作预算并暂停旧决策。它不替代原 `play checkpoint` 的开发验收或业务终态证明。
+
+## 版本与语义边界
 
 [玩法意图](../scripts/lib/game-semantic.cjs)只表达玩家要做什么。[现场 Provider](../scripts/lib/game-dol-provider.cjs)负责原控件、页面状态和执行。默认简报仅投影允许的状态，不提供固定衣柜动作。私有玩法视图提供有上限的当前选择，解析失败不会点击占位元素。
 

@@ -104,6 +104,31 @@ async function start(options:Options,rawRequest:unknown,overrides:Overrides={}){
   }finally{r.close()}
   return advance(options.out,{testEnvironment:true},overrides);
 }
+// Star can attach only to the original Session link. Reuse identity and
+// resource validation, including the native user/app generation on Android.
+function rehearsal(directory:string){
+  const l=link(directory),r=open(l.store);
+  try{
+    const s=r.status(l.sessionId) as SessionView;
+    const t=s.target,authorization=s.config.scope??s.config.goal.scope;
+    if(authorization)(require('./game-scope.cjs') as typeof import('./game-scope.cjs')).assertSessionTarget(authorization,t);
+    if(t.host!=='chrome'&&(!t.targetId||!t.webviewSocket))throw Error('Original Android selectors required');
+    const host=(require('./host-options.cjs') as typeof import('./host-options.cjs')).fromTarget(t);
+    const options={...host,...(t.host==='chrome'?{}:{'target-id':t.targetId as string,'webview-socket':t.webviewSocket as string}),
+      'test-environment':'yes',gameplay:true,authorization};
+    const reference={sessionId:s.id,storeHash:hash(fs.realpathSync(l.store))};
+    const point=r.rehearsal(s.id,s.revision);
+    const binding={...reference,point};
+    return {options,binding,passage:(s.scene?.facts as SceneFacts|undefined)?.passage,
+      async check(){
+        if(t.host!=='chrome')await verifyResource(r,s,options,{});
+        if(r.rehearsal(s.id)!==point)throw Error('Decision changed');
+      },
+      begin:(attempt:string)=>r.beginRehearsal(s.id,point,attempt),
+      finish:(attempt:string,restored:boolean)=>r.finishRehearsal(s.id,attempt,restored),
+      close:()=>r.close()};
+  }catch(error){r.close();throw error}
+}
 function rejectionReceipts(raw:unknown){const effects=raw as EffectView[];return effects.filter(e=>e.status==='dispatching'&&e.ack?.dispatch==='not-dispatched').map(e=>({attemptId:e.id,outcome:'not-occurred',remoteClosed:true,spent:0,source:'reviewed claimed synchronous guard rejection'}))}
 async function verifyChrome(target:unknown){
   const host=new ((require('./chrome-host.cjs') as typeof import('./chrome-host.cjs')).ChromeHost)(target as targetAPI.Chrome);try{await host.open();await host.assertBound()}finally{host.close()}
@@ -327,7 +352,7 @@ async function session(directory:string,operation:string,settings:Settings={},ov
     throw Error('Unsupported Session operation');
   }finally{r.close()}
 }
-const api={open,validate,provider,rejectionReceipts,start,advance,status,view,session,candidates} as {open:typeof open;validate:typeof validate;provider:typeof provider;rejectionReceipts:typeof rejectionReceipts;start:typeof start;advance:typeof advance;status:typeof status;view:typeof view;session:typeof session;candidates:typeof candidates;goalReader:typeof import('./game-goal-reader.cjs').goalReader};
+const api={open,rehearsal,validate,provider,rejectionReceipts,start,advance,status,view,session,candidates} as {open:typeof open;rehearsal:typeof rehearsal;validate:typeof validate;provider:typeof provider;rejectionReceipts:typeof rejectionReceipts;start:typeof start;advance:typeof advance;status:typeof status;view:typeof view;session:typeof session;candidates:typeof candidates;goalReader:typeof import('./game-goal-reader.cjs').goalReader};
 // Compatibility for direct local probe callers; new native sessions never load
 // the clothing reader or optional integration through this legacy export.
 Object.defineProperty(api,'goalReader',{enumerable:true,get:()=>(require('./game-goal-reader.cjs') as typeof import('./game-goal-reader.cjs')).goalReader});

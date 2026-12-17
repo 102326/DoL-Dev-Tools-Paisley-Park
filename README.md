@@ -31,6 +31,7 @@ node examples/workshop/verify.cjs artifacts/workshop-001
 | 查看控件、样式和遮挡 | `snapshot --only dom,css`、[`audit --mode hitboxes`](docs/INSPECTORS.md) |
 | 复查现场、对比两次采集 | `evidence --profile standard`、[`diff BEFORE AFTER --out NEW_DIR`](docs/EVIDENCE_TOOLS.md)。截图、日志和回执留本机，分享前逐项检查 |
 | 检查多种宽度和字号 | [`audit --mode contact-sheet`](docs/VIEWPORT.md#一张图检查九种布局) 把三种宽度和三档字号排进一张 PNG |
+| 回到隔离试玩的检查点 | [`star freeze / jump`](docs/STAR.md#回到刚才的页面) 在同一测试文档回场并核对变量和可见内容。只用可丢弃的测试数据 |
 | 捕捉偶发异常 | [`star watch`](docs/STAR.md) 只在首个异常时写出私有现场和最近操作 |
 | 预览样式或图片 | [`inject`](docs/PREVIEW.md) 保存修改前后的截图和离线拉帘页，`--revert` 撤销本次样式 |
 | 按界面线索查找代码 | [`source`](docs/GAME_SOURCE.md) 使用你选定的本地源码或已有的 Git 版本 |

@@ -1,4 +1,4 @@
-// Generated from game-goal.cts by TypeScript 6.0.2; source-lf-sha256=703f52dda5b5382ebab4a02cca516affaf3ab261abfec66425c625e52dc2a33d
+// Generated from game-goal.cts by TypeScript 6.0.2; source-lf-sha256=3b5a894b625cc13ee0069ad8640a9c37d7b8d847d016b15dcfcfb052db78c4aa
 "use strict";
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
 const { randomUUID, createHash } = require('node:crypto');
@@ -132,6 +132,39 @@ async function start(options, rawRequest, overrides = {}) {
         r.close();
     }
     return advance(options.out, { testEnvironment: true }, overrides);
+}
+// Star can attach only to the original Session link. Reuse identity and
+// resource validation, including the native user/app generation on Android.
+function rehearsal(directory) {
+    const l = link(directory), r = open(l.store);
+    try {
+        const s = r.status(l.sessionId);
+        const t = s.target, authorization = s.config.scope ?? s.config.goal.scope;
+        if (authorization)
+            require('./game-scope.cjs').assertSessionTarget(authorization, t);
+        if (t.host !== 'chrome' && (!t.targetId || !t.webviewSocket))
+            throw Error('Original Android selectors required');
+        const host = require('./host-options.cjs').fromTarget(t);
+        const options = { ...host, ...(t.host === 'chrome' ? {} : { 'target-id': t.targetId, 'webview-socket': t.webviewSocket }),
+            'test-environment': 'yes', gameplay: true, authorization };
+        const reference = { sessionId: s.id, storeHash: hash(fs.realpathSync(l.store)) };
+        const point = r.rehearsal(s.id, s.revision);
+        const binding = { ...reference, point };
+        return { options, binding, passage: s.scene?.facts?.passage,
+            async check() {
+                if (t.host !== 'chrome')
+                    await verifyResource(r, s, options, {});
+                if (r.rehearsal(s.id) !== point)
+                    throw Error('Decision changed');
+            },
+            begin: (attempt) => r.beginRehearsal(s.id, point, attempt),
+            finish: (attempt, restored) => r.finishRehearsal(s.id, attempt, restored),
+            close: () => r.close() };
+    }
+    catch (error) {
+        r.close();
+        throw error;
+    }
 }
 function rejectionReceipts(raw) { const effects = raw; return effects.filter(e => e.status === 'dispatching' && e.ack?.dispatch === 'not-dispatched').map(e => ({ attemptId: e.id, outcome: 'not-occurred', remoteClosed: true, spent: 0, source: 'reviewed claimed synchronous guard rejection' })); }
 async function verifyChrome(target) {
@@ -459,7 +492,7 @@ async function session(directory, operation, settings = {}, overrides = {}) {
         r.close();
     }
 }
-const api = { open, validate, provider, rejectionReceipts, start, advance, status, view, session, candidates };
+const api = { open, rehearsal, validate, provider, rejectionReceipts, start, advance, status, view, session, candidates };
 // Compatibility for direct local probe callers; new native sessions never load
 // the clothing reader or optional integration through this legacy export.
 Object.defineProperty(api, 'goalReader', { enumerable: true, get: () => require('./game-goal-reader.cjs').goalReader });

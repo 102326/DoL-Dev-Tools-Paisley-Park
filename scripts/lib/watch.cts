@@ -4,10 +4,11 @@ import {setTimeout as pause} from 'node:timers/promises';
 import {performance} from 'node:perf_hooks';
 import pages = require('./bound-page.cjs');
 import local = require('./local-evidence.cjs');
+import capsule = require('./capsule.cjs');
 import probe = require('./browser/watch.cjs');
 import type cdp from './cdp.cjs';
 
-interface Options extends pages.Options {out?:string;seconds?:string}
+interface Options extends pages.Options {out?:string;seconds?:string;prefs?:unknown;goal?:string}
 interface Frame {line:number;column:number;scriptId?:string;sourceHash?:string;functionHash?:string}
 interface Signal {kind:string;at:number;stack:Frame[];errorClass?:string}
 interface Entry {kind:string;at:number;arguments:number;messageHash?:string}
@@ -77,17 +78,19 @@ function sample(raw:unknown){
   return {trigger,steps,started:raw.started};
 }
 
-async function record(page:pages.Page,out:string,trigger:Signal,steps:Step[],tail:Entry[]){
+async function record(page:pages.Page,out:string,trigger:Signal,steps:Step[],tail:Entry[],keys:string[]=[],goal?:Parameters<typeof capsule.freeze>[3]){
   local.directory(out);
   const incident=local.save(path.join(out,'incident.json'),{schemaVersion:1,trigger,
     steps:steps.filter(step=>step.at<=Math.ceil(trigger.at)),console:tail.filter(entry=>entry.at<=Math.ceil(trigger.at)),
     timings:'page-wall-ms',classification:'symptom',stackCoordinates:'one-based'});
+  let checkpoint;
+  try{checkpoint=await capsule.freeze(page,path.join(out,'capsule.json'),keys,goal)}catch{}
   let screenshot;
   try{screenshot=await local.screenshot(page,path.join(out,'screenshot.png'))}catch{}
-  const status=screenshot?'captured':'partial';
+  const status=screenshot&&checkpoint?'captured':'partial';
   local.save(path.join(out,'manifest.json'),{schemaVersion:1,kind:'watch',status,documentHash:page.documentHash,
-    trigger:trigger.kind,incident,screenshot:screenshot??null,requiresPrivacyReview:true,automaticReplay:false});
-  if(!screenshot)throw local.fail('WATCH_INCOMPLETE');
+    trigger:trigger.kind,incident,capsule:checkpoint??null,screenshot:screenshot??null,requiresPrivacyReview:true,automaticReplay:false});
+  if(status!=='captured')throw local.fail('WATCH_INCOMPLETE');
   return {status:'captured' as const,trigger:trigger.kind,automaticReplay:false};
 }
 
@@ -96,13 +99,14 @@ async function run(o:Options,ready:(value:unknown)=>void){
   if(o.seconds!==undefined&&(!/^[1-9]\d{0,3}$/.test(o.seconds)||Number(o.seconds)>3600))throw local.fail('WATCH_SECONDS');
   const duration=Number(o.seconds??60)*1000;
   const out=local.fresh(o.out);
+  const keys=capsule.preferences(o.prefs);
   const log=trace();
   const wake=new AbortController();
   const notify:cdp.OnEvent=(method,params)=>{
     log.onEvent(method,params);
     if(log.incident)wake.abort();
   };
-  return pages.use(o,async page=>{
+  return capsule.withGoal(o,(options,goal)=>pages.use(options,async page=>{
     const objectGroup='watch-'+randomUUID();
     const invalid=()=>local.fail('WATCH_PROBE');
     const raw=await page.send('Runtime.evaluate',{expression:'('+probe.install.toString()+')('+duration+')',
@@ -131,7 +135,7 @@ async function run(o:Options,ready:(value:unknown)=>void){
         const current=sample(await read(false));
         const a=log.incident,b=current.trigger;
         const trigger=a&&(!b||a.at<=b.at||a.kind===b.kind)?a:b;
-        if(trigger)return await record(page,out,trigger,current.steps,log.tail);
+        if(trigger)return await record(page,out,trigger,current.steps,log.tail,keys,goal);
         if(stopped||performance.now()>=end)
           return {status:'quiet' as const,stoppedBy:stopped?'signal':'timer'};
       }
@@ -143,7 +147,7 @@ async function run(o:Options,ready:(value:unknown)=>void){
         if(!object(reply)||reply.stopped!==true)throw invalid();
       }finally{await page.send('Runtime.releaseObjectGroup',{objectGroup})}
     }
-  },{onDocumentEvent:notify});
+  },{onDocumentEvent:notify}));
 }
 const watch={run,record,trace};
 export = watch;

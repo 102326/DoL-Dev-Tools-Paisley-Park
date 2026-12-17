@@ -1,4 +1,4 @@
-// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=ecd75f3ec4574253b829f3c366392936348ee12ffa334d07f94de8e1c0fadd0d
+// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=5bbbdbafeea3da3c562b3214842a56531eaa2fc821905bcc0975940fa92011b2
 "use strict";
 const fs = require('node:fs');
 const path = require('node:path');
@@ -59,7 +59,10 @@ const usage = {
     source: `source --root ABS_SOURCE --file QUERY_JSON --out NEW_JSON [--revision REVIEWED_REF]
     Example QUERY_JSON: {"schemaVersion":1,"clues":[{"kind":"selector","value":"#passages"}]}
     Passage/widget/text/selector/event/symbol/path. Partial result exits 2. See schemas/source-find-query-v1.schema.json.`,
-    star: `star watch --target TARGET --test-environment yes --out NEW_DIR [--seconds 60]
+    star: `star freeze (--target TARGET | --goal DIR) --test-environment yes --out NEW_CAPSULE_JSON [--prefs theme,fontScale]
+  star jump (--target TARGET | --goal DIR) --test-environment yes --capsule ORIGINAL_JSON --out NEW_DIR
+    Same disposable document only. Render once, compare state and text. Unknown is never replayed.
+  star watch (--target TARGET | --goal DIR) --test-environment yes --out NEW_DIR [--seconds 60] [--prefs theme,fontScale]
     Wait 1..3600 s. Quiet 0 (no files), first incident 2 (private evidence), interrupted capture 1.`,
     inject: `inject --target TARGET --test-environment yes --css REVIEWED.css --out NEW_DIR
     [--asset LOCAL.webp|LOCAL.png] [--token NAME]   (CSS var(--NAME), default --ge-asset)
@@ -74,6 +77,7 @@ const usage = {
   play record --target TARGET --scope SELECTOR --milliseconds 1000 --out NEW_JSON
   play matrix --file REVIEWED_JSON --out NEW_DIR --test-environment yes [--plan]
   play start --file GOAL_JSON --target TARGET --out NEW_DIR --test-environment yes [--store ABS_SQLITE]
+    Optional --freeze NEW_CAPSULE_JSON on start / request / resume captures an idle decision.
   play step --goal DIR --test-environment yes [--file ACTION_JSON --intent INTENT] [--resume yes]
   play status --goal DIR [--format text|json]
   play request|propose|dispatch|resume|reconcile|checkpoint|cancel --goal DIR --test-environment yes
@@ -181,6 +185,16 @@ function errorMessage(value) {
     if (detail)
         return `[${detail.code} stage=${detail.stage}] ${detail.method ? 'method=' + detail.method + '; ' : ''}${detail.field ? 'field=' + detail.field + ': ' : ''}${detail.reason ? 'reason=' + detail.reason + '; ' : ''}${detail.hint}`;
     const known = {
+        CAPSULE_GOAL: ['star.goal', 'field=goal: Use the original idle decision with debug authority, no pending effects and a live lease. Check play status and preserve the original Store. Do not combine --goal and --target.'],
+        CAPSULE_PREFERENCES: ['star.preferences', 'field=prefs: Select distinct UI keys from theme,fontScale,fontSize,uiTheme,uiScale,colorScheme,highContrast,reducedMotion.'],
+        CAPSULE_INPUT: ['star.input', 'field=capsule: Use an original local 8.1 capsule up to 2 MiB.'],
+        CAPSULE_LIMIT: ['star.freeze', 'The private snapshot exceeds the local size limit. Use a smaller isolated rehearsal.'],
+        CAPSULE_DOCUMENT: ['star.identity', 'Use the exact original live document. A reload, new binding or changed runtime cannot inherit a capsule.'],
+        CAPSULE_INTEGRITY: ['star.integrity', 'The original live document did not authenticate this capsule. Do not edit or import checkpoint data.'],
+        CAPSULE_ENVIRONMENT: ['star.environment', 'Match the captured engine, story, viewport and environment on the original document.'],
+        CAPSULE_DIAGNOSTIC: ['star.input', 'This is diagnostic evidence only. Check its reason. No render attempted.'],
+        CAPSULE_UNSAFE: ['star.preflight', 'Check idle engine, state, save settings and storage on the disposable origin. Do not clear data or disable protection on real profiles.'],
+        CAPSULE_UNKNOWN: ['star.jump', 'Outcome unconfirmed. Preserve intent, live state and any readback. Do not retry or treat the result as failure.'],
         WATCH_SECONDS: ['star.watch', 'field=seconds: Provide a whole number of seconds from 1 to 3600.'],
         WATCH_PROBE: ['star.watch', 'Unable to validate the bound observer. Check target generation and document readiness.'],
         WATCH_INCOMPLETE: ['star.capture', 'Inspect the partial incident in the private output directory. Verify the original document and free space.'],
@@ -222,7 +236,7 @@ function errorMessage(value) {
         PLAYTEST_START_MISMATCH: ['game-session.propose', 'No comparable starting state. Check the original choice, Recipe and current scene before comparing routes.'],
         INVALID_CLI_ARGUMENTS: ['cli.parse', 'Unknown, duplicate or incomplete option; use --help. Supplied arguments omitted.'],
         UNSUPPORTED_CHECKPOINT_NAME: ['journey.validate', 'field=name: Action/Journey checkpoints do not accept name. See docs/ACTIONS.md.'],
-        CLI_OPTION_NOT_APPLICABLE: ['cli.validate', 'field=seconds: omit --seconds for this command. Use evidence --profile logcat, record or performance --deep for supported timed collection; see --help.'],
+        CLI_OPTION_NOT_APPLICABLE: ['cli.validate', 'field=seconds: omit --seconds here. Use star watch or evidence profiles logcat, record or performance --deep. See --help.'],
         CLI_WEB_PERFORMANCE_HOST: ['cli.validate', '--web-performance requires a Chrome host. For Android, omit it from evidence and use evidence --profile series --webview yes for WebView metrics.'],
         SKILL_TARGET_EXISTS: ['install.preflight', 'field=out: Existing target preserved. Select a target path that does not exist and is named dol-dev-tools-paisley-park; see docs/SKILL_INSTALL.md.'],
         INVALID_SKILL_TARGET: ['install.preflight', 'field=out: Select a target path that does not exist and is named dol-dev-tools-paisley-park; see docs/SKILL_INSTALL.md.'],
@@ -243,6 +257,30 @@ function write(out, source, data) {
     if (!out)
         throw new Error('Provide --out');
     fs.writeFileSync(out, JSON.stringify({ schemaVersion: 1, incidentId: randomUUID(), capturedAt: new Date().toISOString(), source, data: redact(data) }, null, 2), { flag: 'wx' });
+}
+function checkpointOut(value) {
+    if (value === undefined)
+        return;
+    return require('./lib/local-evidence.cjs').fresh(value);
+}
+async function withCheckpoint(result, goal, path) {
+    if (!path)
+        return result;
+    // The Goal operation has already run. Report that outcome even if the
+    // optional capsule cannot be made, so callers never repeat the operation.
+    let checkpoint = { status: 'unavailable', reason: 'no-safe-decision' };
+    if (result.status === 'active') {
+        try {
+            const capsule = require('./lib/capsule.cjs');
+            checkpoint = await capsule.run({ goal, 'test-environment': 'yes', out: path }, 'freeze');
+        }
+        catch {
+            checkpoint = { status: 'unavailable', reason: 'check-original-goal-and-output' };
+        }
+    }
+    if (checkpoint.status !== 'ready')
+        process.exitCode = 1;
+    return { ...result, capsule: checkpoint, automaticReplay: false };
 }
 async function main(args = process.argv.slice(2)) {
     const command = args.shift();
@@ -273,7 +311,7 @@ async function main(args = process.argv.slice(2)) {
         const body = usage[command];
         if (sub) {
             const names = command === 'host' ? ['start', 'pages', 'bind', 'inspect', 'android'] :
-                command === 'star' ? ['watch'] : command === 'play' ? ['observe', 'action', 'journey', 'record', 'matrix', 'start', 'step', ...sessions] : ['share', 'report', 'timeline', 'reference'];
+                command === 'star' ? ['freeze', 'jump', 'watch'] : command === 'play' ? ['observe', 'action', 'journey', 'record', 'matrix', 'start', 'step', ...sessions] : ['share', 'report', 'timeline', 'reference'];
             if (!names.includes(sub))
                 throw invalid();
         }
@@ -336,7 +374,8 @@ async function main(args = process.argv.slice(2)) {
             process.exitCode = 2;
     }
     else if (command === 'play' && sub && sessions.includes(sub)) {
-        const options = parse(args, ['--goal', '--file', '--test-environment', '--format']);
+        const options = parse(args, ['--goal', '--file', '--test-environment', '--format', ...(['request', 'resume'].includes(sub) ? ['--freeze'] : [])]);
+        const checkpoint = checkpointOut(options.freeze);
         options.operation = sub;
         if (options.format !== undefined && (options.operation !== 'status' || !['text', 'json'].includes(options.format)))
             throw Object.assign(Error('Invalid Session format'), { code: 'INVALID_CLI_ARGUMENTS' });
@@ -353,19 +392,20 @@ async function main(args = process.argv.slice(2)) {
                 error.cliOperation = options.operation;
             throw error;
         }
-        console.log(options.format === 'text' ? sessionSummary(result) : JSON.stringify(result, null, 2));
+        console.log(options.format === 'text' ? sessionSummary(result) : JSON.stringify(await withCheckpoint(result, options.goal, checkpoint), null, 2));
         if (['paused', 'exhausted', 'failed'].includes(result.status))
             process.exitCode = 1;
     }
     else if (command === 'play' && (sub === 'start' || sub === 'step')) {
         const goal = require('./lib/game-goal.cjs');
         let result;
-        const options = parse(args, sub === 'start' ? ['--file', '--target', '--out', '--test-environment', '--target-id', '--webview-socket', '--store'] : ['--goal', '--file', '--intent', '--test-environment', '--resume']);
+        const options = parse(args, sub === 'start' ? ['--file', '--target', '--out', '--test-environment', '--target-id', '--webview-socket', '--store', '--freeze'] : ['--goal', '--file', '--intent', '--test-environment', '--resume']);
         if (options.host !== undefined && options.host !== 'chrome' || options.host === undefined && options['host-file'] !== undefined)
             throw Object.assign(Error('Invalid host'), { code: 'PC_INPUT_INVALID' });
         if (options['test-environment'] !== 'yes')
             throw Error('Explicit test environment required');
         options.testEnvironment = true;
+        const checkpoint = checkpointOut(options.freeze);
         if (sub === 'start') {
             if (!options.file || fs.statSync(options.file).size > 65536)
                 throw Error('Provide bounded Goal request');
@@ -381,7 +421,7 @@ async function main(args = process.argv.slice(2)) {
             options.resume = options.resume === 'yes';
             result = await goal.advance(options.goal, options);
         }
-        console.log(JSON.stringify(result, null, 2));
+        console.log(JSON.stringify(await withCheckpoint(result, options.out, checkpoint), null, 2));
         if (['paused', 'exhausted', 'failed'].includes(result.status))
             process.exitCode = 1;
     }
@@ -550,8 +590,16 @@ async function main(args = process.argv.slice(2)) {
         if (result.stagingCleanup === 'retained-unknown')
             console.log('Temporary staging cleanup could not be confirmed; unknown leftovers were preserved. See docs/SKILL_INSTALL.md.');
     }
+    else if (command === 'star' && (sub === 'freeze' || sub === 'jump')) {
+        const options = parse(args, [...targetFlags, '--goal', '--out', '--test-environment', sub === 'freeze' ? '--prefs' : '--capsule']);
+        const capsule = require('./lib/capsule.cjs');
+        const result = await capsule.run(options, sub);
+        console.log(JSON.stringify(result));
+        if (result.status === 'diagnostic')
+            process.exitCode = 1;
+    }
     else if (command === 'star' && sub === 'watch') {
-        const options = parse(args, [...targetFlags, '--out', '--test-environment', '--seconds']);
+        const options = parse(args, [...targetFlags, '--goal', '--out', '--test-environment', '--seconds', '--prefs']);
         const watch = require('./lib/watch.cjs');
         const result = await watch.run(options, status => console.log(JSON.stringify(status)));
         console.log(JSON.stringify(result));

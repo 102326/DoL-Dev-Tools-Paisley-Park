@@ -203,10 +203,63 @@ class Runtime{
     return allowed;
   }
   saveEffect(e:Effect){this.db.prepare('INSERT INTO effects VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status,doc=excluded.doc').run(e.id,e.targetKey,e.sessionId,e.status,json(e))}
-  own(s:Session){this.assertResource(s);const lease=this.db.prepare('SELECT * FROM targets WHERE k=?').get(s.targetKey);if(!lease||lease.owner!==s.id||lease.generation!==s.bindingGeneration||(lease.until_ms as number)<=this.clock())throw Error('Target lease lost');this.db.prepare('UPDATE targets SET until_ms=? WHERE k=?').run(this.clock()+this.leaseMs,s.targetKey);return lease}
+  // A rehearsal is an explicit debug render, not a business receipt. Only
+  // an idle decision with no pending effects anywhere on this target can be
+  // checkpointed. Do not hold a SQLite transaction open over CDP.
+  private rehearsalPoint(s:Session){
+    this.assertResource(s);
+    const lease=this.db.prepare('SELECT * FROM targets WHERE k=?').get(s.targetKey);
+    const scope=s.config.scope??s.config.goal.scope;
+    if(s.machine.value!=='waitingDecision'||!s.decision||s.proposal||s.stopReason||s.goalSatisfied||
+       s.observationAttempt||s.reconciliationAttempt||s.starAttempt||s.reserved!==0||this.exhausted(s)||
+       (scope&&!scope.intents.includes('debug'))||!lease||lease.owner!==s.id||
+       lease.generation!==s.bindingGeneration||(lease.until_ms as number)<=this.clock()||
+       this.db.prepare("SELECT 1 FROM effects WHERE target_key=? AND status!='settled' LIMIT 1").get(s.targetKey))
+      throw Object.assign(Error('No safe rehearsal point'),{code:'CAPSULE_GOAL'});
+    return digest([s.id,s.bindingGeneration,s.revision,s.epoch,s.targetKey,s.decision.requestId,
+      s.resourceGeneration??null,s.nativeIdentity??null,s.actions,s.spent,s.deadline]);
+  }
+  rehearsal(id:string,revision?:number){
+    return this.transaction(()=>{
+      const s=this.load(id) as Session;
+      if(revision!==undefined&&s.revision!==revision)throw Object.assign(Error('Decision changed'),{code:'CAPSULE_GOAL'});
+      return this.rehearsalPoint(s);
+    });
+  }
+  beginRehearsal(id:string,expected:string,attempt:string){
+    return this.transaction(()=>{
+      const s=this.load(id) as Session;
+      if(this.rehearsalPoint(s)!==expected||!/^[a-f0-9-]{36}$/.test(attempt))
+        throw Object.assign(Error('Stale rehearsal point'),{code:'CAPSULE_GOAL'});
+      this.own(s);
+      this.invalidateMemory(s);
+      s.decision=null;s.proposal=null;s.actions++;s.revision++;
+      s.starAttempt=attempt;s.pauseReason='star-jump-unknown-inspect';
+      move(s,'PAUSE');this.save(s);
+    });
+  }
+  finishRehearsal(id:string,attempt:string,restored:boolean){
+    return this.transaction(()=>{
+      const s=this.load(id) as Session;
+      if(s.machine.value!=='paused'||!s.starAttempt||s.starAttempt!==attempt)
+        throw Object.assign(Error('Rehearsal ownership lost'),{code:'CAPSULE_UNKNOWN'});
+      delete s.starAttempt;
+      this.own(s);
+      s.pauseReason=restored?'star-restored-observe-again':'star-not-dispatched-observe-again';
+      s.revision++;this.save(s);
+    });
+  }
+  own(s:Session){if(s.starAttempt)throw Object.assign(Error('Inspect the pending rehearsal'),{code:'CAPSULE_UNKNOWN'});this.assertResource(s);const lease=this.db.prepare('SELECT * FROM targets WHERE k=?').get(s.targetKey);if(!lease||lease.owner!==s.id||lease.generation!==s.bindingGeneration||(lease.until_ms as number)<=this.clock())throw Error('Target lease lost');this.db.prepare('UPDATE targets SET until_ms=? WHERE k=?').run(this.clock()+this.leaseMs,s.targetKey);return lease}
   claim(s:Session,force=false){
     this.assertResource(s);
     const old=this.db.prepare('SELECT * FROM targets WHERE k=?').get(s.targetKey),now=this.clock();
+    if(s.starAttempt){
+      // A disconnected renderer cannot be assumed cancelled. Do not release
+      // the fence early. Only an explicit resume after lease expiry can take
+      // a new observation. Neither the old decision nor the action is reused.
+      if(!force||old&&(old.until_ms as number)>now)throw Object.assign(Error('Inspect the pending rehearsal'),{code:'CAPSULE_UNKNOWN'});
+      delete s.starAttempt;
+    }
     if(old&&old.owner!==s.id&&(old.until_ms as number)>now)throw Error('Target owned by another Session');
     const generation=old?(old.owner===s.id&&(old.until_ms as number)>now&&!force?old.generation as number:(old.generation as number)+1):1;
     this.db.prepare('INSERT INTO targets VALUES(?,?,?,?) ON CONFLICT(k) DO UPDATE SET owner=excluded.owner,generation=excluded.generation,until_ms=excluded.until_ms').run(s.targetKey,s.id,generation,now+this.leaseMs);

@@ -1,4 +1,4 @@
-// Generated from watch.cts by TypeScript 6.0.2; source-lf-sha256=0b0e5b342c1fe806cfc0c8445612ef3b404bf856892c0d7de25d702f8389125f
+// Generated from watch.cts by TypeScript 6.0.2; source-lf-sha256=21f765acd55fdf1d8f2fa8bd8cf8593adf94aac2dee822881f1c27e62c837e44
 "use strict";
 const path = require("node:path");
 const node_crypto_1 = require("node:crypto");
@@ -6,6 +6,7 @@ const promises_1 = require("node:timers/promises");
 const node_perf_hooks_1 = require("node:perf_hooks");
 const pages = require("./bound-page.cjs");
 const local = require("./local-evidence.cjs");
+const capsule = require("./capsule.cjs");
 const probe = require("./browser/watch.cjs");
 const object = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const index = (v) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
@@ -81,20 +82,25 @@ function sample(raw) {
     }
     return { trigger, steps, started: raw.started };
 }
-async function record(page, out, trigger, steps, tail) {
+async function record(page, out, trigger, steps, tail, keys = [], goal) {
     local.directory(out);
     const incident = local.save(path.join(out, 'incident.json'), { schemaVersion: 1, trigger,
         steps: steps.filter(step => step.at <= Math.ceil(trigger.at)), console: tail.filter(entry => entry.at <= Math.ceil(trigger.at)),
         timings: 'page-wall-ms', classification: 'symptom', stackCoordinates: 'one-based' });
+    let checkpoint;
+    try {
+        checkpoint = await capsule.freeze(page, path.join(out, 'capsule.json'), keys, goal);
+    }
+    catch { }
     let screenshot;
     try {
         screenshot = await local.screenshot(page, path.join(out, 'screenshot.png'));
     }
     catch { }
-    const status = screenshot ? 'captured' : 'partial';
+    const status = screenshot && checkpoint ? 'captured' : 'partial';
     local.save(path.join(out, 'manifest.json'), { schemaVersion: 1, kind: 'watch', status, documentHash: page.documentHash,
-        trigger: trigger.kind, incident, screenshot: screenshot ?? null, requiresPrivacyReview: true, automaticReplay: false });
-    if (!screenshot)
+        trigger: trigger.kind, incident, capsule: checkpoint ?? null, screenshot: screenshot ?? null, requiresPrivacyReview: true, automaticReplay: false });
+    if (status !== 'captured')
         throw local.fail('WATCH_INCOMPLETE');
     return { status: 'captured', trigger: trigger.kind, automaticReplay: false };
 }
@@ -105,6 +111,7 @@ async function run(o, ready) {
         throw local.fail('WATCH_SECONDS');
     const duration = Number(o.seconds ?? 60) * 1000;
     const out = local.fresh(o.out);
+    const keys = capsule.preferences(o.prefs);
     const log = trace();
     const wake = new AbortController();
     const notify = (method, params) => {
@@ -112,7 +119,7 @@ async function run(o, ready) {
         if (log.incident)
             wake.abort();
     };
-    return pages.use(o, async (page) => {
+    return capsule.withGoal(o, (options, goal) => pages.use(options, async (page) => {
         const objectGroup = 'watch-' + (0, node_crypto_1.randomUUID)();
         const invalid = () => local.fail('WATCH_PROBE');
         const raw = await page.send('Runtime.evaluate', { expression: '(' + probe.install.toString() + ')(' + duration + ')',
@@ -145,7 +152,7 @@ async function run(o, ready) {
                 const a = log.incident, b = current.trigger;
                 const trigger = a && (!b || a.at <= b.at || a.kind === b.kind) ? a : b;
                 if (trigger)
-                    return await record(page, out, trigger, current.steps, log.tail);
+                    return await record(page, out, trigger, current.steps, log.tail, keys, goal);
                 if (stopped || node_perf_hooks_1.performance.now() >= end)
                     return { status: 'quiet', stoppedBy: stopped ? 'signal' : 'timer' };
             }
@@ -162,7 +169,7 @@ async function run(o, ready) {
                 await page.send('Runtime.releaseObjectGroup', { objectGroup });
             }
         }
-    }, { onDocumentEvent: notify });
+    }, { onDocumentEvent: notify }));
 }
 const watch = { run, record, trace };
 module.exports = watch;

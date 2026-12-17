@@ -16,6 +16,8 @@
 | 本地投影与复查 | `evidence share`、`report`、`reference`、`timeline`。`audit --mode timeline` 采现场事件，`evidence timeline` 整理已有记录 |
 | 控件与布局 | `audit --mode` 后选择检查器、`overlay`、`viewport` 或 `leak`。视口实验需要绑定的测试页面和独占的中性指标设置 |
 | 查源码、安装、研发接手 | `source`、`install`、`project resume --receipt .`。旧回执的原始命令仅供追溯 |
+| 隔离样式实验 | [`inject`](PREVIEW.md) 和 [`audit --mode contact-sheet`](VIEWPORT.md) 分别检查热预览和布局 |
+| 捕获与回场 | [`star watch / freeze / jump`](STAR.md)。可用 `--goal` 联动原任务。执行前检查回场条件 |
 | 自由试玩与 GER | `play observe / action / journey / record / matrix`。持久目标使用 `play start` 和 `play status / resume / request / propose / dispatch / reconcile / checkpoint / cancel`，旧的单步执行用 `play step` |
 
 移除了固定房间路线、日程和活动脚本，普通导航不能把活动 payload 当成空链接。商店、穿戴、保存等已有专用见证只在原合同可核对时生效。动画拆帧和网络情景注入退出本版。历史研究保存在 Git 历史中。

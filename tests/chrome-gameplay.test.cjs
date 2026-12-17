@@ -37,3 +37,56 @@ test('receipt retirement selects the current Chrome context before its capacity 
  assert.deepEqual(r.receiptRetirements(current.id).map(e=>e.id),[expected]);
  assert.equal(r.receiptRetirements(old.id).length,64);
 });
+test('linked rehearsal fences same-Session takeover, stale decisions, replay and other target effects in real SQLite',t=>{
+ const f=fixture(t);
+ let now=1000;
+ const file=path.join(f.dir,'rehearsal.sqlite'),setup={provider,leaseMs:2000,clock:()=>now};
+ const first=new Runtime(file,setup),other=new Runtime(file,setup);
+ f.runtimes.push(first,other);
+ const session=first.start(f.target,config);
+ const scene={source:'isolated fixture receiver',revision:0,location:'Shop',choices:[{ref:'buy',kind:'buy',cost:40,risk:'normal',destination:'Shop'}]};
+ const id=session.id;
+ first.observe(id,scene);
+ const point=first.rehearsal(id),{randomUUID}=require('node:crypto'),attempt=randomUUID();
+ other.resume(id);other.observe(id,scene);
+ assert.throws(()=>first.beginRehearsal(id,point,attempt),{code:'CAPSULE_GOAL'});
+ const second=other.rehearsal(id);
+ first.beginRehearsal(id,second,attempt);
+ assert.throws(()=>other.beginRehearsal(id,second,randomUUID()),{code:'CAPSULE_GOAL'});
+ assert.throws(()=>other.resume(id),{code:'CAPSULE_UNKNOWN'});
+ assert.throws(()=>other.reserveObservation(id),{code:'CAPSULE_UNKNOWN'});
+ assert.throws(()=>other.finishRehearsal(id,randomUUID(),true),{code:'CAPSULE_UNKNOWN'});
+ assert.throws(()=>other.start(f.target,config),/owned/);
+ const pending=other.status(id);
+ assert.equal(pending.actions,1);assert.equal(pending.decision,null);
+ assert.equal(pending.pauseReason,'star-jump-unknown-inspect');
+ assert.equal(pending.machine.value,'paused');
+ assert.equal(pending.memoryNeedsReview,true);
+ assert.equal(pending.spent,0);assert.equal(pending.reserved,0);
+ now+=2001;
+ other.resume(id);
+ assert.equal(other.status(id).actions,1);
+ assert.throws(()=>first.finishRehearsal(id,attempt,true),{code:'CAPSULE_UNKNOWN'});
+ other.observe(id,scene);
+ const third=first.rehearsal(id);
+ const foreign={id:randomUUID(),sessionId:randomUUID(),targetKey:pending.targetKey,status:'dispatching',action:{kind:'buy'},reservedSpend:40};
+ other.saveEffect(foreign);
+ assert.throws(()=>first.beginRehearsal(id,third,randomUUID()),{code:'CAPSULE_GOAL'});
+ assert.deepEqual(first.effect(foreign.id),foreign);
+ assert.equal(first.status(id).actions,1);
+});
+
+test('closed budgets, expired identity and narrower Goal authority cannot admit rehearsals',t=>{
+ const f=fixture(t);let now=1;
+ const scene={source:'isolated fixture receiver',revision:0,location:'Shop',choices:[]};
+ for(const mode of ['expired','authority','budget']){
+   const r=new Runtime(path.join(f.dir,mode+'.sqlite'),{provider,clock:()=>now,leaseMs:5000});f.runtimes.push(r);
+   const scope={host:'chrome',workspace:f.dir,profileId:f.target.profileId,origin:f.target.origin,intents:['experiment'],dataDomain:'chrome-origin-storage'};
+   const {id}=r.start(f.target,{...config,...(mode==='authority'?{scope}:{}),budget:{...config.budget,timeoutMs:mode==='budget'?1000:30000}});
+   r.observe(id,scene);
+   if(mode==='expired')now+=5001;
+   if(mode==='budget')now+=1001;
+   assert.throws(()=>r.rehearsal(id),{code:'CAPSULE_GOAL'});
+   assert.equal(r.status(id).actions,0);
+ }
+});

@@ -97,7 +97,7 @@ test('unknown Session cancel failures expose stage without inventing a cause or 
   const result=run(['play','cancel','--goal','PRIVATE_GOAL','--test-environment','yes'],['-r',shim]);
   assert.equal(result.status,1);assert.match(result.stderr,/COMMAND_FAILED stage=game-session.cancel/);assert.match(result.stderr,/cause unknown/);assert.equal(result.stderr.includes('PRIVATE'),false);
 });
-test('seconds help and validation match the controlled evidence boundary without device I/O',t=>{
+test('seconds is restricted to timed evidence and star watch without device I/O',t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'paisley-seconds-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const shim=path.join(root,'boundary.cjs');
   fs.writeFileSync(shim,`require(${JSON.stringify(require.resolve('../scripts/lib/evidence.cjs'))}).evidence=async options=>{console.log('BOUNDARY:'+JSON.stringify({profile:options.profile,logcatSeconds:options.logcatSeconds,recordSeconds:options.recordSeconds,deepSeconds:options.deepSeconds}));return {status:'complete',steps:[],completed:[]}};`);
@@ -112,8 +112,15 @@ test('seconds help and validation match the controlled evidence boundary without
     assert.deepEqual(JSON.parse(r.stdout.split('\n').find(v=>v.startsWith('BOUNDARY:')).slice(9)),expected);
   }
   const help=run(['--help','all']);assert.equal(help.status,0);
-  for(const line of help.stdout.split('\n').filter(v=>v.includes('--seconds'))) {
-    assert.match(line,/--profile (?:record|logcat|performance --deep)/);
+  const timed=help.stdout.split('\n').filter(v=>v.includes('--seconds'));
+  assert.equal(timed.length,4);
+  for(const line of timed)assert.match(line,/^  (?:evidence --profile (?:record|logcat|performance --deep)|star watch )/);
+  assert.match(help.stdout,/star watch .*\[--seconds 60\]/);
+  for(const sub of ['freeze','jump']){
+    const rejected=run(['star',sub,'--seconds','PRIVATE_SECONDS',...common]);
+    assert.equal(rejected.status,1);
+    assert.match(rejected.stderr,/CLI_OPTION_NOT_APPLICABLE/);
+    assert.doesNotMatch(rejected.stderr,/PRIVATE/);
   }
   assert.match(help.stdout,/logcat --target.*\[--seconds N\]/);assert.match(help.stdout,/record --target.*\[--seconds N\]/);
 });
