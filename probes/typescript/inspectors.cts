@@ -11,7 +11,7 @@ declare namespace browserInspectors {
  interface StorageResult {schemaVersion:number;source:string;local:StorageSection|null;session:StorageSection|null;indexedDB:IndexedSection|null;content:string}
 }
 interface ProbeElement extends Element {labels?:NodeListOf<HTMLLabelElement>|null;hidden?:HTMLElement['hidden'];tabIndex?:number;disabled?:boolean}
-function inspect(mode:browserInspectors.Mode, scope:string|undefined) {
+function inspect(mode:browserInspectors.Mode, scope:string|undefined, sheet=false) {
   if (typeof scope !== 'string' || !scope || scope.length > 256) throw new Error('Invalid scope');
   const roots = document.querySelectorAll<ProbeElement>(scope);
   if (mode === 'selector-health') {
@@ -107,6 +107,27 @@ function inspect(mode:browserInspectors.Mode, scope:string|undefined) {
       if(box.width>0&&box.height>0&&typeof innerWidth==='number'&&typeof innerHeight==='number'&&x>=0&&y>=0&&x<innerWidth&&y<innerHeight&&typeof document.elementFromPoint==='function'){
         const hit=document.elementFromPoint(x,y);entry.centerHitWithinNode=hit?hit===node||typeof node.contains==='function'&&node.contains(hit):null;
       }
+      // A sheet is a passive view. Never scroll, focus or click to test reachability.
+      if(sheet&&entry.semanticControl&&!entry.disabled&&!entry.hidden&&box.width>0&&box.height>0&&
+         !node.closest('[inert]')&&(!node.checkVisibility||node.checkVisibility({opacityProperty:true,visibilityProperty:true}))){
+        let hard=false,scroll=false;
+        for(let parent=node.parentElement;parent&&parent!==document.documentElement;parent=parent.parentElement){
+          const css=getComputedStyle(parent);
+          if(css.overflowX==='visible'&&css.overflowY==='visible')continue;
+          const r=parent.getBoundingClientRect();
+          const left=r.left+parent.clientLeft,top=r.top+parent.clientTop;
+          const clip=(how:string,exceeds:boolean)=>{
+            if(!exceeds)return;
+            if(how==='hidden'||how==='clip')hard=true;
+            if(how==='auto'||how==='scroll')scroll=true;
+          };
+          clip(css.overflowX,box.x<left-1||box.x+box.width>left+parent.clientWidth+1);
+          clip(css.overflowY,box.y<top-1||box.y+box.height>top+parent.clientHeight+1);
+        }
+        const outside=box.x<0||box.y<0||box.x+box.width>innerWidth||box.y+box.height>innerHeight;
+        entry.review=hard?'clipped':scroll?'scroll':outside?'outside':
+          entry.centerHitWithinNode===false?'centerMiss':entry.centerHitWithinNode?'hit':'unknown';
+      }
     }
     nodes.push(entry);
     for (let i = 0; i < node.children.length; i++) {
@@ -132,6 +153,11 @@ function inspect(mode:browserInspectors.Mode, scope:string|undefined) {
   if (mode === 'overlays') result.globalOrder = 'unknown';
   if (mode === 'accessibility') result.contrastBasis = 'computed opaque color pair only; images, gradients and compositing not inspected; rendered contrast unverified';
   if (mode === 'ownership') result.attribution = 'unknown without explicit integration';
+  if(mode==='hitboxes'&&sheet){
+    // Keep only structural addresses and geometry. Skip pairwise intersections.
+    result.nodes=nodes.filter(n=>n.review!==undefined);
+    return result;
+  }
   if (mode === 'hitboxes') {
     const intersections = [];
     for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {

@@ -61,3 +61,53 @@ test('an unchangeable inline root size is partial, leaves the baseline intact an
   assert.deepEqual(await evaluate('[innerWidth,innerHeight]'),before);
   assert.equal(await evaluate('document.querySelectorAll("[data-ge-preview]").length'),0);
 });
+
+test('nine cells distinguish blocked centers, clipped buttons and normal scrolling without horizontal excess',options,async t=>{
+  const page=`<!doctype html><style>
+    body{margin:0;font:1rem system-ui}a,button{display:block;height:32px;width:100px}
+    section{position:relative;margin:10px;width:200px}
+    #scroll{overflow:auto;height:42px}#scroll button{margin-top:90px}
+    #below{margin-top:110vh}
+    @media(max-width:420px){#clip{overflow:hidden;width:64px}aside{position:absolute;inset:0;background:#b34}}
+  </style>
+  <section id="clip"><button>PRIVATE_LABEL</button></section>
+  <section><a class="link-internal">PRIVATE_LINK</a><aside></aside></section>
+  <section id="scroll"><button>Scroll to me</button></section>
+  <button hidden style="display:none">Hidden</button><button id="below">Below</button>`;
+  const f=await browser(t,page);
+  const before=await f.evaluate('[innerWidth,innerHeight,scrollY,document.querySelector("#scroll").scrollTop]');
+  const result=f.run([...cmd,...f.isolated,'--exclusive-metrics','yes','--out',f.file('cases')]);
+  const summary=JSON.parse(result.stdout),report=json(f.file('cases','manifest.json'));
+  assert.equal(summary.status,'complete');
+  assert.deepEqual(summary.review,['phone-100','phone-120','phone-150']);
+  assert.equal(summary.scrolledOrOutside,9);
+  assert.equal(summary.limited,0);
+  assert.equal(report.observedViewportRestored,true);
+  assert.doesNotMatch(JSON.stringify([summary,report]),/PRIVATE_/);
+  for(const p of report.profiles)for(const r of p.samples){
+    const count=p.name==='phone'?1:0;
+    assert.equal(r.overflowPx,0);
+    assert.equal(r.controls.checked,4);
+    assert.equal(r.controls.clipped,count);
+    assert.equal(r.controls.centerMiss,count);
+    assert.equal(r.controls.scroll,1);
+    assert.equal(r.controls.outside,1);
+    assert.equal(r.controls.truncated,false);
+    assert.equal(r.controls.changed,false);
+    assert.equal(r.controls.details.length,2+2*count);
+    assert.deepEqual(r.controls.details.map(d=>d.reason).sort(),(count?['clipped','centerMiss','outside','scroll']:['outside','scroll']).sort());
+  }
+  assert.deepEqual(await f.evaluate('[innerWidth,innerHeight,scrollY,document.querySelector("#scroll").scrollTop]'),before);
+});
+
+test('a bounded sheet discloses unseen controls even when all nine images succeed',options,async t=>{
+  const f=await browser(t,'<!doctype html><main>'+('<span>item</span>'.repeat(203))+'<button>outside budget</button></main>');
+  const result=f.run([...cmd,...f.isolated,'--exclusive-metrics','yes','--out',f.file('limited')]);
+  const summary=JSON.parse(result.stdout);
+  assert.equal(summary.status,'complete');assert.equal(summary.limited,9);
+  const report=json(f.file('limited','manifest.json'));
+  for(const p of report.profiles)for(const r of p.samples){
+    assert.equal(r.controls.checked,0);assert.equal(r.controls.truncated,true);
+  }
+  assert.equal(report.observedViewportRestored,true);
+});

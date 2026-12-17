@@ -1,4 +1,4 @@
-// Generated from viewport.cts by TypeScript 6.0.2; source-lf-sha256=ed25cd5bcbd96d607f0173f4d54976608b851f160508ca5a45efc0002f525268
+// Generated from viewport.cts by TypeScript 6.0.2; source-lf-sha256=b7edce36a4d223365cd2f7a21137999f93e85aadd784e8b98498fd8748a13169
 "use strict";
 const local = require("./local-evidence.cjs");
 const fs = require('node:fs'), path = require('node:path'), { createHash, randomUUID } = require('node:crypto');
@@ -76,7 +76,7 @@ async function run(options, loaded, overrides = {}) {
     }
     catch (error) {
         const code = error?.code;
-        report.reason = code && ['SHEET_SCALE', 'SHEET_VIEWPORT', 'SHEET_CLEANUP', 'PC_DOCUMENT_CHANGED', 'ANDROID_DOCUMENT_CHANGED'].includes(code)
+        report.reason = code && ['SHEET_SCALE', 'SHEET_CONTROLS', 'SHEET_VIEWPORT', 'SHEET_CLEANUP', 'PC_DOCUMENT_CHANGED', 'ANDROID_DOCUMENT_CHANGED'].includes(code)
             ? code : dispatched ? 'viewport-collection-failed; remote changes may have occurred' : 'viewport-session-unavailable';
         report.status = report.profiles.some(p => p.status === 'complete' || p.artifacts.length) ? 'partial' : 'failed';
     }

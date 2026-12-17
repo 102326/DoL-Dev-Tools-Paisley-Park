@@ -1,4 +1,4 @@
-// Generated from inspectors.cts by TypeScript 6.0.2; source-lf-sha256=0a6ff0fe65482ee460bb4bfba82713a943e5385e9344807cb73cca07d714b925
+// Generated from inspectors.cts by TypeScript 6.0.2; source-lf-sha256=b02af3712a3b788580e8a7757ab279474b29b6bdc94443008e3086de53de7fa9
 declare namespace browserInspectors {
     type Mode = 'selector-health' | 'accessibility' | 'overlays' | 'scroll' | 'ownership' | 'hitboxes';
     type Status = 'available' | 'partial' | 'unsupported' | 'timeout' | 'changed-during-inspection';
@@ -63,7 +63,7 @@ declare namespace browserInspectors {
         content: string;
     }
 }
-declare function inspect(mode: browserInspectors.Mode, scope: string | undefined): browserInspectors.Metadata | {
+declare function inspect(mode: browserInspectors.Mode, scope: string | undefined, sheet?: boolean): browserInspectors.Metadata | {
     schemaVersion: number;
     source: string;
     count: number;

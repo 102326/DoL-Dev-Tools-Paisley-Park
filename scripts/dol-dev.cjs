@@ -1,4 +1,4 @@
-// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=909d050a9b4953c2739475ab28e6eeec869191316d0167be7022302e05579bc7
+// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=66de6a2bbffe1449f6d9e9d726a9508e5838aed59a622c1e3a1291bdba70adfb
 "use strict";
 const fs = require('node:fs');
 const path = require('node:path');
@@ -225,6 +225,7 @@ function errorMessage(value) {
         WATCH_INCOMPLETE: ['star.capture', 'Inspect the partial incident in the private output directory. Verify the original document and free space.'],
         TEST_ONLY: ['target.authority', 'Use an authorized isolated test target with --test-environment yes. Android requires an explicit --target-id.'],
         OUTPUT_PARENT: ['cli.output', 'Create a writable parent for the new --out path. Existing files are never replaced.'],
+        SHEET_CONTROLS: ['audit.contact-sheet', 'Check the selected page. Control measurements were incomplete. Inspect the partial manifest.'],
         SHEET_SCALE: ['audit.font', 'The page did not hold the requested root font size. Review root styles and the partial manifest.'],
         SHEET_VIEWPORT: ['audit.viewport', 'Observed viewport or screenshot dimensions differ from the request. Review the partial matrix.'],
         SHEET_CLEANUP: ['audit.cleanup', 'Font cleanup or measurement is unconfirmed. Preserve the original document and inspect the affected cell.'],
@@ -670,8 +671,8 @@ async function main(args = process.argv.slice(2)) {
             requireOnly(['test-environment', 'exclusive-metrics', 'plan']);
             if (options.endpoint !== undefined)
                 throw invalid('INVALID_TARGET');
-            const report = await require('./lib/contact-sheet.cjs').run(options);
-            console.log(JSON.stringify({ status: report.status, sheet: report.sheet?.filename, profiles: report.profiles.length, scales: report.fontScales }));
+            const contact = require('./lib/contact-sheet.cjs');
+            console.log(JSON.stringify(contact.summary(await contact.run(options))));
             return;
         }
         if (mode === 'viewport') {

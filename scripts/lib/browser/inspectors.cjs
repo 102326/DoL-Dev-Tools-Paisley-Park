@@ -1,6 +1,6 @@
-// Generated from inspectors.cts by TypeScript 6.0.2; source-lf-sha256=0a6ff0fe65482ee460bb4bfba82713a943e5385e9344807cb73cca07d714b925
+// Generated from inspectors.cts by TypeScript 6.0.2; source-lf-sha256=b02af3712a3b788580e8a7757ab279474b29b6bdc94443008e3086de53de7fa9
 "use strict";
-function inspect(mode, scope) {
+function inspect(mode, scope, sheet = false) {
     if (typeof scope !== 'string' || !scope || scope.length > 256)
         throw new Error('Invalid scope');
     const roots = document.querySelectorAll(scope);
@@ -124,6 +124,31 @@ function inspect(mode, scope) {
                 const hit = document.elementFromPoint(x, y);
                 entry.centerHitWithinNode = hit ? hit === node || typeof node.contains === 'function' && node.contains(hit) : null;
             }
+            // A sheet is a passive view. Never scroll, focus or click to test reachability.
+            if (sheet && entry.semanticControl && !entry.disabled && !entry.hidden && box.width > 0 && box.height > 0 &&
+                !node.closest('[inert]') && (!node.checkVisibility || node.checkVisibility({ opacityProperty: true, visibilityProperty: true }))) {
+                let hard = false, scroll = false;
+                for (let parent = node.parentElement; parent && parent !== document.documentElement; parent = parent.parentElement) {
+                    const css = getComputedStyle(parent);
+                    if (css.overflowX === 'visible' && css.overflowY === 'visible')
+                        continue;
+                    const r = parent.getBoundingClientRect();
+                    const left = r.left + parent.clientLeft, top = r.top + parent.clientTop;
+                    const clip = (how, exceeds) => {
+                        if (!exceeds)
+                            return;
+                        if (how === 'hidden' || how === 'clip')
+                            hard = true;
+                        if (how === 'auto' || how === 'scroll')
+                            scroll = true;
+                    };
+                    clip(css.overflowX, box.x < left - 1 || box.x + box.width > left + parent.clientWidth + 1);
+                    clip(css.overflowY, box.y < top - 1 || box.y + box.height > top + parent.clientHeight + 1);
+                }
+                const outside = box.x < 0 || box.y < 0 || box.x + box.width > innerWidth || box.y + box.height > innerHeight;
+                entry.review = hard ? 'clipped' : scroll ? 'scroll' : outside ? 'outside' :
+                    entry.centerHitWithinNode === false ? 'centerMiss' : entry.centerHitWithinNode ? 'hit' : 'unknown';
+            }
         }
         nodes.push(entry);
         for (let i = 0; i < node.children.length; i++) {
@@ -158,6 +183,11 @@ function inspect(mode, scope) {
         result.contrastBasis = 'computed opaque color pair only; images, gradients and compositing not inspected; rendered contrast unverified';
     if (mode === 'ownership')
         result.attribution = 'unknown without explicit integration';
+    if (mode === 'hitboxes' && sheet) {
+        // Keep only structural addresses and geometry. Skip pairwise intersections.
+        result.nodes = nodes.filter(n => n.review !== undefined);
+        return result;
+    }
     if (mode === 'hitboxes') {
         const intersections = [];
         for (let i = 0; i < nodes.length; i++)

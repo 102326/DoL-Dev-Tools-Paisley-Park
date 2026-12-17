@@ -6,7 +6,14 @@ declare namespace viewportAPI {
  interface Loaded {plan:unknown;sha256:string}
  interface Options {out:string;plan?:boolean;endpoint?:string;targetId?:unknown;testEnvironment?:boolean;exclusiveMetrics?:boolean}
  type Client=Pick<cdp.Client,'send'|'evaluate'|'close'>;
+ type ReviewReason='centerMiss'|'clipped'|'scroll'|'outside';
+ interface Controls {
+   checked:number;clipped:number;centerMiss:number;scroll:number;outside:number;
+   unknown:number;truncated:boolean;changed:boolean;
+   details:{address:string;reason:ReviewReason;rect:number[]}[];
+ }
  interface FontSample {
+   controls?:Controls;
    percent:number;requestedRootPx:number;status:'pending'|'complete'|'failed';cleanup:'none'|'unknown'|'restored';
    width?:number;height?:number;rootPx?:number;bodyPx?:number;overflowPx?:number;filename?:string;sha256?:string;
  }
@@ -66,7 +73,7 @@ async function run(options:viewportAPI.Options,loaded:viewportAPI.Loaded,overrid
   report.status='complete';
  }catch(error){
   const code=(error as {code?:string}|null)?.code;
-  report.reason=code&&['SHEET_SCALE','SHEET_VIEWPORT','SHEET_CLEANUP','PC_DOCUMENT_CHANGED','ANDROID_DOCUMENT_CHANGED'].includes(code)
+  report.reason=code&&['SHEET_SCALE','SHEET_CONTROLS','SHEET_VIEWPORT','SHEET_CLEANUP','PC_DOCUMENT_CHANGED','ANDROID_DOCUMENT_CHANGED'].includes(code)
     ?code:dispatched?'viewport-collection-failed; remote changes may have occurred':'viewport-session-unavailable';
   report.status=report.profiles.some(p=>p.status==='complete'||p.artifacts!.length)?'partial':'failed';
  }finally{
