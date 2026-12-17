@@ -1,4 +1,4 @@
-// Generated from contact-sheet.cts by TypeScript 6.0.2; source-lf-sha256=1d6acb463b7302ec9dcf10f8467619e8613e8013c3712acd3ddec9259fc614eb
+// Generated from contact-sheet.cts by TypeScript 6.0.2; source-lf-sha256=ba9c305a194884025b898ab6ba16d2dc81ca0c8cf142db814b54371b4ce91ec0
 "use strict";
 const path = require("node:path");
 const node_child_process_1 = require("node:child_process");
@@ -44,7 +44,7 @@ function render(dir, entries) {
         throw fail(entries ? 'SHEET_COMPOSE' : 'SHEET_PILLOW');
     return result.stdout;
 }
-function sheet(out, page) {
+function sheet(out, page, check) {
     return {
         scales, documentHash: page?.documentHash,
         async sample(entry, save) {
@@ -53,6 +53,7 @@ function sheet(out, page) {
             const base = await measure(page, entry);
             entry.samples = [];
             for (const percent of scales) {
+                await check?.();
                 const requestedRootPx = base.rootPx * percent / 100;
                 const sample = { percent, requestedRootPx, status: 'pending', cleanup: 'none' };
                 entry.samples.push(sample);
@@ -115,6 +116,13 @@ function sheet(out, page) {
         }
     };
 }
+function preflight(out) { render(path.dirname(out)); }
+async function onPage(page, out, check) {
+    const report = await viewport.run({ out, testEnvironment: true, exclusiveMetrics: true }, { plan, sha256: pages.digest(plan) }, { bound: page, sheet: sheet(out, page, check) });
+    if (report.status !== 'complete')
+        throw fail(report.reason?.startsWith('SHEET_') ? report.reason : 'SHEET_INCOMPLETE');
+    return report;
+}
 async function run(o) {
     const out = local.fresh(o.out), loaded = { plan, sha256: pages.digest(plan) };
     if (o.plan)
@@ -123,11 +131,8 @@ async function run(o) {
         throw fail('TEST_ONLY');
     if (o.endpoint !== undefined || o.host !== 'chrome' && !o['target-id'])
         throw fail('INVALID_TARGET');
-    render(path.dirname(out));
-    const report = await pages.use(o, page => viewport.run({ out, testEnvironment: true, exclusiveMetrics: true }, loaded, { bound: page, sheet: sheet(out, page) }), { allowMetrics: true });
-    if (report.status !== 'complete')
-        throw fail(report.reason?.startsWith('SHEET_') ? report.reason : 'SHEET_INCOMPLETE');
-    return report;
+    preflight(out);
+    return pages.use(o, page => onPage(page, out), { allowMetrics: true });
 }
-const contact = { run };
+const contact = { run, onPage, preflight };
 module.exports = contact;

@@ -1,4 +1,4 @@
-// Generated from capsule.cts by TypeScript 6.0.2; source-lf-sha256=c125a3727141b6aa959c3ed4aeb70a1cda6d9b9c76573103cc1334d3aec9500b
+// Generated from capsule.cts by TypeScript 6.0.2; source-lf-sha256=8210a6e2e344d946a0ece9b8225ba97f956cca2e1ccfa641f0b7a6899a26f1c5
 "use strict";
 // This function runs in the bound main world. The page is an authorized
 // rehearsal, not a sandbox. Do not call Save, clear a Store or render on read.
@@ -117,7 +117,7 @@ function handle() {
             return fail('state-too-large');
         return { status: 'ready', snapshot, visible, signature };
     }
-    return async function request(input) {
+    async function request(input) {
         const started = performance.now();
         try {
             let pin = Object.getOwnPropertyDescriptor(document, key)?.value;
@@ -250,7 +250,38 @@ function handle() {
         catch {
             return fail('unsupported-state');
         }
-    };
+    }
+    // The ordinary Action guard runs synchronously in this same CDP handle.
+    // It can only reserve the current inspected turn. A lost acknowledgement
+    // leaves the same pending marker as an interrupted stage or jump.
+    function beginAction(attempt, keys, receiptKey, node, kind) {
+        try {
+            const pin = Object.getOwnPropertyDescriptor(document, key)?.value;
+            const sc = host.SugarCube;
+            if (!attempt || !inspected || !pin || pin.retired || pin.goalOnly || pin.pending || !sameDocument() ||
+                !sc || Object.hasOwn(window, receiptKey))
+                return false;
+            // web-input may still reject the receiver after the semantic check.
+            if (kind === 'web-input' && (!(node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement) ||
+                node.readOnly || node instanceof HTMLInputElement && ['password', 'file', 'hidden', 'button', 'submit', 'radio', 'checkbox'].includes(node.type)))
+                return false;
+            const { State, Engine } = sc;
+            const fns = [sc, sc.Story, State, Engine, State.marshalForSave, State.unmarshalForSave, Engine.show, Engine.isIdle, Engine.play, sc.Story.has];
+            if (pin.functions.some((f, i) => f !== fns[i]))
+                return false;
+            const observed = capture(sc, keys);
+            if (observed.status !== 'ready' || observed.signature !== inspected || pin.pending || pin.retired ||
+                !sameDocument() || Object.hasOwn(window, receiptKey))
+                return false;
+            inspected = undefined;
+            pin.pending = attempt;
+            return true;
+        }
+        catch {
+            return false;
+        }
+    }
+    return Object.assign(request, { beginAction });
 }
 const capsule = { handle };
 module.exports = capsule;

@@ -25,7 +25,7 @@ function preferences(raw:unknown){
 function signature(secret:string,body:Data){
   return createHmac('sha256',Buffer.from(secret,'hex')).update(JSON.stringify(body)).digest('hex');
 }
-async function handle<T>(page:pages.Page,run:(call:Command)=>Promise<T>){
+async function handle<T>(page:pages.Page,run:(call:Command,objectId:string)=>Promise<T>){
   const objectGroup='star-'+randomUUID();
   const remote=await page.send('Runtime.evaluate',{expression:'('+probe.handle.toString()+')()',returnByValue:false,objectGroup}) as {result?:{objectId?:unknown};exceptionDetails?:unknown};
   const objectId=remote?.result?.objectId;
@@ -39,7 +39,7 @@ async function handle<T>(page:pages.Page,run:(call:Command)=>Promise<T>){
       const reply=response.result?.value;
       if(response.exceptionDetails||!object(reply))throw fail('CAPSULE_UNSAFE');
       return reply;
-    });
+    },objectId);
   }catch(error){primary=true;throw error}
   finally{
     try{await page.send('Runtime.releaseObjectGroup',{objectGroup})}
@@ -122,17 +122,23 @@ function read(file:unknown){
   const keys=preferences(names.length?names.join(','):undefined);
   return {body,seal,snapshot,keys};
 }
-async function jump(page:pages.Page,out:string,stored:ReturnType<typeof read>,owner?:Goal){
+async function preflight(page:pages.Page,stored:ReturnType<typeof read>,owner?:Goal,call?:Command):Promise<ReturnType<typeof checked>>{
   const {body,seal,snapshot,keys}=stored;
   if(pages.digest(body.goal??null)!==pages.digest(owner?.binding??null))throw fail('CAPSULE_GOAL');
   if(body.host!==page.host||body.documentHash!==page.documentHash)throw fail('CAPSULE_DOCUMENT');
   await checkGoal(owner);
+  if(!call)return handle(page,raw=>preflight(page,stored,owner,input=>raw({...input,linked:!!owner})));
+  const before=checked(await observation(call,{mode:'inspect',keys}));
+  if(!timingSafeEqual(Buffer.from(signature(before.secret,body),'hex'),Buffer.from(seal,'hex')))throw fail('CAPSULE_INTEGRITY');
+  if(before.snapshot.story!==snapshot.story||before.snapshot.engine!==snapshot.engine||
+     pages.digest(before.snapshot.environment)!==pages.digest(snapshot.environment))throw fail('CAPSULE_ENVIRONMENT');
+  return before;
+}
+async function jump(page:pages.Page,out:string,stored:ReturnType<typeof read>,owner?:Goal){
+  const {body,keys,snapshot}=stored;
   return handle(page,async raw=>{
     const call:Command=input=>raw({...input,linked:!!owner});
-    const before=checked(await observation(call,{mode:'inspect',keys}));
-    if(!timingSafeEqual(Buffer.from(signature(before.secret,body),'hex'),Buffer.from(seal,'hex')))throw fail('CAPSULE_INTEGRITY');
-    if(before.snapshot.story!==snapshot.story||before.snapshot.engine!==snapshot.engine||
-       pages.digest(before.snapshot.environment)!==pages.digest(snapshot.environment))throw fail('CAPSULE_ENVIRONMENT');
+    const before=await preflight(page,stored,owner,call);
     const attempt=randomUUID();
     const expectedHash=pages.digest(snapshot);
     const meta={schemaVersion:1,kind:'star-jump',attempt,documentHash:page.documentHash,capsuleId:body.id,
@@ -190,5 +196,5 @@ async function run(o:Options,mode:'freeze'|'jump'){
   return withGoal(o,(options,goal)=>pages.use(options,page=>jump(page,out,stored,goal)));
 }
 
-const capsule={run,freeze,preferences,read,jump,withGoal,handle,observation,checked,seal};
+const capsule={run,freeze,preflight,preferences,read,jump,withGoal,handle,observation,checked,seal};
 export = capsule;

@@ -91,6 +91,9 @@ const usage={
     Net state changes for bound web actions. Review coverage in state-diff.json or step-N-state-diff.json.
     Chrome single actions include diff.json. Optional --scope SELECTOR and --probe ABS_REVIEWED_JS.
     Android protected steps use --authorization-file SCOPE_JSON --store ORIGINAL_SQLITE. No automatic replay.
+  play smoke --file CASES_JSON --target TARGET --test-environment yes --out NEW_DIR [--exclusive-metrics yes]
+    Offline: play smoke --plan --file CASES_JSON --out NEW_DIR. See docs/SMOKE.md.
+    Arm watch before each entry. Stop at the first failure. Never repeat an uncertain action.
   play record --target TARGET --scope SELECTOR --milliseconds 1000 --out NEW_JSON
   play matrix --file REVIEWED_JSON --out NEW_DIR --test-environment yes [--plan]
   play start --file GOAL_JSON --target TARGET --out NEW_DIR --test-environment yes [--store ABS_SQLITE]
@@ -178,10 +181,22 @@ function snapshotHint(steps:unknown[]) {
   return flags.join(' ');
 }
 function errorMessage(value:unknown) {
-  const error=value as {code?:unknown;cliOperation?:unknown}|null;
+  const error=value as {code?:unknown;cliOperation?:unknown;caseIndex?:number;caseField?:string}|null;
   const detail = (require('./lib/diagnostics.cjs') as typeof import('./lib/diagnostics.cjs')).describe(error);
   if (detail) return `[${detail.code} stage=${detail.stage}] ${detail.method?'method='+detail.method+'; ':''}${detail.field?'field='+detail.field+': ':''}${detail.reason?'reason='+detail.reason+'; ':''}${detail.hint}`;
   const known:Record<string,[string,string]>={
+    SMOKE_FILE:['smoke.input','field=file: review cases and reference local JSON files below the plan directory. Use relative paths with forward slashes.'],
+    SMOKE_PLAN:['smoke.plan','field=cases: review unique names, stage or capsule, paths, web action and a checkable outcome. See docs/SMOKE.md.'],
+    SMOKE_METRICS:['smoke.sheet','Use --exclusive-metrics yes only for plans with a sheet on a disposable, exclusively controlled page.'],
+    SMOKE_SIGNAL:['smoke.wait','field=waitFor: check the selector and one unambiguous business signal.'],
+    SMOKE_ALREADY:['smoke.baseline','Outcome already satisfied. Choose a meaningful change or a different starting point. Action withheld.'],
+    SMOKE_REJECTED:['smoke.action','Action withheld. Inspect the selector, turn, target and isolation settings before proceeding.'],
+    SMOKE_WAIT:['smoke.wait','Business signal timed out or disappeared. Inspect case evidence and the current page without replay.'],
+    SMOKE_UNKNOWN:['smoke.dispatch','Inspect the original document, intent and independent readback. Preserve pending effects. Never replay.'],
+    SMOKE_UNEXPECTED:['smoke.check','Check unexpected paths in the case state diff. Later cases were not run.'],
+    SMOKE_EXPECT:['smoke.check','Check zero-based unmet indices against the reviewed expect values. Do not assume the action succeeded.'],
+    SMOKE_INCIDENT:['smoke.watch','Inspect the incident and the original entry separately. No more cases dispatched.'],
+    SMOKE_CAPTURE:['smoke.evidence','Check the last step and original page. Preserve incomplete evidence and do not replay.'],
     CANVAS_MODEL:['audit.canvas','field=model: choose a data path such as Renderer.current with layers and the selected canvas or context.'],
     CANVAS_OPT_IN:['audit.canvas','Use --observer-instrumentation yes --test-environment yes only in a disposable copy. Optional --milliseconds 100..10000.'],
     CANVAS_ACTIVE:['audit.canvas','A draw observer already owns this page. Let the current capture finish first.'],
@@ -264,11 +279,14 @@ function errorMessage(value:unknown) {
   };
   const code=typeof error?.code==='string'&&Object.hasOwn(known,error.code)?error.code:'COMMAND_FAILED';
   const stage=['request','propose','dispatch','resume','reconcile','checkpoint','cancel','status'].includes(error?.cliOperation as string)?'game-session.'+error!.cliOperation:'command';
+  const location=(code==='SMOKE_FILE'||code==='SMOKE_PLAN')&&error?.caseIndex&&Number.isSafeInteger(error.caseIndex)&&
+    ['cases','capsule','stage','action','paths','expect','waitFor'].includes(error.caseField??'')
+    ?' case='+error.caseIndex+' field='+error.caseField:'';
   const [where,message]=known[code]??[stage,'Command failed. Check arguments, target availability and output protection; cause unknown, raw error content omitted.'];
   const missing = (value as {missing?:unknown}|null)?.missing;
   const hints = code==='REFERENCE_SNAPSHOT_MISSING' && Array.isArray(missing)
     ? snapshotHint(missing) : '';
-  return `[${code} stage=${where}] ${message}` + (hints ? ' Evidence options: '+hints : '');
+  return `[${code} stage=${where}${location}] ${message}` + (hints ? ' Evidence options: '+hints : '');
 }
 function write(out:string, source:string, data:unknown) {
   if (!out) throw new Error('Provide --out');
@@ -312,7 +330,7 @@ async function main(args:string[] = process.argv.slice(2)) {
     const body=usage[command as keyof typeof usage];
     if(sub){
       const names=command==='host'?['start','pages','bind','inspect','android']:
-        command==='star'?['freeze','jump','watch','stage']:command==='play'?['observe','action','journey','record','matrix','start','step',...sessions]:['share','report','timeline','reference'];
+        command==='star'?['freeze','jump','watch','stage']:command==='play'?['observe','action','journey','record','smoke','matrix','start','step',...sessions]:['share','report','timeline','reference'];
       if(!names.includes(sub))throw invalid();
     }
     console.log(body+'\n'+targetHelp);return;
@@ -567,6 +585,15 @@ async function main(args:string[] = process.argv.slice(2)) {
     const data=await pages.inspect(options,c=>c.evaluate(source),duration+10000);
     write(options.out,mode+' inspection',{...data as object,scopeHash:createHash('sha256').update(scope).digest('hex')});
     if(((data as {capabilities?:{cleanupConflicts?:number}}|null)?.capabilities?.cleanupConflicts??0)>0)process.exitCode=1;
+  } else if(command==='play'&&sub==='smoke'){
+    const options=parse(args,[...targetFlags,'--file','--out','--test-environment','--exclusive-metrics','--plan','--prefs']);
+    const smoke=require('./lib/smoke.cjs') as typeof import('./lib/smoke.cjs');
+    const result=await smoke.run(options);
+    console.log(JSON.stringify(result));
+    if(!['passed','planned'].includes(result.status)){
+      console.error(errorMessage({code:result.reason}));
+      process.exitCode=result.status==='failed'&&result.reason&&smoke.findings.includes(result.reason)?2:1;
+    }
   } else if (command==='play'&&sub==='matrix') {
     const options=parse(args,['--file','--out','--plan','--test-environment']);
     if(!options.file||options['test-environment']!==undefined&&options['test-environment']!=='yes')throw Error('Invalid matrix options');

@@ -1,5 +1,5 @@
-// Generated from capsule.cts by TypeScript 6.0.2; source-lf-sha256=c125a3727141b6aa959c3ed4aeb70a1cda6d9b9c76573103cc1334d3aec9500b
-declare function handle(): (input: {
+// Generated from capsule.cts by TypeScript 6.0.2; source-lf-sha256=8210a6e2e344d946a0ece9b8225ba97f956cca2e1ccfa641f0b7a6899a26f1c5
+declare function handle(): ((input: {
     mode: "freeze" | "inspect" | "restore" | "verify" | "finish" | "arm" | "stage";
     scene?: {
         passage: string;
@@ -86,7 +86,9 @@ declare function handle(): (input: {
     };
     visible: string;
     secret: string;
-}>;
+}>) & {
+    beginAction: (attempt: string, keys: string[], receiptKey: string, node: unknown, kind: string) => boolean;
+};
 declare const capsule: {
     handle: typeof handle;
 };

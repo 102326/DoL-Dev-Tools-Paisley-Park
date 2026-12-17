@@ -96,6 +96,36 @@ async function record(page:pages.Page,out:string,trigger:Signal,steps:Step[],tai
   return {status:'captured' as const,trigger:trigger.kind,capsule:recovery,automaticReplay:false};
 }
 
+type Monitor=()=>Promise<{trigger:Signal|undefined;steps:Step[];tail:Entry[]}>;
+async function monitor<T>(page:pages.Page,log:ReturnType<typeof trace>,duration:number,work:(check:Monitor)=>Promise<T>){
+  const objectGroup='watch-'+randomUUID();
+  const invalid=()=>local.fail('WATCH_PROBE');
+  const raw=await page.send('Runtime.evaluate',{expression:'('+probe.install.toString()+')('+duration+')',
+    returnByValue:false,objectGroup}) as {result?:{objectId?:unknown};exceptionDetails?:unknown};
+  const objectId=raw.result?.objectId;
+  if(raw.exceptionDetails||typeof objectId!=='string')throw invalid();
+  const read=async(stop:boolean)=>{
+    const result=await page.send('Runtime.callFunctionOn',{objectId,functionDeclaration:'function(stop){return this(stop)}',
+      arguments:[{value:stop}],returnByValue:true}) as {result?:{value?:unknown};exceptionDetails?:unknown};
+    if(result.exceptionDetails)throw invalid();
+    return result.result?.value;
+  };
+  try{
+    const first=sample(await read(false));
+    log.start(first.started);
+    return await work(async()=>{
+      const current=sample(await read(false));
+      const a=log.incident,b=current.trigger;
+      const trigger=a&&(!b||a.at<=b.at||a.kind===b.kind)?a:b;
+      return {trigger,steps:current.steps,tail:log.tail};
+    });
+  }finally{
+    try{
+      const reply=await read(true);
+      if(!object(reply)||reply.stopped!==true)throw invalid();
+    }finally{await page.send('Runtime.releaseObjectGroup',{objectGroup})}
+  }
+}
 async function run(o:Options,ready:(value:unknown)=>void){
   if(o['test-environment']!=='yes')throw local.fail('TEST_ONLY');
   if(o.seconds!==undefined&&(!/^[1-9]\d{0,3}$/.test(o.seconds)||Number(o.seconds)>3600))throw local.fail('WATCH_SECONDS');
@@ -108,48 +138,28 @@ async function run(o:Options,ready:(value:unknown)=>void){
     log.onEvent(method,params);
     if(log.incident)wake.abort();
   };
-  return capsule.withGoal(o,(options,goal)=>pages.use(options,async page=>{
-    const objectGroup='watch-'+randomUUID();
-    const invalid=()=>local.fail('WATCH_PROBE');
-    const raw=await page.send('Runtime.evaluate',{expression:'('+probe.install.toString()+')('+duration+')',
-      returnByValue:false,objectGroup}) as {result?:{objectId?:unknown};exceptionDetails?:unknown};
-    const objectId=raw.result?.objectId;
-    if(raw.exceptionDetails||typeof objectId!=='string')throw invalid();
-    const read=async(stop:boolean)=>{
-      const result=await page.send('Runtime.callFunctionOn',{objectId,functionDeclaration:'function(stop){return this(stop)}',
-        arguments:[{value:stop}],returnByValue:true}) as {result?:{value?:unknown};exceptionDetails?:unknown};
-      if(result.exceptionDetails)throw invalid();
-      return result.result?.value;
-    };
+  return capsule.withGoal(o,(options,goal)=>pages.use(options,page=>monitor(page,log,duration,async check=>{
     let stopped=false;
     const stop=()=>{stopped=true;wake.abort()};
     process.once('SIGINT',stop);
     process.once('SIGTERM',stop);
     try{
-      const first=sample(await read(false));
-      log.start(first.started);
       const end=performance.now()+duration;
       ready({status:'watching',seconds:duration/1000,documentHash:page.documentHash});
       for(;;){
         const remaining=end-performance.now();
         if(remaining>0&&!stopped&&!log.incident)
           await pause(Math.min(420,remaining),undefined,{signal:wake.signal}).catch(e=>{if(!wake.signal.aborted)throw e});
-        const current=sample(await read(false));
-        const a=log.incident,b=current.trigger;
-        const trigger=a&&(!b||a.at<=b.at||a.kind===b.kind)?a:b;
-        if(trigger)return await record(page,out,trigger,current.steps,log.tail,keys,goal);
+        const {trigger,steps,tail}=await check();
+        if(trigger)return await record(page,out,trigger,steps,tail,keys,goal);
         if(stopped||performance.now()>=end)
           return {status:'quiet' as const,stoppedBy:stopped?'signal':'timer'};
       }
     }finally{
       process.off('SIGINT',stop);
       process.off('SIGTERM',stop);
-      try{
-        const reply=await read(true);
-        if(!object(reply)||reply.stopped!==true)throw invalid();
-      }finally{await page.send('Runtime.releaseObjectGroup',{objectGroup})}
     }
-  },{onDocumentEvent:notify}));
+  }),{onDocumentEvent:notify}));
 }
-const watch={run,record,trace};
+const watch={run,record,trace,monitor};
 export = watch;

@@ -44,7 +44,7 @@ function render(dir:string,entries?:viewport.Entry[]){
   return result.stdout;
 }
 
-function sheet(out:string,page?:pages.Page):viewport.Sheet{
+function sheet(out:string,page?:pages.Page,check?:()=>Promise<void>):viewport.Sheet{
   return {
     scales,documentHash:page?.documentHash,
     async sample(entry,save){
@@ -52,6 +52,7 @@ function sheet(out:string,page?:pages.Page):viewport.Sheet{
       const base=await measure(page,entry);
       entry.samples=[];
       for(const percent of scales){
+        await check?.();
         const requestedRootPx=base.rootPx*percent/100;
         const sample:viewport.FontSample={percent,requestedRootPx,status:'pending',cleanup:'none'};
         entry.samples.push(sample);
@@ -101,16 +102,20 @@ function sheet(out:string,page?:pages.Page):viewport.Sheet{
     }
   };
 }
+function preflight(out:string){render(path.dirname(out))}
+async function onPage(page:pages.Page,out:string,check?:()=>Promise<void>){
+  const report=await viewport.run({out,testEnvironment:true,exclusiveMetrics:true},{plan,sha256:pages.digest(plan)},
+    {bound:page,sheet:sheet(out,page,check)});
+  if(report.status!=='complete')throw fail(report.reason?.startsWith('SHEET_')?report.reason:'SHEET_INCOMPLETE');
+  return report;
+}
 async function run(o:Options){
   const out=local.fresh(o.out),loaded={plan,sha256:pages.digest(plan)};
   if(o.plan)return viewport.run({out,plan:true},loaded,{sheet:sheet(out)});
   if(o['test-environment']!=='yes'||o['exclusive-metrics']!=='yes')throw fail('TEST_ONLY');
   if(o.endpoint!==undefined||o.host!=='chrome'&&!o['target-id'])throw fail('INVALID_TARGET');
-  render(path.dirname(out));
-  const report=await pages.use(o,page=>viewport.run({out,testEnvironment:true,exclusiveMetrics:true},loaded,
-    {bound:page,sheet:sheet(out,page)}),{allowMetrics:true});
-  if(report.status!=='complete')throw fail(report.reason?.startsWith('SHEET_')?report.reason:'SHEET_INCOMPLETE');
-  return report;
+  preflight(out);
+  return pages.use(o,page=>onPage(page,out),{allowMetrics:true});
 }
-const contact={run};
+const contact={run,onPage,preflight};
 export = contact;

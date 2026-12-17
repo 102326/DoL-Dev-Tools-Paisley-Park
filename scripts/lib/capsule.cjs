@@ -1,4 +1,4 @@
-// Generated from capsule.cts by TypeScript 6.0.2; source-lf-sha256=2cf2423f18f85fb065208e1be03222536f2c741aa7bd51231af1957ddc48b42c
+// Generated from capsule.cts by TypeScript 6.0.2; source-lf-sha256=b799f108db0d923dc163a71cc91ca74e0739423a1ff33085c353828b5d12d2b3
 "use strict";
 const promises_1 = require("node:timers/promises");
 const path = require("node:path");
@@ -41,7 +41,7 @@ async function handle(page, run) {
             if (response.exceptionDetails || !object(reply))
                 throw fail('CAPSULE_UNSAFE');
             return reply;
-        });
+        }, objectId);
     }
     catch (error) {
         primary = true;
@@ -161,21 +161,28 @@ function read(file) {
     const keys = preferences(names.length ? names.join(',') : undefined);
     return { body, seal, snapshot, keys };
 }
-async function jump(page, out, stored, owner) {
+async function preflight(page, stored, owner, call) {
     const { body, seal, snapshot, keys } = stored;
     if (pages.digest(body.goal ?? null) !== pages.digest(owner?.binding ?? null))
         throw fail('CAPSULE_GOAL');
     if (body.host !== page.host || body.documentHash !== page.documentHash)
         throw fail('CAPSULE_DOCUMENT');
     await checkGoal(owner);
+    if (!call)
+        return handle(page, raw => preflight(page, stored, owner, input => raw({ ...input, linked: !!owner })));
+    const before = checked(await observation(call, { mode: 'inspect', keys }));
+    if (!(0, node_crypto_1.timingSafeEqual)(Buffer.from(signature(before.secret, body), 'hex'), Buffer.from(seal, 'hex')))
+        throw fail('CAPSULE_INTEGRITY');
+    if (before.snapshot.story !== snapshot.story || before.snapshot.engine !== snapshot.engine ||
+        pages.digest(before.snapshot.environment) !== pages.digest(snapshot.environment))
+        throw fail('CAPSULE_ENVIRONMENT');
+    return before;
+}
+async function jump(page, out, stored, owner) {
+    const { body, keys, snapshot } = stored;
     return handle(page, async (raw) => {
         const call = input => raw({ ...input, linked: !!owner });
-        const before = checked(await observation(call, { mode: 'inspect', keys }));
-        if (!(0, node_crypto_1.timingSafeEqual)(Buffer.from(signature(before.secret, body), 'hex'), Buffer.from(seal, 'hex')))
-            throw fail('CAPSULE_INTEGRITY');
-        if (before.snapshot.story !== snapshot.story || before.snapshot.engine !== snapshot.engine ||
-            pages.digest(before.snapshot.environment) !== pages.digest(snapshot.environment))
-            throw fail('CAPSULE_ENVIRONMENT');
+        const before = await preflight(page, stored, owner, call);
         const attempt = (0, node_crypto_1.randomUUID)();
         const expectedHash = pages.digest(snapshot);
         const meta = { schemaVersion: 1, kind: 'star-jump', attempt, documentHash: page.documentHash, capsuleId: body.id,
@@ -250,5 +257,5 @@ async function run(o, mode) {
         throw fail('CAPSULE_GOAL');
     return withGoal(o, (options, goal) => pages.use(options, page => jump(page, out, stored, goal)));
 }
-const capsule = { run, freeze, preferences, read, jump, withGoal, handle, observation, checked, seal };
+const capsule = { run, freeze, preflight, preferences, read, jump, withGoal, handle, observation, checked, seal };
 module.exports = capsule;

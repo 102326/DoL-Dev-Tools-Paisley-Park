@@ -108,7 +108,7 @@ function handle(){
     if(new TextEncoder().encode(signature).length>1024*1024)return fail('state-too-large');
     return {status:'ready' as const,snapshot,visible,signature};
   }
-  return async function request(input:Input){
+  async function request(input:Input){
     const started=performance.now();
     try{
       let pin:Marker|undefined=Object.getOwnPropertyDescriptor(document,key)?.value;
@@ -206,7 +206,30 @@ function handle(){
       }
       return {status:'ready',snapshot:observed.snapshot,visible:observed.visible,secret:pin.secret};
     }catch{return fail('unsupported-state')}
-  };
+  }
+  // The ordinary Action guard runs synchronously in this same CDP handle.
+  // It can only reserve the current inspected turn. A lost acknowledgement
+  // leaves the same pending marker as an interrupted stage or jump.
+  function beginAction(attempt:string,keys:string[],receiptKey:string,node:unknown,kind:string){
+    try{
+      const pin:Marker|undefined=Object.getOwnPropertyDescriptor(document,key)?.value;
+      const sc=host.SugarCube;
+      if(!attempt||!inspected||!pin||pin.retired||pin.goalOnly||pin.pending||!sameDocument()||
+        !sc||Object.hasOwn(window,receiptKey))return false;
+      // web-input may still reject the receiver after the semantic check.
+      if(kind==='web-input'&&(!(node instanceof HTMLInputElement||node instanceof HTMLTextAreaElement)||
+        node.readOnly||node instanceof HTMLInputElement&&['password','file','hidden','button','submit','radio','checkbox'].includes(node.type)))return false;
+      const {State,Engine}=sc;
+      const fns=[sc,sc.Story,State,Engine,State.marshalForSave,State.unmarshalForSave,Engine.show,Engine.isIdle,Engine.play,sc.Story.has];
+      if(pin.functions.some((f,i)=>f!==fns[i]))return false;
+      const observed=capture(sc,keys);
+      if(observed.status!=='ready'||observed.signature!==inspected||pin.pending||pin.retired||
+        !sameDocument()||Object.hasOwn(window,receiptKey))return false;
+      inspected=undefined;pin.pending=attempt;
+      return true;
+    }catch{return false}
+  }
+  return Object.assign(request,{beginAction});
 }
 const capsule={handle};
 export = capsule;

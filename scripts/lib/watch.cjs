@@ -1,4 +1,4 @@
-// Generated from watch.cts by TypeScript 6.0.2; source-lf-sha256=589677419576d3473d7e3a305e2fe4da8c661d8c71f537b2949f910ce1614f17
+// Generated from watch.cts by TypeScript 6.0.2; source-lf-sha256=9b5d7d723f24e108e369bd3fdd9cee458b7f0c40cebdcec99af9a7ab1bfd34a2
 "use strict";
 const path = require("node:path");
 const node_crypto_1 = require("node:crypto");
@@ -106,6 +106,42 @@ async function record(page, out, trigger, steps, tail, keys = [], goal) {
         { status: checkpoint.status, reason: checkpoint.reason };
     return { status: 'captured', trigger: trigger.kind, capsule: recovery, automaticReplay: false };
 }
+async function monitor(page, log, duration, work) {
+    const objectGroup = 'watch-' + (0, node_crypto_1.randomUUID)();
+    const invalid = () => local.fail('WATCH_PROBE');
+    const raw = await page.send('Runtime.evaluate', { expression: '(' + probe.install.toString() + ')(' + duration + ')',
+        returnByValue: false, objectGroup });
+    const objectId = raw.result?.objectId;
+    if (raw.exceptionDetails || typeof objectId !== 'string')
+        throw invalid();
+    const read = async (stop) => {
+        const result = await page.send('Runtime.callFunctionOn', { objectId, functionDeclaration: 'function(stop){return this(stop)}',
+            arguments: [{ value: stop }], returnByValue: true });
+        if (result.exceptionDetails)
+            throw invalid();
+        return result.result?.value;
+    };
+    try {
+        const first = sample(await read(false));
+        log.start(first.started);
+        return await work(async () => {
+            const current = sample(await read(false));
+            const a = log.incident, b = current.trigger;
+            const trigger = a && (!b || a.at <= b.at || a.kind === b.kind) ? a : b;
+            return { trigger, steps: current.steps, tail: log.tail };
+        });
+    }
+    finally {
+        try {
+            const reply = await read(true);
+            if (!object(reply) || reply.stopped !== true)
+                throw invalid();
+        }
+        finally {
+            await page.send('Runtime.releaseObjectGroup', { objectGroup });
+        }
+    }
+}
 async function run(o, ready) {
     if (o['test-environment'] !== 'yes')
         throw local.fail('TEST_ONLY');
@@ -121,28 +157,12 @@ async function run(o, ready) {
         if (log.incident)
             wake.abort();
     };
-    return capsule.withGoal(o, (options, goal) => pages.use(options, async (page) => {
-        const objectGroup = 'watch-' + (0, node_crypto_1.randomUUID)();
-        const invalid = () => local.fail('WATCH_PROBE');
-        const raw = await page.send('Runtime.evaluate', { expression: '(' + probe.install.toString() + ')(' + duration + ')',
-            returnByValue: false, objectGroup });
-        const objectId = raw.result?.objectId;
-        if (raw.exceptionDetails || typeof objectId !== 'string')
-            throw invalid();
-        const read = async (stop) => {
-            const result = await page.send('Runtime.callFunctionOn', { objectId, functionDeclaration: 'function(stop){return this(stop)}',
-                arguments: [{ value: stop }], returnByValue: true });
-            if (result.exceptionDetails)
-                throw invalid();
-            return result.result?.value;
-        };
+    return capsule.withGoal(o, (options, goal) => pages.use(options, page => monitor(page, log, duration, async (check) => {
         let stopped = false;
         const stop = () => { stopped = true; wake.abort(); };
         process.once('SIGINT', stop);
         process.once('SIGTERM', stop);
         try {
-            const first = sample(await read(false));
-            log.start(first.started);
             const end = node_perf_hooks_1.performance.now() + duration;
             ready({ status: 'watching', seconds: duration / 1000, documentHash: page.documentHash });
             for (;;) {
@@ -150,11 +170,9 @@ async function run(o, ready) {
                 if (remaining > 0 && !stopped && !log.incident)
                     await (0, promises_1.setTimeout)(Math.min(420, remaining), undefined, { signal: wake.signal }).catch(e => { if (!wake.signal.aborted)
                         throw e; });
-                const current = sample(await read(false));
-                const a = log.incident, b = current.trigger;
-                const trigger = a && (!b || a.at <= b.at || a.kind === b.kind) ? a : b;
+                const { trigger, steps, tail } = await check();
                 if (trigger)
-                    return await record(page, out, trigger, current.steps, log.tail, keys, goal);
+                    return await record(page, out, trigger, steps, tail, keys, goal);
                 if (stopped || node_perf_hooks_1.performance.now() >= end)
                     return { status: 'quiet', stoppedBy: stopped ? 'signal' : 'timer' };
             }
@@ -162,16 +180,8 @@ async function run(o, ready) {
         finally {
             process.off('SIGINT', stop);
             process.off('SIGTERM', stop);
-            try {
-                const reply = await read(true);
-                if (!object(reply) || reply.stopped !== true)
-                    throw invalid();
-            }
-            finally {
-                await page.send('Runtime.releaseObjectGroup', { objectGroup });
-            }
         }
-    }, { onDocumentEvent: notify }));
+    }), { onDocumentEvent: notify }));
 }
-const watch = { run, record, trace };
+const watch = { run, record, trace, monitor };
 module.exports = watch;
