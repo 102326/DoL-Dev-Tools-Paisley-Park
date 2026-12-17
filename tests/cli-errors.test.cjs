@@ -1,6 +1,9 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {spawnSync}=require('node:child_process');
 const cli=process.env.GE_ARCHIVE_CLI||path.resolve(__dirname,'../scripts/dol-dev.cjs');
+// Preloads must exercise the exact installation under test, including a ZIP
+// extracted outside the checkout. Never fall through to an actual collector.
+const fromCLI=require('node:module').createRequire(path.resolve(cli));
 const run=(args,extra=[])=>spawnSync(process.execPath,[...extra,cli,...args],{encoding:'utf8',windowsHide:true});
 
 test('focused help recognizes shared syntax and leaves project help with its own command',()=>{
@@ -114,7 +117,7 @@ test('safe CDP diagnostics retain method and phase while omitting supplied data 
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'paisley-cdp-error-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const shim=path.join(root,'shim.cjs');
   for(const [phase,method,expected] of [['cdp.command','Page.getFrameTree',/ETIMEDOUT stage=cdp.command.*method=Page.getFrameTree/],['cdp.connect','PRIVATE_METHOD',/ETIMEDOUT stage=cdp.connect/],['PRIVATE_PHASE','PRIVATE_METHOD',/ETIMEDOUT stage=command.timeout/]]){
-    fs.writeFileSync(shim,`require(${JSON.stringify(require.resolve('../scripts/lib/game-goal.cjs'))}).session=async()=>{throw Object.assign(Error('PRIVATE_RAW'),{code:'ETIMEDOUT',cdpStage:${JSON.stringify(phase)},cdpMethod:${JSON.stringify(method)}})};`);
+    fs.writeFileSync(shim,`require(${JSON.stringify(fromCLI.resolve('./lib/game-goal.cjs'))}).session=async()=>{throw Object.assign(Error('PRIVATE_RAW'),{code:'ETIMEDOUT',cdpStage:${JSON.stringify(phase)},cdpMethod:${JSON.stringify(method)}})};`);
     const result=run(['play','dispatch','--goal','PRIVATE_GOAL','--test-environment','yes'],['-r',shim]);
     assert.equal(result.status,1);assert.match(result.stderr,expected);assert(!result.stderr.includes('PRIVATE'));assert.match(result.stderr,/Do not blindly replay/);
   }
@@ -137,7 +140,7 @@ test('checkpoint field errors remain before output/device I/O and disclose only 
 });
 test('unknown Session cancel failures expose stage without inventing a cause or leaking arbitrary errors',t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'paisley-cli-error-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
-  const shim=path.join(root,'shim.cjs'),goalFile=require.resolve('../scripts/lib/game-goal.cjs');
+  const shim=path.join(root,'shim.cjs'),goalFile=fromCLI.resolve('./lib/game-goal.cjs');
   fs.writeFileSync(shim,`require(${JSON.stringify(goalFile)}).session=async()=>{throw Object.assign(Error('PRIVATE_ERROR'),{code:'PRIVATE_CODE',cliOperation:'PRIVATE_STAGE',stack:'PRIVATE_STACK'})};`);
   const result=run(['play','cancel','--goal','PRIVATE_GOAL','--test-environment','yes'],['-r',shim]);
   assert.equal(result.status,1);assert.match(result.stderr,/COMMAND_FAILED stage=game-session.cancel/);assert.match(result.stderr,/cause unknown/);assert.equal(result.stderr.includes('PRIVATE'),false);
@@ -145,7 +148,7 @@ test('unknown Session cancel failures expose stage without inventing a cause or 
 test('seconds is restricted to timed evidence and star watch without device I/O',t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'paisley-seconds-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const shim=path.join(root,'boundary.cjs');
-  fs.writeFileSync(shim,`require(${JSON.stringify(require.resolve('../scripts/lib/evidence.cjs'))}).evidence=async options=>{console.log('BOUNDARY:'+JSON.stringify({profile:options.profile,logcatSeconds:options.logcatSeconds,recordSeconds:options.recordSeconds,deepSeconds:options.deepSeconds}));return {status:'complete',steps:[],completed:[]}};`);
+  fs.writeFileSync(shim,`require(${JSON.stringify(fromCLI.resolve('./lib/evidence.cjs'))}).evidence=async options=>{console.log('BOUNDARY:'+JSON.stringify({profile:options.profile,logcatSeconds:options.logcatSeconds,recordSeconds:options.recordSeconds,deepSeconds:options.deepSeconds}));return {status:'complete',steps:[],completed:[]}};`);
   const common=['--target','android:offline-device/com.example.fixture','--out',path.join(root,'out')];
   for(const command of ['capture','performance']){
     const r=run(['evidence','--profile',command,...common,'--seconds','PRIVATE_SECONDS'],['-r',shim]);
@@ -179,7 +182,7 @@ test('installation success reports file installation without guaranteeing host d
 });
 test('known timeouts do not claim device failure, cancellation or safe replay',t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'paisley-timeout-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
-  const shim=path.join(root,'timeout.cjs');fs.writeFileSync(shim,`require(${JSON.stringify(require.resolve('../scripts/lib/game-goal.cjs'))}).session=async()=>{throw Object.assign(Error('PRIVATE_TIMEOUT_PATH'),{code:'ETIMEDOUT'})};`);
+  const shim=path.join(root,'timeout.cjs');fs.writeFileSync(shim,`require(${JSON.stringify(fromCLI.resolve('./lib/game-goal.cjs'))}).session=async()=>{throw Object.assign(Error('PRIVATE_TIMEOUT_PATH'),{code:'ETIMEDOUT'})};`);
   const result=run(['play','dispatch','--goal','PRIVATE_GOAL','--test-environment','yes'],['-r',shim]);
   assert.equal(result.status,1);assert.match(result.stderr,/ETIMEDOUT stage=command.timeout/);assert.match(result.stderr,/not proof of device failure/);assert.match(result.stderr,/Do not blindly replay/);assert(!result.stderr.includes('PRIVATE'));
 });
@@ -210,7 +213,7 @@ test('incomplete Skill sources and owned write failures expose fixed recovery ad
 test('initial PC refusal is actionable while arbitrary startup metadata stays private',t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'paisley-startup-cli-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));const shim=path.join(root,'shim.cjs');
  for(const reason of ['initial-empty-document','PRIVATE_REASON']){
-  fs.writeFileSync(shim,`require(${JSON.stringify(require.resolve('../scripts/lib/pc-session.cjs'))}).start=async()=>{throw Object.assign(Error('PRIVATE_RAW'),{code:'PC_DOCUMENT_CHANGED',pcDocumentReason:${JSON.stringify(reason)},url:'PRIVATE_URL'})};`);
+  fs.writeFileSync(shim,`require(${JSON.stringify(fromCLI.resolve('./lib/pc-session.cjs'))}).start=async()=>{throw Object.assign(Error('PRIVATE_RAW'),{code:'PC_DOCUMENT_CHANGED',pcDocumentReason:${JSON.stringify(reason)},url:'PRIVATE_URL'})};`);
   const result=run(['host','start'],['-r',shim]);assert.equal(result.status,1);assert.match(result.stderr,/PC_DOCUMENT_CHANGED stage=pc.document/);assert.equal(result.stderr.includes('PRIVATE'),false);
   if(reason==='initial-empty-document'){assert.match(result.stderr,/reason=initial-empty-document/);assert.match(result.stderr,/startup-failure.json/)}else assert.equal(result.stderr.includes('reason='),false);
  }
@@ -218,7 +221,7 @@ test('initial PC refusal is actionable while arbitrary startup metadata stays pr
 test('owned PC cleanup uncertainty exposes a fixed phase and recovery advice without raw causes',t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'paisley-cleanup-cli-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  const shim=path.join(root,'shim.cjs');
- fs.writeFileSync(shim,`require(${JSON.stringify(require.resolve('../scripts/lib/pc-session.cjs'))}).start=async()=>{throw Object.assign(new AggregateError([Error('PRIVATE_PRIMARY'),Error('PRIVATE_CLEANUP')],'PRIVATE_MESSAGE',{cause:Error('PRIVATE_CAUSE')}),{code:'PC_CLEANUP_UNCONFIRMED'})};`);
+ fs.writeFileSync(shim,`require(${JSON.stringify(fromCLI.resolve('./lib/pc-session.cjs'))}).start=async()=>{throw Object.assign(new AggregateError([Error('PRIVATE_PRIMARY'),Error('PRIVATE_CLEANUP')],'PRIVATE_MESSAGE',{cause:Error('PRIVATE_CAUSE')}),{code:'PC_CLEANUP_UNCONFIRMED'})};`);
  const result=run(['host','start','--file','PRIVATE_HTML','--chrome','PRIVATE_CHROME','--port','18784','--mode','headless','--out','PRIVATE_OUT'],['-r',shim]);
  assert.equal(result.status,1);assert.match(result.stderr,/PC_CLEANUP_UNCONFIRMED stage=pc.cleanup/);
  assert.match(result.stderr,/Retain/);assert.match(result.stderr,/No automatic cleanup retry/);
@@ -230,7 +233,7 @@ test('Android watch reports changed document or process without exposing the raw
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const shim=path.join(root,'shim.cjs');
   for(const [code,hint] of [['ANDROID_DOCUMENT_CHANGED',/android\.document.*page ID/],['ANDROID_TARGET_CHANGED',/android\.target.*PID/]]){
-    const watch=path.resolve(path.dirname(cli),'lib/watch.cjs');
+    const watch=fromCLI.resolve('./lib/watch.cjs');
     fs.writeFileSync(shim,'require('+JSON.stringify(watch)+').run=async()=>{throw Object.assign(Error("PRIVATE_URL"),{code:'+JSON.stringify(code)+'})};');
     const r=run(['star','watch','--target','android:PRIVATE/com.example.game','--target-id','PRIVATE','--out',path.join(root,'out'),'--test-environment','yes'],['-r',shim]);
     assert.equal(r.status,1);

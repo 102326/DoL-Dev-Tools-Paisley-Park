@@ -47,6 +47,8 @@ if ($LASTEXITCODE -ne 0) { throw '核对 Windows 启动器和命令范围' }
 
 ### Windows 首轮观察
 
+- 验包要按安装合同核对 Skill。安装后的文档链接指向解压包的绝对位置，其余内容仍须与包内一致。首次按源码逐字比较安装结果失败，纠正后已核对链接和 resolver。另一次解压回归发现 CLI 测试的预加载替身指向源码树，未能拦截测试用的虚拟设备。现在从 `GE_ARCHIVE_CLI` 所在位置解析替身，测试的入口和模块来自同一份工具。
+
 - 从 `7b7cf63` 的原实现写出[合成旧任务和租约](../tests/fixtures/legacy-return.json)。原现场不可达时旧代码提前放开暂停。修复后在原资源检查、新观察与二次核对均成立时才在事务中换代。两个 SQLite 连接验证原租约、预算、旧决策失效、并发接管和其他任务的未决回执。命令行回归也覆盖删除的入口和保留的 Android 矩阵离线计划。
 - Windows、Node 26.13、Chrome 159，独立 Profile。Chrome 首次回绘前后出现 112 个不同像素，只做 1360 → 1359 → 1360 的宽度对照也得到相同的一对摘要。中性示例改在首次回绘后比较，仍要求撤销后的 PNG 摘要和控件样式完全相同。首轮 Node 702 通过、1 失败，修正后 703 通过、0 失败。两轮均跳过 3 项，包括 macOS 权限、特殊文件、未提供的可选 SugarCube 故事。构建 6、Python 10 通过。随后补充 Android 文档与进程失效提示，相关 34 项和生成物检查通过。
 - 授权家庭平板，Android 17、WebView 158、同一测试 APK 与用户。一次普通启动，`doctor`、`host inspect`、`snapshot --only env`、5 秒 `star watch`。发现唯一页面，监看无事故目录。`StartConfig` 为 0.5.12.13，独立 GameVersion 未取得。一次起始页重载，进程、页面 ID 和 URL 不变，loader、默认 context 均变，旧 client 拒绝，旧监看退出 1，未跨页补拍。原 CLI 只报通用错误，后加专用提示，未用第二次重载追测文案。新绑定首次已显示文档 complete，但还没有 Passage，后续同一文档才读到 Start。未操作游戏业务、Mod 或存档。
