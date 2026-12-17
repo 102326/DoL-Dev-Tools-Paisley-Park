@@ -1,4 +1,4 @@
-// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=a9baa539deb7d276d57bbda2d5ad98db7d1e2af71644dbea1486f25a3e88787f
+// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=7d82477ad18747ab829f92431d4e3173cee06c50fa1f1bef56159292b101d4a5
 "use strict";
 const fs = require('node:fs');
 const path = require('node:path');
@@ -79,7 +79,7 @@ const usage = {
   inject --target TARGET --test-environment yes --revert ORIGINAL_PREVIEW_DIR --out NEW_DIR
     An asset can also override an existing token without a CSS file. Android requires --target-id ID.
     Open compare.html locally. Revert only removes the exact style in the same document.`,
-    project: 'project resume --receipt . [--format text]   (read-only). See project --help for build and verification.',
+    project: 'project live --help for build, preview and verification. project resume --receipt . [--format text] is read-only.',
     play: `play observe --target TARGET --out NEW_DIR [--gameplay yes] [--shop yes]
   play action | journey --file REVIEWED_JSON --target TARGET --out NEW_DIR --test-environment yes [--plan]
     Optional --state-diff yes [--paths '$money,$kit'] [--ignore '$clock'] [--show-strings yes]

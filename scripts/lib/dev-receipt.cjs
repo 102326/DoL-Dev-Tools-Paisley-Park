@@ -9,6 +9,7 @@ const { archiveIdentity, hostRecord, inspect } = require('./dev-receipt-load.cjs
 const now = () => new Date().toISOString();
 
 const commands = {
+  live: ['recipe','probe','expect','chrome','port','mode','test-environment','out'],
   resume: ['receipt'],
   'prepare-handoff': ['receipt', 'recipe', 'host', 'probe', 'expect'],
   continue: ['receipt', 'step'],
@@ -28,10 +29,12 @@ function dirAbsent(file) {
   try { fs.lstatSync(file); return false; } catch (error) { if (error.code === 'ENOENT') return true; throw error; }
 }
 
-const optional = { resume: ['format'], 'prepare-handoff': ['script-path'], continue: ['evidence'], 'verify-current': ['script-path'], 'deploy-begin': ['artifact', 'script-path'], 'check-load': ['script-path'] };
+const optional = { live:['watch'], resume: ['format'], 'prepare-handoff': ['script-path'], continue: ['evidence'], 'verify-current': ['script-path'], 'deploy-begin': ['artifact', 'script-path'], 'check-load': ['script-path'] };
 
 function recipe(file) {
-  const bytes = readBytes(file, 65536);
+  return parseRecipe(readBytes(file, 65536));
+}
+function parseRecipe(bytes) {
   let r;
   try { r = JSON.parse(bytes); } catch { /* Invalid configuration below. */ }
   const entries = r?.schemaVersion === 1 ? [r] : r?.artifacts;
@@ -292,9 +295,16 @@ async function main(argvInput) {
     required(!argv.length || command !== '--help', 'RECEIPT_USAGE', 'command', 'Use project --help.');
     console.log('Gold Experience project for authorized builds and isolated local Chrome targets');
     for (const [name, fields] of Object.entries(commands)) {
+      if (command && command !== '--help' && command !== name) continue;
+      if (name === 'live') {
+        console.log('  project live --recipe ABS_TEMPLATE --probe ABS_JS --expect ABS_JSON --chrome ABS_CHROME --port PORT --mode visible|headless --test-environment yes --out NEW_ABS_DIR [--watch SECONDS]');
+        console.log('    Build into @out and check an isolated Chrome page. Watch 1..3600 s for declared input saves. See docs/DEV_RECEIPT.md.');
+        continue;
+      }
       const option = field => `--${field} ${field === 'format' ? 'json|text' : field === 'step' ? 'STEP_FROM_RESUME' : field === 'script-path' ? 'OWNED_URL_PATH' : 'ABS_PATH'}`;
       console.log(`  project ${name} ${[...fields.map(option), ...(optional[name] ?? []).map(field => `[${option(field)}]`)].join(' ')}`);
     }
+    if (command === 'live') return;
     console.log('Start in the receipt directory: project resume --receipt . (read-only). Continue only with the step suggested by resume.');
     console.log('Verify operations exit 2 for drift, mismatch, or incomplete comparisons. Status is historical. See docs/DEV_RECEIPT.md.');
     return;
@@ -307,6 +317,16 @@ async function main(argvInput) {
     if (flags.length !== new Set(flags).size) throw failure('RECEIPT_USAGE', 'options', 'Supply each option once.');
     ({ values } = parseArgs({ args: argv, options: Object.fromEntries([...fields, ...(optional[command] ?? [])].map(k => [k, { type: 'string' }])) })); }
   catch { throw failure('RECEIPT_USAGE', 'options', 'Supply the exact fields listed in --help.'); }
+  if (command === 'live') {
+    required(fields.every(k => typeof values[k] === 'string') && ['recipe','out','chrome','expect','probe'].every(k=>abs(values[k])) &&
+      values['test-environment']==='yes' && ['headless','visible'].includes(values.mode) &&
+      /^[1-9]\d{3,4}$/.test(values.port) && Number(values.port)>=1024 && Number(values.port)<=65535 &&
+      (values.watch===undefined || /^[1-9]\d{0,3}$/.test(values.watch) && Number(values.watch)<=3600),
+      'RECEIPT_USAGE','live','Use project live --help and select an authorized isolated Chrome environment.');
+    await require('./dev-live.cjs').live(values,{advance,assertCurrent,verifyArtifacts,parseRecipe,compareSource},
+      event=>console.log(JSON.stringify(event)));
+    return;
+  }
   if (values.receipt === '.') values.receipt = path.resolve('.');
   required(values.format === undefined || ['json','text'].includes(values.format), 'RECEIPT_USAGE', 'format', 'Use --format text or --format json.');
   for (const key of [...fields, ...Object.keys(values)]) required(['step', 'script-path','format'].includes(key) ? typeof values[key] === 'string' : abs(values[key]),

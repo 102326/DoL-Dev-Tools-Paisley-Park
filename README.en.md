@@ -28,6 +28,7 @@ To try a fix without game files, create a new parent directory and run `node exa
 | Investigate conflicts or missing layers | [`audit --mode patch`, `cascade` or `canvas`](docs/MOD_AUDIT.md) separates observed changes from inferred attribution. |
 | Catch an intermittent error | [`star watch`](docs/STAR.md) keeps the recent trail in memory and captures the first incident locally. |
 | Preview reviewed CSS or a local image | [`inject`](docs/PREVIEW.md) makes a private before/after slider. In Chrome add [`--watch 300`](docs/PREVIEW.md#边改边看) to preview saves for five minutes. The tool removes its own changes on exit. |
+| Rebuild on save | [`project live`](docs/DEV_RECEIPT.md#保存后自动重建) runs your build, restarts a dedicated Chrome instance and checks the loaded script and expected behavior |
 | Find code or resume development | [`source`](docs/GAME_SOURCE.md) and [`project resume --receipt . --format text`](docs/DEV_RECEIPT.md) |
 | Explore, reproduce or resume a goal | `play observe`, `play action`, `play journey` and [`play status --goal DIR`](docs/GAMEPLAY.md) |
 

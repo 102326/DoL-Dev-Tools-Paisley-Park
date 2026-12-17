@@ -1,10 +1,10 @@
 # Gold Experience 8.1 · Windows 研发接续
 
-**Windows 已推进到 M3，提前核对了部分 M5。** 下方保留原验收条件与裁剪前对照。交接时先核对当前分支提交和工作区，再按尚未覆盖的实际场景接续。旧 M7–M11 只用于追溯早期实验。
+**Windows 已推进到 M4，提前核对了部分 M5。** 下方保留原验收条件与裁剪前对照。交接时先核对当前分支提交和工作区，再按尚未覆盖的实际场景接续。旧 M7–M11 只用于追溯早期实验。
 
 - 继续使用 [experiment/gold-experience-8.1](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/experiment/gold-experience-8.1)。[裁剪前对照](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/dff863b3acd23420f6b3488b45e3347669cccf46)为 `dff863b3acd23420f6b3488b45e3347669cccf46`。后续文档提交可以在它之后。
 - 旧 `experiment/star-platinum-8` 停在正式 8.0.0 的 `a016978f39a47d7c6bc11f6f70ab537c8cad9022`，核对时落后 20 个提交。不要从旧分支重做已经完成的工作。
-- 8.1 暂不定代号。保留现有 12 组 CLI、Node 26、CDP、GER、Evidence 与项目回执。六项能力沿用现有命令族。本文中的 Live Dev Loop、blame 是研发目标，不能当作已有命令调用。
+- 8.1 暂不定代号。保留现有 12 组 CLI、Node 26、CDP、GER、Evidence 与项目回执。六项能力沿用现有命令族。用 `project live` 接续连续构建。故障归属结合 `star watch` 和 `audit` 判断。
 - 本轮取消多版本 × 多 Mod 的 Compat Matrix，冻结 Upstream Diff Radar。源码调查按需用 `source` 和 `git diff`。保留现有 Android Journey 的 `play matrix`。之前包含三个方向的下一版草案以本页的取舍为准。
 
 ## 贯穿 M0–M6 的两条工程原则
@@ -80,6 +80,12 @@ Windows Chrome 用[九宫格](VIEWPORT.md)对照 3 个视口和 3 个根字号�
 - 两个中性组件交替更新，单次调用深度封顶，计时器最多执行 96 次。关闭一侧未触发。双开触发持续写入，Chrome 警告栈给出了同一调用位置经另一位置再次进入的三帧。初次实际运行中，高频警告曾挤掉触发前的栈，且无堆栈的缺图对照失败。现保留采样时最近的一份重复位置，命中后只取触发时刻以前的证据。跨消息交替、缺失帧和触发后的栈均有反例。这不能指认实际 Mod。
 - Windows 独立 Chrome 中，沿用已有观察器与中性替身验证两次 `do_patch` 的方法边界、发布摘要以及后续正文不同。替换处理函数时 Widget 声明和注册状态保持不变，处理函数摘要改变。另从 [SugarCube 2.37.3 上游发行页](https://github.com/tmedwards/sugarcube-2/releases/tag/v2.37.3)获取 Twine 2.1 local 的 `format.js`，核对 [既定完整摘要](../tests/neutral-story.cjs)后验证真实引擎的中性 Widget。没有随包分发引擎。CSS 对照中，隐藏、覆盖均未改变同一属性的计算值。
 - 以上未接入真实游戏的 TweeReplacer 启动窗口，不推断逐规则命中次数、最终作者或像素归属。
+
+### M4 · 同一项目连续保存
+
+[`project live`](DEV_RECEIPT.md#保存后自动重建)沿用构建回执、独立 Chrome 启动器和脚本检查。在同一中性 Git 工程上，首轮、两次间隔 40 ms 的 JS 写入和一次临时文件替换 Twee 输入，产生三套不同的输入、资源和文档摘要。端口和测试 Profile 保持相同。每轮分别核对 ZIP、本轮输出脚本、CDP 脚本文本与页面探针。测试驱动只提取一行中性文字，未验实际项目的 Twee 编译器。
+
+无关文件、相同内容、回执落盘未重复构建。脚本与 ZIP 字节不符时不启动浏览器，行为不符时保存失败。第四轮构建失败时没有启动第四个浏览器。另测页面自行重载，不重新派发。首轮反例还发现绑定文件被修改后会继续换代、重复目录只报通用错误，修正后分别停止并指出原因。独立配置会保留部分本地数据，正式复验需另起干净环境。
 
 ## M1–M5 · PC 六件套
 

@@ -36,6 +36,7 @@ node examples/workshop/verify.cjs artifacts/workshop-001
 | 捕捉偶发异常 | [`star watch`](docs/STAR.md) 只在首个异常时写出私有现场和最近操作 |
 | 预览样式或图片 | [`inject`](docs/PREVIEW.md) 保存前后截图和离线拉帘页。Chrome 可加 [`--watch 300`](docs/PREVIEW.md#边改边看) 边改边看，到时恢复原样式 |
 | 按界面线索查找代码 | [`source`](docs/GAME_SOURCE.md) 使用你选定的本地源码或已有的 Git 版本 |
+| 保存后重建并查看运行结果 | [`project live`](docs/DEV_RECEIPT.md#保存后自动重建) 调用项目构建，在独立 Chrome 验证本轮脚本和行为 |
 | 接手构建、部署与验证 | 在原回执目录用 [`project resume --receipt . --format text`](docs/DEV_RECEIPT.md)。核对当前源码、制品、实载和行为 |
 | 自由试玩或复现一组操作 | `play observe`、[`play action / journey`](docs/ACTIONS.md)。点击后重新检查业务状态 |
 | 恢复持久目标 | [`play status --goal DIR --format text`](docs/GAMEPLAY.md)。保留原 Store、预算、目标身份和未决操作 |

@@ -81,7 +81,7 @@ const usage={
   inject --target TARGET --test-environment yes --revert ORIGINAL_PREVIEW_DIR --out NEW_DIR
     An asset can also override an existing token without a CSS file. Android requires --target-id ID.
     Open compare.html locally. Revert only removes the exact style in the same document.`,
-  project: 'project resume --receipt . [--format text]   (read-only). See project --help for build and verification.',
+  project: 'project live --help for build, preview and verification. project resume --receipt . [--format text] is read-only.',
   play: `play observe --target TARGET --out NEW_DIR [--gameplay yes] [--shop yes]
   play action | journey --file REVIEWED_JSON --target TARGET --out NEW_DIR --test-environment yes [--plan]
     Optional --state-diff yes [--paths '$money,$kit'] [--ignore '$clock'] [--show-strings yes]

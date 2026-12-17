@@ -8,9 +8,8 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const readline = require('node:readline');
-const {ChromeHost} = require('../scripts/lib/chrome-host.cjs');
-
 const cli = process.env.GE_ARCHIVE_CLI || require.resolve('../scripts/dol-dev.cjs');
+const {ChromeHost} = require(path.join(path.dirname(cli),'lib','chrome-host.cjs'));
 const example=name=>path.resolve(path.dirname(cli),'..','examples','workshop',name);
 const chrome = process.env.GE_TEST_CHROME;
 const options = {skip: chrome ? false : 'opt in with GE_TEST_CHROME pointing to Chrome', timeout: 120000};
@@ -72,4 +71,4 @@ async function browser(t,html) {
   };
   return {dir,file,write,start,record,run,target,isolated,evaluate};
 }
-module.exports={browser,options,background,json,run,example};
+module.exports={browser,options,background,json,run,example,port,ChromeHost};

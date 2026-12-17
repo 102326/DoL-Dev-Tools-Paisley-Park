@@ -1,4 +1,4 @@
-// Generated from pc-session.cts by TypeScript 6.0.2; source-lf-sha256=4bb2fed4f639d028f24cdbd1e6bab93619654b4a2e3d9daa573a427b4afda04c
+// Generated from pc-session.cts by TypeScript 6.0.2; source-lf-sha256=a0cad18575de7b2e9617f0355813ea43110e361ddc6ebf50e633d7af78475f78
 "use strict";
 const state = require("./state-diff.cjs");
 const pagesApi = require("./bound-page.cjs");
@@ -59,10 +59,10 @@ async function bind(file, targetId, url, out) {
         h.close();
     }
 }
-async function start(options) {
+async function start(options, prepared) {
     if (!options.out || !path.isAbsolute(options.file || '') || !path.isAbsolute(options.chrome || '') || !['headless', 'visible'].includes(options.mode) || !/^[0-9]{4,5}$/.test(options.port || '') || options['allow-resource-update'] !== undefined && (options['allow-resource-update'] !== 'yes' || !options['resume-from']))
         throw invalid();
-    const bundle = require('./pc-http.cjs').load(options.file, options.resources);
+    const bundle = prepared ?? require('./pc-http.cjs').load(options.file, options.resources);
     const resume = options['resume-from'] ? record(options['resume-from']) : undefined;
     if (resume && (resume.resourceDigest !== bundle.digest && options['allow-resource-update'] !== 'yes' || resume.target.origin !== 'http://127.0.0.1:' + Number(options.port)))
         throw Object.assign(Error('Keep the original origin and review resource changes for a retained profile'), { code: 'PC_RESUME_IDENTITY_CHANGED' });

@@ -60,5 +60,28 @@ async function screenshot(page:Pick<pages.Page,'send'>,file:string){
   return {...size,...write(file,bytes),requiresPrivacyReview:true as const};
 }
 
-const local={fail,sha,fresh,directory,write,save,read,text,json,png,screenshot};
+// Editors often replace the file, so listen on each parent. Events are hints,
+// never dispatch decisions. Only the declared files are read and compared.
+function observeInputs(files:string[],code:string){
+  const folders=new Map<string,Set<string>>();
+  const key=(name:string)=>process.platform==='win32'?name.toLowerCase():name;
+  for(const file of files){
+    const folder=path.dirname(file);
+    if(!folders.has(folder))folders.set(folder,new Set());
+    folders.get(folder)!.add(key(path.basename(file)));
+  }
+  const handles:fs.FSWatcher[]=[];
+  let revision=0,failed=false;
+  function close(){for(const h of handles)h.close()}
+  try{
+    for(const [folder,names] of folders){
+      const h=fs.watch(folder,(_,name)=>{if(!name||names.has(key(name)))revision++});
+      handles.push(h);
+      h.on('error',()=>{failed=true});
+    }
+  }catch{close();throw fail(code)}
+  return {close,revision(){if(failed)throw fail(code);return revision}};
+}
+
+const local={observeInputs,fail,sha,fresh,directory,write,save,read,text,json,png,screenshot};
 export = local;

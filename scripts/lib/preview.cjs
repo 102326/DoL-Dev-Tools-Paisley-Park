@@ -1,7 +1,6 @@
-// Generated from preview.cts by TypeScript 6.0.2; source-lf-sha256=8ccba4722a58b1d494937796bf62631caedd4b9599f5c7032ffed13b9dd03e93
+// Generated from preview.cts by TypeScript 6.0.2; source-lf-sha256=b0d4110b52aa1d30f4c74955cb2d7917e21d4b5a72dfcf38900949f7d602670d
 "use strict";
 const path = require("node:path");
-const fs = require("node:fs");
 const promises_1 = require("node:timers/promises");
 const node_crypto_1 = require("node:crypto");
 const pages = require("./bound-page.cjs");
@@ -100,36 +99,6 @@ async function change(page, ticket, mode, input, previous) {
     if (result !== (mode === 'revert' ? 'removed' : 'present'))
         throw fail('PATCH_OWNERSHIP');
 }
-// Editors often replace the file, so listen on each parent. Events are hints,
-// never dispatch decisions. Only the declared files are read and compared.
-function observeInputs(files) {
-    const folders = new Map();
-    const key = (name) => process.platform === 'win32' ? name.toLowerCase() : name;
-    for (const file of files) {
-        const folder = path.dirname(file);
-        if (!folders.has(folder))
-            folders.set(folder, new Set());
-        folders.get(folder).add(key(path.basename(file)));
-    }
-    const handles = [];
-    let revision = 0, failed = false;
-    function close() { for (const h of handles)
-        h.close(); }
-    try {
-        for (const [folder, names] of folders) {
-            const h = fs.watch(folder, (_, name) => { if (!name || names.has(key(name)))
-                revision++; });
-            handles.push(h);
-            h.on('error', () => { failed = true; });
-        }
-    }
-    catch {
-        close();
-        throw fail('PATCH_WATCH_IO');
-    }
-    return { close, revision() { if (failed)
-            throw fail('PATCH_WATCH_IO'); return revision; } };
-}
 async function follow(o, page, out, progress) {
     const sources = [o.css, o.asset].filter((p) => typeof p === 'string').map(p => path.resolve(p));
     local.directory(out);
@@ -150,7 +119,7 @@ async function follow(o, page, out, progress) {
                 throw e;
         }
     };
-    const inputs = observeInputs(sources);
+    const inputs = local.observeInputs(sources, 'PATCH_WATCH_IO');
     process.once('SIGINT', stop);
     process.once('SIGTERM', stop);
     let error;

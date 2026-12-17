@@ -9,6 +9,40 @@ node scripts/dol-dev.cjs project --help
 
 使用已审阅的本地配方、Node 26 和 Git。构建时需要 Python 3 读取 ZIP 成员，接手时用 Node 直接核对整包 SHA-256。配方会执行本地 Node 驱动，请先审阅源码和参数。文件参数使用绝对路径，在回执目录内可写 `--receipt .`。
 
+## 保存后自动重建
+
+只改样式或图片时，用 [`inject --watch`](PREVIEW.md#边改边看)留在原页面预览。改 JS、Twee 等需要项目构建的输入时，可以在独立 Chrome 中用 `project live`。先确认页面和构建驱动适合重复运行，使用专用测试数据。需要登录或连接真实后端的项目先核对这些数据通路。浏览器会加载项目代码，探针也能执行 JavaScript。
+
+```sh
+node scripts/dol-dev.cjs project live --recipe "$PLAN" --chrome "$CHROME" --port 18769 --mode visible --test-environment yes --probe "$PROBE" --expect "$EXPECT" --out "$NEW_DIR" --watch 300
+```
+
+选一个空闲端口。路径填绝对路径，输出目录须全新。省略 `--watch` 只核验一轮。提供 1 到 3600 秒时，首轮通过后开始计时。以下[配方](#配方)片段适用于构建驱动以一个目录为参数的项目。
+
+```json
+{
+  "schemaVersion": 1,
+  "root": "/project",
+  "driver": "/project/build-for-preview.cjs",
+  "args": ["@out"],
+  "inputs": ["src/entry.js", "src/menu.twee"],
+  "python": "python3",
+  "artifact": "@out/mod.zip",
+  "scriptMember": "entry.js",
+  "scriptPath": "/entry.js",
+  "transformation": "utf8"
+}
+```
+
+- `@out` 由工具为每轮创建。它和 `@out/文件名` 只作为完整参数展开。驱动仍由项目提供，沿用自己的编译器，将源文件编译成 ZIP 和可独立打开的测试页面。驱动向 stdout 输出实际使用的输入列表，格式见下文。
+- 每轮生成 `index.html`、`mod.zip`、`entry.js` 和 [`resources.json`](PC_RUNTIME.md)。资源清单里将 `/entry.js` 指向本轮输出目录里的绝对文件名，页面用同一个 URL 载入脚本。仅映射本轮的普通文件。每个 ZIP 选一个外部 `.js`，对应文件的字节须与选定 ZIP 成员相同。内联脚本或自定义安装流程仍用单步回执。
+- `--probe` 是只读表达式文件，例如 `document.querySelector("#status")?.textContent === "Ready"`。`--expect` 写 JSON 值，例如 `true`。选择有意义、可重复核对的结果。页面若异步初始化，让探针在有限时间内等待明确状态，命令不会自动重试失败的行为。
+- 只监听 `inputs` 声明的文件。保存触发后复读内容，合并短时间内的多次写入。修改驱动、配方、探针或期望值后，核对改动并开新会话。构建、回执和 Chrome 输出均应排除在输入之外。
+
+终端每轮通过时输出一行 JSON。`round-0001/verified.json` 分开记录源码、整包摘要、浏览器实际加载的代表脚本与探针结果。`host` 和 `receipt` 相对于本次 `--out`。在下一次保存前可用当轮的 `host` 做页面检查。实载核对只覆盖所选脚本，完整 ZIP 安装和未选资源另验。
+
+源码变化时，工具核对旧文档后关闭自有 Chrome，用同一专用 Profile、端口和新资源快照重新启动。内存进度会丢失，持久数据可能保留。需要独立复验时另开新目录。页面自行重载、失联、构建失败、脚本不符或行为未达预期都会停止，保留原记录。查看 `session.json` 的轮次、停止原因和清理状态，再查相应 `receipt`。结束时仅关闭本次浏览器和本地服务。进程意外中断时先核对现场，保留起动意图和原目录。
+
 ## 从一个目录接手
 
 交班方在构建完成后执行一次以下命令，将原配方、原 Chrome 记录、已审查的只读探针和预期 JSON 封存到回执。需要保留旧版单包 URL 映射时可加 `--script-path`。操作可以在派发前完成。文件副本含本机路径和浏览器身份，仅在可信本地工作区保存。

@@ -1,5 +1,4 @@
 import path = require('node:path');
-import fs = require('node:fs');
 import {setTimeout as pause} from 'node:timers/promises';
 import {randomUUID} from 'node:crypto';
 import pages = require('./bound-page.cjs');
@@ -87,29 +86,6 @@ async function change(page:pages.Page,ticket:Ticket,mode:Parameters<typeof patch
 
 type Progress=(value:Record<string,unknown>)=>void;
 
-// Editors often replace the file, so listen on each parent. Events are hints,
-// never dispatch decisions. Only the declared files are read and compared.
-function observeInputs(files:string[]){
-  const folders=new Map<string,Set<string>>();
-  const key=(name:string)=>process.platform==='win32'?name.toLowerCase():name;
-  for(const file of files){
-    const folder=path.dirname(file);
-    if(!folders.has(folder))folders.set(folder,new Set());
-    folders.get(folder)!.add(key(path.basename(file)));
-  }
-  const handles:fs.FSWatcher[]=[];
-  let revision=0,failed=false;
-  function close(){for(const h of handles)h.close()}
-  try{
-    for(const [folder,names] of folders){
-      const h=fs.watch(folder,(_,name)=>{if(!name||names.has(key(name)))revision++});
-      handles.push(h);
-      h.on('error',()=>{failed=true});
-    }
-  }catch{close();throw fail('PATCH_WATCH_IO')}
-  return {close,revision(){if(failed)throw fail('PATCH_WATCH_IO');return revision}};
-}
-
 async function follow(o:Options,page:pages.Page,out:string,progress:Progress){
   const sources=[o.css,o.asset].filter((p):p is string=>typeof p==='string').map(p=>path.resolve(p));
   local.directory(out);
@@ -126,7 +102,7 @@ async function follow(o:Options,page:pages.Page,out:string,progress:Progress){
       return {value,hash:local.sha(value.css)};
     }catch(e){if((e as {code?:string}).code!=='PATCH_INPUT')throw e}
   };
-  const inputs=observeInputs(sources);
+  const inputs=local.observeInputs(sources,'PATCH_WATCH_IO');
   process.once('SIGINT',stop);
   process.once('SIGTERM',stop);
   let error:unknown;

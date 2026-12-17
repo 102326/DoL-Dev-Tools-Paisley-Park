@@ -1,4 +1,4 @@
-// Generated from local-evidence.cts by TypeScript 6.0.2; source-lf-sha256=3ed971b44fc916c8d30137e917531c61e4d6be64f7b65fd1df7346fe239eaa70
+// Generated from local-evidence.cts by TypeScript 6.0.2; source-lf-sha256=52d0a9b16ff9d060c0f412c38bb017d96486f584867e39e49f5f838a4a613757
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
@@ -86,5 +86,35 @@ async function screenshot(page, file) {
     const size = png(bytes);
     return { ...size, ...write(file, bytes), requiresPrivacyReview: true };
 }
-const local = { fail, sha, fresh, directory, write, save, read, text, json, png, screenshot };
+// Editors often replace the file, so listen on each parent. Events are hints,
+// never dispatch decisions. Only the declared files are read and compared.
+function observeInputs(files, code) {
+    const folders = new Map();
+    const key = (name) => process.platform === 'win32' ? name.toLowerCase() : name;
+    for (const file of files) {
+        const folder = path.dirname(file);
+        if (!folders.has(folder))
+            folders.set(folder, new Set());
+        folders.get(folder).add(key(path.basename(file)));
+    }
+    const handles = [];
+    let revision = 0, failed = false;
+    function close() { for (const h of handles)
+        h.close(); }
+    try {
+        for (const [folder, names] of folders) {
+            const h = fs.watch(folder, (_, name) => { if (!name || names.has(key(name)))
+                revision++; });
+            handles.push(h);
+            h.on('error', () => { failed = true; });
+        }
+    }
+    catch {
+        close();
+        throw fail(code);
+    }
+    return { close, revision() { if (failed)
+            throw fail(code); return revision; } };
+}
+const local = { observeInputs, fail, sha, fresh, directory, write, save, read, text, json, png, screenshot };
 module.exports = local;
