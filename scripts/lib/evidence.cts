@@ -12,12 +12,12 @@ declare namespace evidenceAPI {
  interface LocalIntegration {modulePath?:string;describe?:()=>{name?:unknown;version?:unknown;source?:unknown;supportedApiVersion?:unknown};detect?:(ctx:Context)=>Promise<unknown>;collect?:(ctx:Context)=>Promise<unknown>;redact?:(value:unknown)=>unknown}
  interface Overrides extends execution.Overrides {collectors?:Partial<Methods>;integrations?:LocalIntegration[];runHeavy?:unknown}
  interface Artifact {filename?:unknown;sha256?:unknown;bytes?:unknown;[key:string]:unknown}
- interface Step {name:string;source:string;required:boolean;commandTimeoutMs:number;captureStart:string;captureEnd?:string;durationMs?:number;status:StepStatus;reason?:unknown;artifact?:Artifact;coverage?:{truncated:true;reasons:string[]};errorContent?:string;diagnostic?:ReturnType<typeof diagnostics.describe>}
+ interface Step {name:string;source:string;required:boolean;commandTimeoutMs:number;captureStart:string;captureEnd?:string;durationMs?:number;status:StepStatus;reason?:unknown;artifact?:Artifact;consoleCounts?:{consoleErrors:number;exceptions:number;omitted:number;truncated:boolean};coverage?:{truncated:true;reasons:string[]};errorContent?:string;diagnostic?:ReturnType<typeof diagnostics.describe>}
  interface IntegrationInfo {index:number;name:unknown;status:integration.Status;moduleSha256?:string;reason?:integration.FailureReason;[key:string]:unknown}
  interface Draft {schemaVersion:number;incidentId:string;toolVersion:unknown;captureStart:string;captureEnd?:string;localTimezone:string;observationsAreSequential:true;profile:string;status:'failed'|'partial'|'complete';steps:Step[];integrations:IntegrationInfo[];privacy:unknown;deviceCaptureCleanupWarning?:boolean;completed?:string[];failed?:string[];skipped?:string[];unsupported?:string[];[key:string]:unknown}
  type Manifest=Draft&Record<StepStatus,string[]>;
 }
-interface CaptureView {collectorStatus?:unknown;reason?:unknown;json?:unknown;file?:unknown;sha256?:unknown;bytes?:unknown;metadata?:unknown;binary?:unknown;extension?:unknown;truncated?:unknown;truncationReasons?:unknown}
+interface CaptureView {received?:{consoleErrors?:unknown;exceptions?:unknown};omitted?:unknown;collectorStatus?:unknown;reason?:unknown;json?:unknown;file?:unknown;sha256?:unknown;bytes?:unknown;metadata?:unknown;binary?:unknown;extension?:unknown;truncated?:unknown;truncationReasons?:unknown}
 interface ErrorView {code?:unknown;killed?:unknown;message?:unknown}
 const fs:typeof import('node:fs')=require('node:fs');
 const path:typeof import('node:path')=require('node:path');
@@ -151,6 +151,12 @@ async function evidence(options:evidenceAPI.Options, overrides:evidenceAPI.Overr
         record.artifact = { filename, sha256: createHash('sha256').update(result.binary as Buffer).digest('hex'), ...redact(result.metadata) as object|null|undefined };
       } else record.artifact = save(name, source, result);
       record.status = result?.collectorStatus === 'failed' ? 'failed' : 'completed';
+      if (name === 'console' && record.status === 'completed' && result?.received) {
+        const {consoleErrors,exceptions}=result.received,{omitted,truncated}=result;
+        const count=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0;
+        if(count(consoleErrors)&&count(exceptions)&&count(omitted)&&typeof truncated==='boolean')
+          record.consoleCounts={consoleErrors,exceptions,omitted,truncated};
+      }
       if (name === 'dom-contract' && result?.truncated === true) record.coverage = { truncated: true,
         reasons: Array.isArray(result.truncationReasons) ? result.truncationReasons.filter((r:unknown) => ['max-nodes','max-depth','class-count','data-count','id-length'].includes(r as string)).slice(0,5) as string[] : [] };
       if (result?.reason) record.reason = result.reason;

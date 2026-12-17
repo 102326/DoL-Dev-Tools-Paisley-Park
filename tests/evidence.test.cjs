@@ -193,6 +193,7 @@ test('Console preserves cached timestamps and received counts without claiming l
   })};
   const transport = await collectors.cdp(ctx), result = await collectors.consoleSummary(ctx);
   assert.deepEqual(sent,['Runtime.enable','Network.enable']);
+  assert.deepEqual(result.received,{consoleErrors:202,exceptions:0});
   assert.equal(result.events.length,200);assert.equal(result.omitted,2);assert.equal(result.truncated,true);assert.equal(result.limit,200);
   assert.equal(result.events[0].timestampMs,100);assert.equal(result.liveVersusReplay,'unknown');
   assert.match(result.history,/cached events/);assert.match(result.windowMeaning,/receive window/);

@@ -1,6 +1,6 @@
 # Gold Experience 8.1 · Windows 研发接续
 
-**Windows 已推进到 M5，真实设备与中性页面的证据分开记录。** 下方保留原验收条件与裁剪前对照。交接时先核对当前分支提交和工作区，再按尚未覆盖的实际场景接续。旧 M7–M11 只用于追溯早期实验。
+**Windows 已推进到 M6，真实设备与中性页面的证据分开记录。** 下方保留原验收条件与裁剪前对照。交接时先核对当前分支提交和工作区，再按尚未覆盖的实际场景接续。旧 M7–M11 只用于追溯早期实验。
 
 - 继续使用 [experiment/gold-experience-8.1](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/experiment/gold-experience-8.1)。[裁剪前对照](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/dff863b3acd23420f6b3488b45e3347669cccf46)为 `dff863b3acd23420f6b3488b45e3347669cccf46`。后续文档提交可以在它之后。
 - 旧 `experiment/star-platinum-8` 停在正式 8.0.0 的 `a016978f39a47d7c6bc11f6f70ab537c8cad9022`，核对时落后 20 个提交。不要从旧分支重做已经完成的工作。
@@ -107,6 +107,8 @@ Windows Chrome 用[九宫格](VIEWPORT.md)对照 3 个视口和 3 个根字号�
 
 ## M6 · 联合验收与交付
 
+用 `node --test --test-name-pattern="joined workshop" tests/live-chrome.test.cjs` 可复查中性联合场景。配置见下。用 `GE_TEST_KEEP` 指定已存在的私有目录可保留本轮测试项目和原始回执，默认只留测试输出。不要将这些目录放进 Git。
+
 - **源码。** 使用 [TypeScript 构建说明](../tools/typescript/README.md) 中的权威 `.cts` 输入，按需运行 `node tools/typescript/build.cjs --write-production` 并核对生成差异。新工作目录按根目录及 `tools/typescript` 各自锁文件安装依赖。下列命令用于复核，先设置当前进程的 `GE_TEST_CHROME` 和 `DOL_PYTHON`，分别指向 Chrome 与带 Pillow 的 Python 3。测试使用独立 Profile。可选的 `GE_TEST_STORY_FORMAT` 指向经核对的 SugarCube 2.37.3 本地 `format.js`，供[中性故事](../tests/neutral-story.cjs)使用。未提供时记清跳过项，不用游戏文件替代。
 - **连续开发。** 在同一中性项目上跑两轮保存、预览、构建、换代、行为核对。加入错误构建、旧文档、互刷与实际缺图，检查工具能否停止、定位、保留现场。再从干净环境独立核实启动与业务结果。无需恢复已裁剪的冒烟编排。
 - **解压包。** 按[验货说明](RELEASE_PACKAGE.md)核对候选源码、文件清单、摘要、启动器、帮助、文档链接、[Skill 安装与宿主发现](SKILL_INSTALL.md)。在无源码树依赖的新目录复跑保留的入口。Windows 文件占用和共享锁必须实际检查，记录失败与跳过原因。
@@ -131,7 +133,7 @@ if ($LASTEXITCODE -ne 0) { throw '运行回归' }
 <a id="token-check"></a>
 ## 节省 Token 的对照方法与基线
 
-以下是裁剪前的对照数据。两条原则已确认，六项优先级不变，优化效果待 Windows 验证。
+以下是裁剪前的对照数据。实际读取量的 Windows 对照另列，不能用帮助文件大小推算完整任务的用量。
 
 先核对宿主实际发现的 Skill 副本和它的 resolver 输出。[已安装的 Skill](SKILL_INSTALL.md) 不会随仓库自动更新。
 
@@ -148,7 +150,7 @@ if ($LASTEXITCODE -ne 0) { throw '运行回归' }
 
 **如何理解节省比例。** 只计 Skill 加默认帮助，4,272 降到 1,702，降幅 60.2%。若仍全读两篇诊断文档，连同 Skill 只减少 5.1%。在 8.1 内单看 CSS 快照命令查找，保持 Skill 和 `snapshot --help` 不变，将两篇全文换成 `DIAGNOSTICS.md` 的「开发工作区：CSS / Environment / 目标选择」一节，输入材料从 11,716 降到 2,769。这只比较选取的文本，未验证两种读法能否独立完成相同任务。
 
-**中性实测发现的额外读取**
+**裁剪前发现的额外读取**
 
 - 7.2 独立 Chrome 用 `pc-start` 返回的绑定直接执行 `pc-observe` 成功。初次观察无需例行跑 doctor、列页和重绑。换页、旧文档或目标不明仍要重新核对。
 - 8.1 `evidence` 在中性页收到一条 error 级 Console 事件，终端未给计数。`console.json` 中遗漏为 0、未截断，实时与缓存重放无法区分。建议摘要直接列出收到的错误数、缺口和来源限制，勿回显正文。
@@ -163,4 +165,4 @@ if ($LASTEXITCODE -ne 0) { throw '运行回归' }
 
 - 原记录在 `757c9d6` 上使用 macOS ARM64、Node 26.13.0、独立 Chrome 158、临时 SQLite 与中性故事。Node 733 通过、0 失败、1 项 Windows 独占文件测试跳过。Python 10 通过。构建测试 5 通过、1 项 Windows 共享锁跳过。该数字不代表新范围通过。
 - 旧验证曾在并发 3 时遇到 Chrome 未按时就绪，原因未确认。遇到同类问题保留对应实例的启动阶段证据，不切换到日常 Profile。后续并发 2 通过只能说明该次结果。
-- 本次 Mac 核对了分支、源码和交接内容，并用隔离 Chrome、合成数据和 CLI 检查了上文的上下文开销。未改产品代码，未重跑整套回归，未开展本轮 Windows、真实游戏或设备验收。
+- 原交接时 Mac 核对了分支、源码和交接内容，并用隔离 Chrome、合成数据和 CLI 检查了上文的上下文开销。未改产品代码，未重跑整套回归，未开展本轮 Windows、真实游戏或设备验收。

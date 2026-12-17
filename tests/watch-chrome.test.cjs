@@ -173,21 +173,7 @@ test('a reload ends the old watch without adopting the next document or taking i
 });
 
 test('watch: one live nested call stack identifies a repeated site, disabling one side breaks the loop',options,async t=>{
-  const f=await browser(t,html+`<script>
-    function refreshLeft(n,link){
-      document.querySelector('div').style.setProperty('--private_left',String(n));
-      if(link)refreshRight(n+1,link);
-    }
-    function refreshRight(n,link){
-      document.querySelector('button').classList.toggle('private_right');
-      if(n<15)refreshLeft(n+1,link);
-      else console.warn('private_limit');
-    }
-    function tick(link){
-      let runs=0;
-      const timer=setInterval(()=>{refreshLeft(runs%2*2,link);if(++runs===96)clearInterval(timer)},16);
-    }
-  </script>`);
+  const f=await browser(t,html+'<script>'+require('./owned-chrome.cjs').pairedRefresh+'</script>');
   const off=await watch(t,f,'one-side',2);
   await f.evaluate('tick(false)');
   const quiet=await off.exit;

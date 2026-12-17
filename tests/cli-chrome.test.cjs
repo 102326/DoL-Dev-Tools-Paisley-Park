@@ -21,6 +21,8 @@ test('real CLI binds one document, compares observations, acts and refuses same-
     run(['diff',file('lite',name+'.json'),file('cdp',name+'.json'),'--out',file('diff-'+name)]);
     assert.deepEqual(json(file('diff-'+name,'diff.json')).data.changes,[]);
   }
+  run(['diff',file('lite','css-contract.json'),file('cdp','css-contract.json'),'--sample-paths','yes','--out',file('wrong-type')],1);
+  assert.equal(fs.existsSync(file('wrong-type')),false);
   run(['audit',...target,'--mode','hitboxes','--scope','body','--out',file('boxes.json')]);
   run(['audit','--mode','overlay','--input',file('boxes.json'),'--out',file('boxes.svg')]);
   run(['audit',...target,'--mode','leak','--out',file('counters.json')]);
@@ -40,4 +42,16 @@ test('real CLI binds one document, compares observations, acts and refuses same-
   run(['host','bind',...target,'--target-id',record.target.targetId,'--url',start.url+'#next','--out',fresh]);
   run(['snapshot','--only','page','--target','chrome:'+fresh,'--out',file('current'),'--probe',probe]);
   assert.deepEqual(json(file('current','state-after.json')),{n:1});
+});
+
+test('Chrome evidence reports console counts while keeping the body and replay attribution private',options,async t=>{
+  const f=await browser(t,'<!doctype html><title>Neutral</title><script>console.error("PRIVATE_TEST_EVENT")</script>');
+  const r=f.run(['evidence',...f.target,'--window-ms','30','--out',f.file('report')]);
+  const data=json(f.file('report','console.json')).data;
+  assert.equal(data.events.filter(e=>e.level==='error').length,1);
+  assert.equal(data.liveVersusReplay,'unknown');
+  assert.doesNotMatch(r.stdout+JSON.stringify(data),/PRIVATE_TEST_EVENT/);
+  assert.match(r.stdout,/Console received: errors=1 exceptions=0 omitted=0 truncated=false/);
+  assert.match(r.stdout,/cached Runtime events/);
+  assert.deepEqual(data.received,{consoleErrors:1,exceptions:0});
 });

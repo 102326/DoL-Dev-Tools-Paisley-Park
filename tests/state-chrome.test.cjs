@@ -102,3 +102,24 @@ test('action summaries separate UI, clock, delayed settlement and a single ackno
   assert.deepEqual(json(f.file('work','diff.json')).changes.map(c=>c.path).sort(),['$flag','$reward','$stock.count']);
   assert.equal(await f.evaluate('orders'),1);
 });
+
+test('offline diff can opt into bounded path samples without printing stored values',options,async t=>{
+  const f=await browser(t,html);
+  const snap=d=>f.run(['snapshot','--only','state',...f.target,'--paths','$readings,$items,$label,$other,$tick',
+    '--show-strings','yes','--out',f.file(d)]);
+  await f.evaluate('Object.assign(SugarCube.State.variables,{label:"OLD_VALUE",items:[{weight:7}],other:1,tick:1}),true');
+  snap('first');
+  await f.evaluate('Object.assign(SugarCube.State.variables,{label:"NEW_VALUE",items:[{weight:8}],readings:1,other:2,tick:2}),true');
+  snap('second');
+  const diff=['diff',f.file('first','state.json'),f.file('second','state.json'),'--ignore','$tick'];
+  const plain=f.run([...diff,'--out',f.file('plain')]);
+  assert.doesNotMatch(plain.stdout,/readings|weight|label|VALUE|tick/);
+  const brief=f.run([...diff,'--sample-paths','yes','--out',f.file('view')]);
+  const r=JSON.parse(brief.stdout),full=json(f.file('view','diff.json'));
+  assert.equal(r.changed,4);assert.equal(r.remaining,1);assert.equal(r.ignoredChanges,1);
+  assert.deepEqual(r.sample,full.changes.slice(0,3).map(({path,kind})=>({path,kind})));
+  assert.deepEqual(json(f.file('plain','diff.json')),full);
+  assert.doesNotMatch(brief.stdout,/OLD_VALUE|NEW_VALUE|\$tick/);
+  f.run([...diff,'--sample-paths','no','--out',f.file('invalid')],1);
+  assert.equal(fs.existsSync(f.file('invalid')),false);
+});

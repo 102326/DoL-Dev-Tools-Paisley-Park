@@ -26,7 +26,7 @@ Doctor的ADB `unavailable / ENOENT`优先检查已有SDK/platform-tools位置；
 其他可选工具环境变量为 `DOL_ANDROID_CLI / DOL_PYTHON / DOL_SCRCPY`。所有设备命令绑定显式 serial 和 package，不猜目标。
 
 3.0.3 起，CLI 失败使用固定 `[CODE stage=STAGE]` 提示。已审类型包括 INVALID_CLI_ARGUMENTS / cli.parse、UNSUPPORTED_CHECKPOINT_NAME / journey.validate（固定 field=name）、GAMEPLAY_RUNTIME_UNAVAILABLE / runtime.prerequisites；其余保留 COMMAND_FAILED，Session 异常可标明 game-session.cancel 等实际调用阶段，原因仍 unknown。Action/Journey checkpoint 不接受 name，Gameplay 开发 checkpoint 的 name 是另一接口；不要混用。未知参数、字段值、路径、异常正文与堆栈不回显，stage 不是根因判断或自动重试依据。
-Doctor 检查可选工具缺失不阻断必需环境；没有设备或显式设备不匹配会标记 partial，不自动选另一台设备。
+Doctor 会列出不可用的必需检查及原因。例如 `adb (ENOENT), devices (ENOENT)` 表示当前进程连 ADB 命令都没找到，无法据此判断平板是否在线。若能运行 ADB 但设备未就绪，终端另行提示。缺少可选工具不影响必需检查，不会自动换用另一台设备。
 Doctor 只查询工具版本、设备、App、socket、run-as 可用性、已有转发、Perfetto 与输出目录权限；run-as 只执行 id，不读取私有数据。不创建转发、不修环境、不安装辅助 APK。
 Doctor的`complete`只表示其必需检查满足；App进程与WebView socket检查可能仍不可用。进入CDP前分别核对这些检查，不能仅凭不可用推断崩溃或调试被关闭。是否恢复运行现场由本轮Done决定，纯源码任务不为补覆盖而启动App。
 <a id="webview-target"></a>
@@ -64,7 +64,11 @@ Screenshot / Record 是当前屏幕，可能包含系统栏、用户资料或其
 
 这些是调查出口，不是自动重试步骤。授权内的独立只读补采可按当前目标继续，不能把它与未知副作用重放混为一谈，见[恢复与收口](DEVELOPMENT_FLOW.md#恢复与收口)。
 
-CLI会区分采集状态与内容覆盖：DOM截断在manifest步骤coverage与dom-contract.json中显示，已判定的原因见truncationReasons。Console的captureStart/End是主机接收窗口，Runtime.enable可能回放缓存事件；timestampMs是目标事件时间，两端时钟可能不同。events保留最多200条，omitted/truncated表示遗漏，不是“窗口内新增错误数”。游戏版本来自CDP GameVersion查询，包装App版本来自ADB package versionName；前者unknown时不以后者替代。
+采集成功后也要看覆盖范围。
+
+- DOM 超限时查看 `manifest.json` 的 `coverage` 和 `dom-contract.json` 的 `truncationReasons`。
+- `Console received` 列出收到的 `console.error`、运行异常两项计数，以及省略的事件总数和截断标志。即便 `console.json` 的 `events` 已存满 200 条，`received` 仍计入后续收到的错误。`Runtime.enable` 可以回放缓存，无法区分旧消息与刚刚发生的报错。`captureStart/End` 是主机接收窗口，`timestampMs` 用目标时钟。
+- 游戏版本分别核对 `StartConfig.version` 和 `GameVersion`。包装 App 的 `versionName` 来自 ADB，不能填补未知的游戏版本。
 
 可选`GameVersion`来源只在安全名称列表确认存在后查询。缺列表、列表无效或对象未列出时该来源为null/unknown，不靠试查缺失对象来取得版本；已列出对象的真实查询仍执行，既有异常与日志不被屏蔽。unknown本身不证明游戏或Loader故障；该取舍可能使旧Loader少一个可用来源，且列表与查询不是原子快照，不能保证并发卸载时绝无日志，也不外推到所有Loader版本。
 

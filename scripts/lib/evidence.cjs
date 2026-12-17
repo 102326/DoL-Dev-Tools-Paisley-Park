@@ -1,4 +1,4 @@
-// Generated from evidence.cts by TypeScript 6.0.2; source-lf-sha256=079d4e7c336628566365a3f1fc04bfb0b821a4f87adfea615bb8753620a55061
+// Generated from evidence.cts by TypeScript 6.0.2; source-lf-sha256=1a2426e57a204b0ba76e4aeafd6aba9066724bf1702389deb9dbbfa3de16ede8
 "use strict";
 const fs = require('node:fs');
 const path = require('node:path');
@@ -199,6 +199,12 @@ async function evidence(options, overrides = {}) {
             else
                 record.artifact = save(name, source, result);
             record.status = result?.collectorStatus === 'failed' ? 'failed' : 'completed';
+            if (name === 'console' && record.status === 'completed' && result?.received) {
+                const { consoleErrors, exceptions } = result.received, { omitted, truncated } = result;
+                const count = (n) => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
+                if (count(consoleErrors) && count(exceptions) && count(omitted) && typeof truncated === 'boolean')
+                    record.consoleCounts = { consoleErrors, exceptions, omitted, truncated };
+            }
             if (name === 'dom-contract' && result?.truncated === true)
                 record.coverage = { truncated: true,
                     reasons: Array.isArray(result.truncationReasons) ? result.truncationReasons.filter((r) => ['max-nodes', 'max-depth', 'class-count', 'data-count', 'id-length'].includes(r)).slice(0, 5) : [] };

@@ -71,4 +71,18 @@ async function browser(t,html) {
   };
   return {dir,file,write,start,record,run,target,isolated,evaluate};
 }
-module.exports={browser,options,background,json,run,example,port,ChromeHost};
+// Bounded re-entry, shared by incident and multi-generation tests.
+const pairedRefresh=`function refreshLeft(n,link){
+      document.querySelector('div').style.setProperty('--private_left',String(n));
+      if(link)refreshRight(n+1,link);
+    }
+    function refreshRight(n,link){
+      document.querySelector('button').classList.toggle('private_right');
+      if(n<15)refreshLeft(n+1,link);
+      else console.warn('private_limit');
+    }
+    function tick(link){
+      let runs=0;
+      const timer=setInterval(()=>{refreshLeft(runs%2*2,link);if(++runs===96)clearInterval(timer)},16);
+    }`;
+module.exports={browser,options,background,json,run,example,port,ChromeHost,pairedRefresh};

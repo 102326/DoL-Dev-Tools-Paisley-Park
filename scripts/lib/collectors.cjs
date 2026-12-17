@@ -1,4 +1,4 @@
-// Generated from collectors.cts by TypeScript 6.0.2; source-lf-sha256=82452e11f4b6eb492db145f6b89c3c75c0ad1cdc25eda4fb16fdedea95380b98
+// Generated from collectors.cts by TypeScript 6.0.2; source-lf-sha256=bbbe7cc77782827cbf0fa614d31fd6da53887aa2cd729e88d65611c4e10218e1
 "use strict";
 const { promisify } = require('node:util');
 const { execFile } = require('node:child_process');
@@ -211,7 +211,10 @@ async function consoleSummary(ctx) {
     if (ctx.channels?.Runtime !== 'available')
         return { collectorStatus: 'unsupported', reason: 'runtime-events-unavailable' };
     const data = ctx.capture.snapshot();
-    return { ...ctx.cdpWindow, events: data.console, omitted: data.omittedConsole, content: 'omitted',
+    // Count received errors even when the bounded event list is already full.
+    const counts = ctx.capture.errorCounts?.();
+    const received = counts ? { consoleErrors: counts.consoleErrors, exceptions: counts.exceptions } : undefined;
+    return { ...ctx.cdpWindow, events: data.console, received, omitted: data.omittedConsole, content: 'omitted',
         history: data.history, windowMeaning: 'host receive window, not event occurrence window',
         timestampOrigin: 'CDP Runtime target Unix milliseconds; not host receipt time; clocks may differ',
         liveVersusReplay: 'unknown', limit: 200, truncated: data.omittedConsole > 0 };

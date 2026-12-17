@@ -1,4 +1,4 @@
-// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=7d82477ad18747ab829f92431d4e3173cee06c50fa1f1bef56159292b101d4a5
+// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=8e71cb81da98cdd1280d388908f117c2a634fe258d97ea12bca01ac368f63815
 "use strict";
 const fs = require('node:fs');
 const path = require('node:path');
@@ -50,6 +50,7 @@ const usage = {
   evidence reference --from COMPLETE_DIR --out NEW_DIR [--label SLUG] [--snapshots dom-contract,css-contract,environment,storage]`,
     diff: `diff BEFORE AFTER --out NEW_DIR [--tolerance 8] [--region x,y,width,height]
     Compare state.json from the same document. Optional --ignore '$clock,$kit.tick' filters subtrees.
+    For reviewed local state keys, --sample-paths yes lists up to three changed paths without values.
     Match two snapshot JSON files, Evidence/Journey directories or PNGs (optional Python + Pillow).
     Check scope, incomplete fields and comparable counts. File changes alone do not prove a fix.`,
     audit: `audit --mode selector-health|accessibility|overlays|scroll|ownership|hitboxes --target TARGET --scope SELECTOR --out NEW_JSON
@@ -605,8 +606,12 @@ async function main(args = process.argv.slice(2)) {
         const domCoverage = manifest.steps.find(step => step.name === 'dom-contract')?.coverage;
         if (domCoverage?.truncated)
             console.log(`DOM coverage truncated: ${domCoverage.reasons.length ? domCoverage.reasons.join(', ') : 'reason unknown'}; inspect dom-contract.json limits.`);
-        if (manifest.completed.includes('console'))
-            console.log('Console receive window may include cached Runtime events; timestamps are target event time, not receipt time or a live-event rate. Inspect console.json omitted/truncated counts.');
+        if (manifest.completed.includes('console')) {
+            const counts = manifest.steps.find(step => step.name === 'console')?.consoleCounts;
+            if (counts)
+                console.log(`Console received: errors=${counts.consoleErrors} exceptions=${counts.exceptions} omitted=${counts.omitted} truncated=${counts.truncated}`);
+            console.log('Console receive window may include cached Runtime events; timestamps are target event time, not receipt time or a live-event rate. See console.json.');
+        }
         if (manifest.completed.includes('versions')) {
             const display = (value) => typeof value === 'string' && /^[0-9A-Za-z._()+-]{1,64}$/.test(value) ? value : 'unknown';
             console.log(`Game version: ${display(manifest.gameVersion)} (CDP GameVersion); wrapper App version: ${display(manifest.app?.versionName)} (ADB package versionName).`);
@@ -805,6 +810,11 @@ async function main(args = process.argv.slice(2)) {
         const report = await doctor(options);
         write(options.out, 'environment checks', report);
         console.log(`Doctor ${report.status}; no environment repairs performed.`);
+        const missing = report.checks.filter(c => c.required && c.status !== 'available');
+        if (missing.length)
+            console.log('Required checks unavailable: ' + missing.map(c => `${c.name} (${c.reason})`).join(', '));
+        else if (report.status === 'partial')
+            console.log(options.serial ? 'Selected device is not ready.' : 'ADB reported no ready device.');
         if (report.status !== 'complete')
             process.exitCode = 1;
     }
@@ -831,7 +841,9 @@ async function main(args = process.argv.slice(2)) {
     }
     else if (command === 'diff') {
         const before = args.shift(), after = args.shift();
-        const options = parse(args, ['--out', '--tolerance', '--region', '--ignore']);
+        const options = parse(args, ['--out', '--tolerance', '--region', '--ignore', '--sample-paths']);
+        if (options['sample-paths'] !== undefined && options['sample-paths'] !== 'yes')
+            throw invalid();
         if (!before || !after || !options.out || before.startsWith('--') || after.startsWith('--'))
             throw invalid();
         if (options.tolerance !== undefined && !/^(?:\d{1,2}|1\d\d|2[0-4]\d|25[0-5])$/.test(options.tolerance) ||
@@ -849,12 +861,18 @@ async function main(args = process.argv.slice(2)) {
             const local = require('./lib/local-evidence.cjs');
             local.directory(options.out);
             local.save(path.join(options.out, 'diff.json'), result);
-            console.log(JSON.stringify(state.summary(result)));
+            const brief = state.summary(result);
+            if (options['sample-paths'] === 'yes') {
+                const sample = result.changes.filter(c => c.path.length <= 96).slice(0, 3).map(({ path, kind }) => ({ path, kind }));
+                console.log(JSON.stringify({ ...brief, sample, remaining: result.changed - sample.length }));
+            }
+            else
+                console.log(JSON.stringify(brief));
             if (!result.complete)
                 process.exitCode = 2;
             return;
         }
-        if (options.ignore !== undefined)
+        if (options.ignore !== undefined || options['sample-paths'] !== undefined)
             throw invalid();
         if (left.type === 'directory') {
             const result = require('./lib/evidence-tools.cjs').compare(before, after, options.out);

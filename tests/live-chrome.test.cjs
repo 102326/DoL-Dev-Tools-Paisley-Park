@@ -4,25 +4,26 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {execFileSync}=require('node:child_process');
 const {createHash}=require('node:crypto');
-const {run,background,options,json,port,ChromeHost}=require('./owned-chrome.cjs');
+const {run,background,options,json,port,ChromeHost,example,pairedRefresh}=require('./owned-chrome.cjs');
 const python=process.env.DOL_PYTHON||(process.platform==='win32'?'python':'python3');
 
-// Build only this neutral two-input fixture. Real projects use their own builder.
+// Build only this neutral fixture. Real projects use their own builder.
 const driver=String.raw`
 const fs=require('node:fs'),path=require('node:path'),{execFileSync}=require('node:child_process');
-const [python,dir]=process.argv.slice(2);
+const [python,dir,scene]=process.argv.slice(2);
 const code=fs.readFileSync('counter.js','utf8');
 if(code==='BROKEN')process.exit(3);
 const story=fs.readFileSync('label.twee','utf8').split('\n')[1];
 const bytes='window.station='+JSON.stringify(story)+';\n'+code;
 const save=(name,text)=>fs.writeFileSync(path.join(dir,name),text,{flag:'wx'});
-save('index.html','<!doctype html><p>Ready</p><script src="/counter.js"></script>');
+const base=scene?fs.readFileSync(scene,'utf8'):'<!doctype html><p>Ready</p>';
+save('index.html',base+'<script src="/counter.js"></script>');
 save('counter.js',code==='stale'?'void 0':bytes);
 save('resources.json',JSON.stringify({schemaVersion:1,resources:[{urlPath:'/counter.js',file:path.join(dir,'counter.js')}]}));
 execFileSync(python,['-c','import zipfile,sys\nwith zipfile.ZipFile(sys.argv[1],"x") as z:\n z.writestr("counter.js",sys.stdin.buffer.read())',path.join(dir,'release.zip')],{input:bytes});
-console.log(JSON.stringify({inputs:['counter.js','label.twee']}));
+console.log(JSON.stringify({inputs:['counter.js','label.twee',...scene?[scene]:[]]}));
 `;
-async function fixture(t){
+async function fixture(t,workshop=false){
   const root=fs.realpathSync(fs.mkdtempSync(path.join(process.env.GE_TEST_KEEP||os.tmpdir(),'ge live ')));
   const p=(...names)=>path.join(root,...names);
   const write=(name,text)=>{fs.writeFileSync(p(name),text,{flag:'wx'});return p(name)};
@@ -31,10 +32,15 @@ async function fixture(t){
   git('init','-q');
   const script=write('counter.js','document.querySelector("p").textContent=station+" 1"');
   const label=write('label.twee',':: Station\nHarbor');
+  const scenes=[];
+  if(workshop){
+    write('panel.html',fs.readFileSync(example('layers.html'),'utf8'));
+    scenes.push('panel.html');
+  }
   const probe=write('probe.js','/^(Harbor|Signal) [12]$/.test(document.querySelector("p").textContent)');
   const expect=write('expected.json','true');
-  const recipe=write('plan.json',JSON.stringify({schemaVersion:1,root,inputs:['counter.js','label.twee'],python,
-    driver:write('builder.cjs',driver),args:[python,'@out'],artifact:'@out/release.zip',scriptPath:'/counter.js',
+  const recipe=write('plan.json',JSON.stringify({schemaVersion:1,root,inputs:['counter.js','label.twee',...scenes],python,
+    driver:write('builder.cjs',driver),args:[python,'@out',...scenes],artifact:'@out/release.zip',scriptPath:'/counter.js',
     scriptMember:'counter.js',transformation:'utf8'}));
   git('add','.');git('-c','user.name=Fixture','-c','user.email=fixture',
     '-c','commit.gpgsign=false','commit','-qm','fixture');
@@ -47,7 +53,7 @@ async function fixture(t){
     if(!process.env.GE_TEST_KEEP)fs.rmSync(root,{recursive:true,force:true});
     else t.diagnostic('Private receipt root '+root);
   });
-  return {p,script,label,probe,expect,recipe,d,args,start(seconds=12){
+  return {p,script,label,probe,expect,recipe,d,args,write,start(seconds=12){
     const job=background([...args,'--watch',String(seconds)]);jobs.push(job);return job;
   }};
 }
@@ -176,4 +182,80 @@ test('an explicit one-shot live run closes its own browser and preserves its out
   const before=digest(f.d('session.json'));
   assert.match(run(f.args,1).stderr,/OUTPUT_EXISTS/);
   assert.equal(before,digest(f.d('session.json')));
+});
+
+test('joined workshop: preview and rebuild twice, inspect a loop and a missing image, then verify cleanly',options,async t=>{
+  const f=await fixture(t,true);
+  const startSource=fs.readFileSync(f.script,'utf8')+'\n'+pairedRefresh;
+  const revised=startSource.replace('+" 1"','+" 2"');
+  fs.writeFileSync(f.script,startSource);
+  const job=f.start(45);
+  let current=await job.ready();
+  const original=current;
+  const target=()=>['--target','chrome:'+f.d(current.host)];
+  const isolated=()=>[...target(),'--test-environment','yes'];
+  const view=expr=>observe(f,current,expr);
+  for(const k of [1,2]){
+    const style=w=>'#redraw{width:'+w+'px}';
+    const css=f.write('preview-'+k+'.css',style(152));
+    const width='document.querySelector("#redraw").style.width||getComputedStyle(document.querySelector("#redraw")).width';
+    const before=await view(width);
+    const panel=f.p('preview-'+k);
+    const preview=background(['inject',...isolated(),'--css',css,'--watch','2','--out',panel]);
+    try{
+      assert.equal((await preview.ready()).status,'watching');
+      assert.equal(await view(width),'152px');
+      const updated=preview.ready();
+      fs.writeFileSync(css,style(173));
+      assert.equal((await updated).applied,2);
+      assert.equal(await view(width),'173px');
+    }finally{await preview.exit}
+    assert.equal((await preview.exit).code,0);
+    assert.equal(json(path.join(panel,'manifest.json')).status,'reverted');
+    assert.equal(await view(width),before);
+    const prior=current,next=job.ready();
+    if(k===1)fs.writeFileSync(f.script,revised);
+    else fs.writeFileSync(f.label,':: Station\nSignal');
+    current=await next;
+    assert.notEqual(prior.documentSha256,current.documentSha256);
+    assert.equal(await view('document.querySelector("p").textContent'),k===1?'Harbor 2':'Signal 2');
+    const old=JSON.parse(run(['project','resume','--receipt',f.d(prior.receipt)]).stdout);
+    assert.equal(old.history.behavior,'passed');
+    assert.equal(old.current.source,'needs-rebuild');assert.equal(old.current.load,'unknown');
+    assert.equal(current.behavior,'passed');
+  }
+  const cycle=f.p('incident');
+  const watch=background(['star','watch',...isolated(),'--out',cycle,'--seconds','6']);
+  try{
+    assert.equal((await watch.ready()).status,'watching');
+    await view('tick(true)');
+  }finally{await watch.exit}
+  assert.equal((await watch.exit).code,2);
+  const incident=json(path.join(cycle,'incident.json'));
+  assert.equal(incident.trigger.kind,'mutation-burst');assert.equal(incident.clues.repeatedCallSite,true);
+  assert.equal(incident.reentry.responsibleMod,null);
+  for(const op of ['missing','redraw']){
+    const action=f.write(op+'.json',JSON.stringify({type:'web-click',selector:'#'+op}));
+    run(['play','action',...isolated(),'--file',action,'--out',f.p('click-'+op)]);
+    await view('window.assetReady.then(()=>true)');
+    run(['audit','--mode','canvas',...target(),'--scope','#chart','--out',f.p(op)]);
+    const light=json(f.p(op,'canvas.json')).layers[1].image;
+    if(op==='missing')assert.equal(light.httpStatus,404);
+    assert.equal(light.status,op==='missing'?'unavailable':'available');
+  }
+  fs.writeFileSync(f.script,'BROKEN');
+  const failed=await job.exit;
+  assert.equal(failed.code,1);assert.match(failed.errors,/BUILDER_FAILED/);
+  assert.equal(json(f.d('session.json')).verified,3);
+  assert.equal(fs.existsSync(f.d('round-0004','host')),false);
+  fs.writeFileSync(f.script,revised);
+  const clean=f.p('independent');
+  const fresh=JSON.parse(run([...f.args.slice(0,-1),clean]).stdout.split('\n')[0]);
+  assert.notEqual(json(path.join(clean,fresh.host)).profilePath,json(f.d(original.host)).profilePath);
+  assert.equal(fresh.behavior,'passed');assert.notEqual(fresh.documentSha256,current.documentSha256);
+  const local=where=>json(path.join(where,'verified.json'));
+  const freshProof=local(path.join(clean,fresh.round)),lastProof=local(f.d(current.round));
+  assert.equal(freshProof.scripts[0].observedTextSha256,lastProof.scripts[0].observedTextSha256);
+  assert.equal(freshProof.resourceDigest,lastProof.resourceDigest);
+  assert.equal(json(path.join(clean,'session.json')).cleanup,'closed');
 });

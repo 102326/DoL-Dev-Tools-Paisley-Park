@@ -242,3 +242,16 @@ test('Android watch reports changed document or process without exposing the raw
     assert.equal(fs.existsSync(path.join(root,'out')),false);
   }
 });
+
+test('doctor lists only unavailable required checks, without printing tool paths or diagnosing a device',t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'ge-cli-doctor-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const out=path.join(root,'report.json'),env={...process.env};
+  for(const name of ['ADB','SCRCPY','ANDROID_CLI','PYTHON'])env['DOL_'+name]=path.join(root,'PRIVATE_MISSING_'+name);
+  const r=spawnSync(process.execPath,[cli,'doctor','--out',out],{env,encoding:'utf8',windowsHide:true});
+  assert.equal(r.status,1,r.stderr);
+  assert.match(r.stdout,/Doctor partial/);
+  assert.match(r.stdout,/Required checks unavailable: adb \(ENOENT\), devices \(ENOENT\)/);
+  assert.doesNotMatch(r.stdout,/PRIVATE|scrcpy|offline|disconnected/i);
+  assert.deepEqual(JSON.parse(fs.readFileSync(out)).data.checks.filter(c=>c.required&&c.status==='unavailable').map(c=>c.name),['adb','devices']);
+});

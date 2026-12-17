@@ -179,7 +179,10 @@ async function cdp(ctx:collectors.Context) {
 async function consoleSummary(ctx:collectors.Context) {
   if (ctx.channels?.Runtime !== 'available') return { collectorStatus: 'unsupported', reason: 'runtime-events-unavailable' };
   const data = ctx.capture!.snapshot();
-  return { ...ctx.cdpWindow, events: data.console, omitted: data.omittedConsole, content: 'omitted',
+  // Count received errors even when the bounded event list is already full.
+  const counts=ctx.capture!.errorCounts?.();
+  const received=counts?{consoleErrors:counts.consoleErrors,exceptions:counts.exceptions}:undefined;
+  return { ...ctx.cdpWindow, events: data.console, received, omitted: data.omittedConsole, content: 'omitted',
     history: data.history, windowMeaning: 'host receive window, not event occurrence window',
     timestampOrigin: 'CDP Runtime target Unix milliseconds; not host receipt time; clocks may differ',
     liveVersusReplay: 'unknown', limit: 200, truncated: data.omittedConsole > 0 };
