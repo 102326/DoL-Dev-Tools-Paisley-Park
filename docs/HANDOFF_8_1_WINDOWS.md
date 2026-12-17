@@ -1,6 +1,6 @@
 # Gold Experience 8.1 · Windows 研发接续
 
-**Windows 已完成 M0，正在验证 M1 和 M5。** 下方保留原验收条件与裁剪前对照。交接时先核对当前分支提交和工作区，再按尚未覆盖的实际场景接续。旧 M7–M11 只用于追溯早期实验。
+**Windows 已完成 M0 与 M1，提前核对了部分 M5。** 下方保留原验收条件与裁剪前对照。交接时先核对当前分支提交和工作区，再按尚未覆盖的实际场景接续。旧 M7–M11 只用于追溯早期实验。
 
 - 继续使用 [experiment/gold-experience-8.1](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/experiment/gold-experience-8.1)。[裁剪前对照](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/dff863b3acd23420f6b3488b45e3347669cccf46)为 `dff863b3acd23420f6b3488b45e3347669cccf46`。后续文档提交可以在它之后。
 - 旧 `experiment/star-platinum-8` 停在正式 8.0.0 的 `a016978f39a47d7c6bc11f6f70ab537c8cad9022`，核对时落后 20 个提交。不要从旧分支重做已经完成的工作。
@@ -61,6 +61,13 @@ if ($LASTEXITCODE -ne 0) { throw '核对 Windows 启动器和命令范围' }
 ### M1 · 九宫格与控件复核
 
 Windows Chrome 用[九宫格](VIEWPORT.md)对照 3 个视口和 3 个根字号。中性页九格的根元素横向溢出均为 0，手机宽度下三个字号仍各发现一处祖先裁切和一处链接中心未命中。可滚动区域、首屏下方控件单列。采集后页面尺寸和滚动位置未变。超过节点预算的对照页生成了九张图，九格均标明检查范围有限。首次给总图加框时标注名遮蔽了原档名，导致拼图失败，改正后按同一入口复测。另用中性示例的窄屏改版检查了总图与原图。使用现成 Pillow 合成，未另建浏览器渲染进程。未测试真机触控。
+
+### M1 · 连续预览
+
+在 Windows 独立 Chrome 上，`inject --watch` 复用了原文档绑定、预览回执、截图与离线拉帘。Node 监听文件所在目录，复读指定文件并比较实际内容，无需另装依赖。重复保存、无关文件、临时文件替换、两次相隔 40 ms 的分段写入、截断图片和无效 CSS 均有对照。最后的输入无效时，保留前次画面并以非零退出。已替换的旧回执不能撤销新样式。页面编辑了 CSSOM 或同 URL 重载后，停止并保留未知清理状态。
+
+- 受控 WebP 采用 8 × 8 两帧无损动画。在同一文档实测命中红、蓝两张对照 PNG 摘要，退出后恢复原样。不能由此推断动画帧率。
+- 在 Windows 用 `DoL-Dev.cmd inject` 和独立的 `panel.html`，连续更新到 `night.css`，观察到 `watching → updated → reverted`、截图不同、最终无本次样式。验证了定时退出，没有模拟强杀后的恢复或系统级 Ctrl+C。该路线不构建业务 Mod，不重载游戏。
 
 ## M1–M5 · PC 六件套
 

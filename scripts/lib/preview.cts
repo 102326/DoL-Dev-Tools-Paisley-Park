@@ -1,10 +1,12 @@
 import path = require('node:path');
+import fs = require('node:fs');
+import {setTimeout as pause} from 'node:timers/promises';
 import {randomUUID} from 'node:crypto';
 import pages = require('./bound-page.cjs');
 import local = require('./local-evidence.cjs');
 import {patch} from './browser/style-preview.cjs';
 
-interface Options extends pages.Options {out?:string;css?:unknown;asset?:unknown;token?:unknown;revert?:unknown}
+interface Options extends pages.Options {out?:string;css?:unknown;asset?:unknown;token?:unknown;revert?:unknown;watch?:string}
 interface Ticket {format:'ge-style-preview';version:1;id:string;documentHash:string;styleHash:string}
 type Shot=Awaited<ReturnType<typeof local.screenshot>>;
 const {fail}=local;
@@ -16,7 +18,7 @@ function original(dir:unknown):Ticket{
   return v;
 }
 function material(o:Options){
-  let css='',image:string|undefined;
+  let css='',image:string|undefined,assetHash:string|undefined;
   if(o.css!==undefined){
     css=local.text(o.css,128*1024,'PATCH_INPUT');
     // Deliberately small preview subset. Reject escaped spellings and resource
@@ -35,10 +37,11 @@ function material(o:Options){
     }else if(bytes.length>20&&bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP'&&bytes.readUInt32LE(4)===bytes.length-8){
       mime='image/webp';
     }else throw fail('PATCH_INPUT');
+    assetHash=local.sha(bytes);
     image='data:'+mime+';base64,'+bytes.toString('base64');
     css+='\n:root { --'+token+':url("'+image+'") !important; }';
   }else if(o.token!==undefined||!css)throw fail('PATCH_INPUT');
-  return {css,image};
+  return {css,image,assetHash};
 }
 function comparison(dir:string,a:Shot,b:Shot){
   if(a.width!==b.width||a.height!==b.height)throw fail('PATCH_VIEWPORT_CHANGED');
@@ -74,18 +77,151 @@ slider.addEventListener('input',()=>{const value=slider.value+'%';document.query
   return local.write(path.join(dir,'compare.html'),markup);
 }
 
-async function change(page:pages.Page,ticket:Ticket,mode:Parameters<typeof patch>[2],input?:ReturnType<typeof material>){
+async function change(page:pages.Page,ticket:Ticket,mode:Parameters<typeof patch>[2],input?:{css:string;image?:string},previous?:Ticket){
   if(ticket.documentHash!==page.documentHash)throw fail('PATCH_DOCUMENT');
-  const args=JSON.stringify([ticket.id,ticket.styleHash,mode,input?.css,input?.image]);
+  const args=JSON.stringify([ticket.id,ticket.styleHash,mode,input?.css,input?.image,previous&&{id:previous.id,styleHash:previous.styleHash}]);
   const result=await page.evaluate('('+patch.toString()+')(...'+args+')');
   if(result==='invalid')throw fail('PATCH_UNAVAILABLE');
   if(result!==(mode==='revert'?'removed':'present'))throw fail('PATCH_OWNERSHIP');
 }
 
-async function run(o:Options){
+type Progress=(value:Record<string,unknown>)=>void;
+
+// Editors often replace the file, so listen on each parent. Events are hints,
+// never dispatch decisions. Only the declared files are read and compared.
+function observeInputs(files:string[]){
+  const folders=new Map<string,Set<string>>();
+  const key=(name:string)=>process.platform==='win32'?name.toLowerCase():name;
+  for(const file of files){
+    const folder=path.dirname(file);
+    if(!folders.has(folder))folders.set(folder,new Set());
+    folders.get(folder)!.add(key(path.basename(file)));
+  }
+  const handles:fs.FSWatcher[]=[];
+  let revision=0,failed=false;
+  function close(){for(const h of handles)h.close()}
+  try{
+    for(const [folder,names] of folders){
+      const h=fs.watch(folder,(_,name)=>{if(!name||names.has(key(name)))revision++});
+      handles.push(h);
+      h.on('error',()=>{failed=true});
+    }
+  }catch{close();throw fail('PATCH_WATCH_IO')}
+  return {close,revision(){if(failed)throw fail('PATCH_WATCH_IO');return revision}};
+}
+
+async function follow(o:Options,page:pages.Page,out:string,progress:Progress){
+  const sources=[o.css,o.asset].filter((p):p is string=>typeof p==='string').map(p=>path.resolve(p));
+  local.directory(out);
+  const record={schemaVersion:1,incidentId:randomUUID(),operation:'watch',host:page.host,documentHash:page.documentHash,
+    startedAt:new Date().toISOString(),automaticReplay:false,privacy:'Local private screenshots, review before sharing'};
+  let before:Shot|undefined,after:Shot|undefined,html:ReturnType<typeof comparison>|undefined;
+  let applied=0,rejected=0,attempts=0,active:Ticket|undefined,uncertain=false;
+  let lastInput:'pending'|'applied'|'rejected'='pending',cleanup='not-needed',lastTicket:string|undefined;
+  let stopped=false,lastFailure='PATCH_INPUT';
+  const stop=()=>{stopped=true};
+  const sample=()=>{
+    try{
+      const value=material(o);
+      return {value,hash:local.sha(value.css)};
+    }catch(e){if((e as {code?:string}).code!=='PATCH_INPUT')throw e}
+  };
+  const inputs=observeInputs(sources);
+  process.once('SIGINT',stop);
+  process.once('SIGTERM',stop);
+  let error:unknown;
+  try{
+    before=await local.screenshot(page,path.join(out,'before.png'));
+    local.save(path.join(out,'intent.json'),{...record,before,status:'watching'});
+    const end=performance.now()+Number(o.watch)*1000;
+    let revision=-1,checkAt=0,dirty=true,declined:string|undefined;
+    while(!stopped&&performance.now()<end){
+      const next=inputs.revision(),due=performance.now()>=checkAt;
+      if(next!==revision||due)dirty=true;
+      if(due){
+        if(active)await change(page,active,'check');
+        checkAt=performance.now()+1200;
+      }
+      if(!dirty){await pause(65);continue}
+      // A periodic rescan also covers lost/coalesced notifications. Require two
+      // equal snapshots across a quiet interval, including the image bytes.
+      revision=next;
+      const first=sample();
+      if(first&&first.hash===active?.styleHash){
+        lastInput='applied';declined=undefined;dirty=false;continue;
+      }
+      if(first&&first.hash===declined){dirty=false;continue}
+      await pause(145);
+      if(stopped||performance.now()>=end||inputs.revision()!==revision)continue;
+      const current=sample();
+      if(first?.hash!==current?.hash)continue;
+      dirty=false;
+      function reject(code:string){
+        if(!active)throw fail(code);
+        if(lastInput!=='rejected'){
+          rejected++;
+          progress({status:'rejected',code,applied,retained:lastTicket});
+        }
+        declined=current?.hash;lastFailure=code;
+        return 'rejected' as const;
+      }
+      if(!current){lastInput=reject('PATCH_INPUT');continue}
+      const ticket:Ticket={format:'ge-style-preview',version:1,id:randomUUID(),documentHash:page.documentHash,styleHash:current.hash};
+      const name='revision-'+String(++attempts).padStart(4,'0'),dir=path.join(out,name);
+      local.directory(dir);
+      local.save(path.join(dir,'patch.json'),ticket);
+      const receipt={...record,ticket:name,styleHash:ticket.styleHash,assetHash:current.value.assetHash,previous:lastTicket};
+      local.save(path.join(dir,'intent.json'),{...receipt,status:'dispatch-unknown'});
+      uncertain=true;
+      try{await change(page,ticket,'apply',current.value,active)}
+      catch(e){
+        if((e as {code?:string}).code!=='PATCH_UNAVAILABLE')throw e;
+        uncertain=false;
+        local.save(path.join(dir,'manifest.json'),{...receipt,status:'rejected'});
+        lastInput=reject('PATCH_UNAVAILABLE');continue;
+      }
+      active=ticket;declined=undefined;lastTicket=name;uncertain=false;lastInput='applied';applied++;
+      local.save(path.join(dir,'manifest.json'),{...receipt,status:'applied',appliedAt:new Date().toISOString()});
+      progress({status:applied===1?'watching':'updated',documentHash:page.documentHash,applied,ticket:name,
+        styleHash:ticket.styleHash,assetHash:current.value.assetHash});
+    }
+    if(!active)throw fail('PATCH_INPUT');
+    await change(page,active,'check');
+    after=await local.screenshot(page,path.join(out,'after.png'));
+    await change(page,active,'check');
+    html=comparison(out,before,after);
+    const finalInput=sample();
+    inputs.revision(); // a late watcher failure still invalidates the session
+    if(finalInput?.hash===active.styleHash)lastInput='applied';
+    else if(lastInput==='rejected'&&finalInput?.hash===declined)throw fail(lastFailure);
+    else{lastInput='pending';throw fail('PATCH_WATCH_PENDING')}
+  }catch(e){error=e}
+  finally{
+    inputs.close();
+    if(uncertain)cleanup='unknown';
+    else if(active){
+      try{await change(page,active,'revert');cleanup='reverted'}
+      catch(e){cleanup='unknown';error??=e}
+    }
+    process.off('SIGINT',stop);
+    process.off('SIGTERM',stop);
+  }
+  const status=uncertain?'dispatch-unknown':error?'incomplete':'reverted';
+  const summary={status,applied,rejected,cleanup,lastTicket,lastInput,comparison:html?.filename};
+  local.save(path.join(out,'manifest.json'),{...record,...summary,before,after,html,completedAt:new Date().toISOString()});
+  if(error)throw error;
+  return summary;
+}
+
+async function run(o:Options,progress:Progress=()=>{}){
   if(o['test-environment']!=='yes')throw fail('TEST_ONLY');
   const out=local.fresh(o.out);
   const undo=o.revert!==undefined;
+  if(o.watch!==undefined){
+    if(undo||o.host!=='chrome'||!/^[1-9]\d{0,3}$/.test(o.watch)||Number(o.watch)>3600)throw fail('PATCH_WATCH');
+    material(o); // initial input validation before connecting or creating files
+    return pages.use(o,page=>follow(o,page,out,progress));
+  }
   if(undo&&[o.css,o.asset,o.token].some(v=>v!==undefined))throw fail('PATCH_INPUT');
   const old=undo?original(o.revert):null;
   const input=undo?undefined:material(o);

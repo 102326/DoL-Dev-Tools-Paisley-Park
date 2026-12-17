@@ -1,4 +1,4 @@
-// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=66de6a2bbffe1449f6d9e9d726a9508e5838aed59a622c1e3a1291bdba70adfb
+// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=3920337ff0ed6e9ff54637d0ddac1e99bdc8df3aa55e781e7a7b097b9259d0c3
 "use strict";
 const fs = require('node:fs');
 const path = require('node:path');
@@ -73,6 +73,7 @@ const usage = {
     Wait 1..3600 s. Quiet 0 (no files), first incident 2 (private evidence), interrupted capture 1.`,
     inject: `inject --target TARGET --test-environment yes --css REVIEWED.css --out NEW_DIR
     [--asset LOCAL.webp|LOCAL.png] [--token NAME]   (CSS var(--NAME), default --ge-asset)
+    [--watch SECONDS]   (Chrome only, 1..3600 s, reload changed CSS/images, remove on exit)
   inject --target TARGET --test-environment yes --revert ORIGINAL_PREVIEW_DIR --out NEW_DIR
     An asset can also override an existing token without a CSS file. Android requires --target-id ID.
     Open compare.html locally. Revert only removes the exact style in the same document.`,
@@ -232,6 +233,9 @@ function errorMessage(value) {
         SHEET_INCOMPLETE: ['audit.capture', 'Inspect the last cell and the metrics cleanup in manifest.json. An incomplete matrix is not a contact sheet.'],
         SHEET_PILLOW: ['audit.prerequisites', 'Set DOL_PYTHON to an existing Python 3 with Pillow. No browser metrics were changed.'],
         SHEET_COMPOSE: ['audit.compose', 'Local composition failed. Verify Pillow, available space and the nine original image hashes.'],
+        PATCH_WATCH: ['inject.watch', 'Use --watch 1..3600 with reviewed CSS or an asset on a bound Chrome test page. Do not combine it with --revert.'],
+        PATCH_WATCH_PENDING: ['inject.watch', 'The file changed at the end of the preview. The comparison shows only the last applied input. See manifest.json before resuming.'],
+        PATCH_WATCH_IO: ['inject.watch', 'Cannot watch the declared local files. Check their parent folders and access. Review the last receipt before resuming.'],
         PATCH_INPUT: ['inject.input', 'Use reviewed local UTF-8 CSS up to 128 KiB without imports, escapes or URLs. For assets use PNG/WebP up to 2 MiB. Supply --revert with the original directory alone.'],
         PATCH_DOCUMENT: ['inject.document', 'The preview belongs to a different document. Check the original host, target and generation.'],
         PATCH_OWNERSHIP: ['inject.ownership', 'The exact preview style could not be verified. Retain the original receipt and inspect the live document. No forced removal.'],
@@ -626,9 +630,9 @@ async function main(args = process.argv.slice(2)) {
             process.exitCode = 2;
     }
     else if (command === 'inject') {
-        const options = parse(args, [...targetFlags, '--css', '--asset', '--token', '--revert', '--out', '--test-environment']);
+        const options = parse(args, [...targetFlags, '--css', '--asset', '--token', '--revert', '--watch', '--out', '--test-environment']);
         const preview = require('./lib/preview.cjs');
-        console.log(JSON.stringify(await preview.run(options)));
+        console.log(JSON.stringify(await preview.run(options, progress => console.log(JSON.stringify(progress)))));
     }
     else if (command === 'audit') {
         const options = parse(args, [...targetFlags, '--mode', '--endpoint', '--scope', '--out', '--input', '--minimum-css-px', '--detached', '--milliseconds', '--observer-instrumentation', '--file', '--test-environment', '--exclusive-metrics', '--plan', '--passage', '--widget', '--rules', '--property', '--model', '--layer-offset']);

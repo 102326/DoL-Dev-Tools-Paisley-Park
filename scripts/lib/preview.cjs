@@ -1,6 +1,8 @@
-// Generated from preview.cts by TypeScript 6.0.2; source-lf-sha256=f3d809d87c3d3650c81a380a761d628567d48a0bb014b1079b6edcde9bf11900
+// Generated from preview.cts by TypeScript 6.0.2; source-lf-sha256=8ccba4722a58b1d494937796bf62631caedd4b9599f5c7032ffed13b9dd03e93
 "use strict";
 const path = require("node:path");
+const fs = require("node:fs");
+const promises_1 = require("node:timers/promises");
 const node_crypto_1 = require("node:crypto");
 const pages = require("./bound-page.cjs");
 const local = require("./local-evidence.cjs");
@@ -16,7 +18,7 @@ function original(dir) {
     return v;
 }
 function material(o) {
-    let css = '', image;
+    let css = '', image, assetHash;
     if (o.css !== undefined) {
         css = local.text(o.css, 128 * 1024, 'PATCH_INPUT');
         // Deliberately small preview subset. Reject escaped spellings and resource
@@ -45,12 +47,13 @@ function material(o) {
         }
         else
             throw fail('PATCH_INPUT');
+        assetHash = local.sha(bytes);
         image = 'data:' + mime + ';base64,' + bytes.toString('base64');
         css += '\n:root { --' + token + ':url("' + image + '") !important; }';
     }
     else if (o.token !== undefined || !css)
         throw fail('PATCH_INPUT');
-    return { css, image };
+    return { css, image, assetHash };
 }
 function comparison(dir, a, b) {
     if (a.width !== b.width || a.height !== b.height)
@@ -87,21 +90,207 @@ slider.addEventListener('input',()=>{const value=slider.value+'%';document.query
 </script></html>`;
     return local.write(path.join(dir, 'compare.html'), markup);
 }
-async function change(page, ticket, mode, input) {
+async function change(page, ticket, mode, input, previous) {
     if (ticket.documentHash !== page.documentHash)
         throw fail('PATCH_DOCUMENT');
-    const args = JSON.stringify([ticket.id, ticket.styleHash, mode, input?.css, input?.image]);
+    const args = JSON.stringify([ticket.id, ticket.styleHash, mode, input?.css, input?.image, previous && { id: previous.id, styleHash: previous.styleHash }]);
     const result = await page.evaluate('(' + style_preview_cjs_1.patch.toString() + ')(...' + args + ')');
     if (result === 'invalid')
         throw fail('PATCH_UNAVAILABLE');
     if (result !== (mode === 'revert' ? 'removed' : 'present'))
         throw fail('PATCH_OWNERSHIP');
 }
-async function run(o) {
+// Editors often replace the file, so listen on each parent. Events are hints,
+// never dispatch decisions. Only the declared files are read and compared.
+function observeInputs(files) {
+    const folders = new Map();
+    const key = (name) => process.platform === 'win32' ? name.toLowerCase() : name;
+    for (const file of files) {
+        const folder = path.dirname(file);
+        if (!folders.has(folder))
+            folders.set(folder, new Set());
+        folders.get(folder).add(key(path.basename(file)));
+    }
+    const handles = [];
+    let revision = 0, failed = false;
+    function close() { for (const h of handles)
+        h.close(); }
+    try {
+        for (const [folder, names] of folders) {
+            const h = fs.watch(folder, (_, name) => { if (!name || names.has(key(name)))
+                revision++; });
+            handles.push(h);
+            h.on('error', () => { failed = true; });
+        }
+    }
+    catch {
+        close();
+        throw fail('PATCH_WATCH_IO');
+    }
+    return { close, revision() { if (failed)
+            throw fail('PATCH_WATCH_IO'); return revision; } };
+}
+async function follow(o, page, out, progress) {
+    const sources = [o.css, o.asset].filter((p) => typeof p === 'string').map(p => path.resolve(p));
+    local.directory(out);
+    const record = { schemaVersion: 1, incidentId: (0, node_crypto_1.randomUUID)(), operation: 'watch', host: page.host, documentHash: page.documentHash,
+        startedAt: new Date().toISOString(), automaticReplay: false, privacy: 'Local private screenshots, review before sharing' };
+    let before, after, html;
+    let applied = 0, rejected = 0, attempts = 0, active, uncertain = false;
+    let lastInput = 'pending', cleanup = 'not-needed', lastTicket;
+    let stopped = false, lastFailure = 'PATCH_INPUT';
+    const stop = () => { stopped = true; };
+    const sample = () => {
+        try {
+            const value = material(o);
+            return { value, hash: local.sha(value.css) };
+        }
+        catch (e) {
+            if (e.code !== 'PATCH_INPUT')
+                throw e;
+        }
+    };
+    const inputs = observeInputs(sources);
+    process.once('SIGINT', stop);
+    process.once('SIGTERM', stop);
+    let error;
+    try {
+        before = await local.screenshot(page, path.join(out, 'before.png'));
+        local.save(path.join(out, 'intent.json'), { ...record, before, status: 'watching' });
+        const end = performance.now() + Number(o.watch) * 1000;
+        let revision = -1, checkAt = 0, dirty = true, declined;
+        while (!stopped && performance.now() < end) {
+            const next = inputs.revision(), due = performance.now() >= checkAt;
+            if (next !== revision || due)
+                dirty = true;
+            if (due) {
+                if (active)
+                    await change(page, active, 'check');
+                checkAt = performance.now() + 1200;
+            }
+            if (!dirty) {
+                await (0, promises_1.setTimeout)(65);
+                continue;
+            }
+            // A periodic rescan also covers lost/coalesced notifications. Require two
+            // equal snapshots across a quiet interval, including the image bytes.
+            revision = next;
+            const first = sample();
+            if (first && first.hash === active?.styleHash) {
+                lastInput = 'applied';
+                declined = undefined;
+                dirty = false;
+                continue;
+            }
+            if (first && first.hash === declined) {
+                dirty = false;
+                continue;
+            }
+            await (0, promises_1.setTimeout)(145);
+            if (stopped || performance.now() >= end || inputs.revision() !== revision)
+                continue;
+            const current = sample();
+            if (first?.hash !== current?.hash)
+                continue;
+            dirty = false;
+            function reject(code) {
+                if (!active)
+                    throw fail(code);
+                if (lastInput !== 'rejected') {
+                    rejected++;
+                    progress({ status: 'rejected', code, applied, retained: lastTicket });
+                }
+                declined = current?.hash;
+                lastFailure = code;
+                return 'rejected';
+            }
+            if (!current) {
+                lastInput = reject('PATCH_INPUT');
+                continue;
+            }
+            const ticket = { format: 'ge-style-preview', version: 1, id: (0, node_crypto_1.randomUUID)(), documentHash: page.documentHash, styleHash: current.hash };
+            const name = 'revision-' + String(++attempts).padStart(4, '0'), dir = path.join(out, name);
+            local.directory(dir);
+            local.save(path.join(dir, 'patch.json'), ticket);
+            const receipt = { ...record, ticket: name, styleHash: ticket.styleHash, assetHash: current.value.assetHash, previous: lastTicket };
+            local.save(path.join(dir, 'intent.json'), { ...receipt, status: 'dispatch-unknown' });
+            uncertain = true;
+            try {
+                await change(page, ticket, 'apply', current.value, active);
+            }
+            catch (e) {
+                if (e.code !== 'PATCH_UNAVAILABLE')
+                    throw e;
+                uncertain = false;
+                local.save(path.join(dir, 'manifest.json'), { ...receipt, status: 'rejected' });
+                lastInput = reject('PATCH_UNAVAILABLE');
+                continue;
+            }
+            active = ticket;
+            declined = undefined;
+            lastTicket = name;
+            uncertain = false;
+            lastInput = 'applied';
+            applied++;
+            local.save(path.join(dir, 'manifest.json'), { ...receipt, status: 'applied', appliedAt: new Date().toISOString() });
+            progress({ status: applied === 1 ? 'watching' : 'updated', documentHash: page.documentHash, applied, ticket: name,
+                styleHash: ticket.styleHash, assetHash: current.value.assetHash });
+        }
+        if (!active)
+            throw fail('PATCH_INPUT');
+        await change(page, active, 'check');
+        after = await local.screenshot(page, path.join(out, 'after.png'));
+        await change(page, active, 'check');
+        html = comparison(out, before, after);
+        const finalInput = sample();
+        inputs.revision(); // a late watcher failure still invalidates the session
+        if (finalInput?.hash === active.styleHash)
+            lastInput = 'applied';
+        else if (lastInput === 'rejected' && finalInput?.hash === declined)
+            throw fail(lastFailure);
+        else {
+            lastInput = 'pending';
+            throw fail('PATCH_WATCH_PENDING');
+        }
+    }
+    catch (e) {
+        error = e;
+    }
+    finally {
+        inputs.close();
+        if (uncertain)
+            cleanup = 'unknown';
+        else if (active) {
+            try {
+                await change(page, active, 'revert');
+                cleanup = 'reverted';
+            }
+            catch (e) {
+                cleanup = 'unknown';
+                error ??= e;
+            }
+        }
+        process.off('SIGINT', stop);
+        process.off('SIGTERM', stop);
+    }
+    const status = uncertain ? 'dispatch-unknown' : error ? 'incomplete' : 'reverted';
+    const summary = { status, applied, rejected, cleanup, lastTicket, lastInput, comparison: html?.filename };
+    local.save(path.join(out, 'manifest.json'), { ...record, ...summary, before, after, html, completedAt: new Date().toISOString() });
+    if (error)
+        throw error;
+    return summary;
+}
+async function run(o, progress = () => { }) {
     if (o['test-environment'] !== 'yes')
         throw fail('TEST_ONLY');
     const out = local.fresh(o.out);
     const undo = o.revert !== undefined;
+    if (o.watch !== undefined) {
+        if (undo || o.host !== 'chrome' || !/^[1-9]\d{0,3}$/.test(o.watch) || Number(o.watch) > 3600)
+            throw fail('PATCH_WATCH');
+        material(o); // initial input validation before connecting or creating files
+        return pages.use(o, page => follow(o, page, out, progress));
+    }
     if (undo && [o.css, o.asset, o.token].some(v => v !== undefined))
         throw fail('PATCH_INPUT');
     const old = undo ? original(o.revert) : null;

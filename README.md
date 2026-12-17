@@ -34,7 +34,7 @@ node examples/workshop/verify.cjs artifacts/workshop-001
 | 查按钮是否意外改变游戏变量 | [`play action --state-diff yes`](docs/STATE_DIFF.md) 查看嵌套字段的净变化。可用 `--ignore '$clock'` 排除指定噪音 |
 | 排查 Mod 相互覆盖或缺图 | [`audit --mode patch`、`cascade`、`canvas`](docs/MOD_AUDIT.md) 分别检查补丁、样式和画布 |
 | 捕捉偶发异常 | [`star watch`](docs/STAR.md) 只在首个异常时写出私有现场和最近操作 |
-| 预览样式或图片 | [`inject`](docs/PREVIEW.md) 保存修改前后的截图和离线拉帘页，`--revert` 撤销本次样式 |
+| 预览样式或图片 | [`inject`](docs/PREVIEW.md) 保存前后截图和离线拉帘页。Chrome 可加 [`--watch 300`](docs/PREVIEW.md#边改边看) 边改边看，到时恢复原样式 |
 | 按界面线索查找代码 | [`source`](docs/GAME_SOURCE.md) 使用你选定的本地源码或已有的 Git 版本 |
 | 接手构建、部署与验证 | 在原回执目录用 [`project resume --receipt . --format text`](docs/DEV_RECEIPT.md)。核对当前源码、制品、实载和行为 |
 | 自由试玩或复现一组操作 | `play observe`、[`play action / journey`](docs/ACTIONS.md)。点击后重新检查业务状态 |

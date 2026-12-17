@@ -48,3 +48,15 @@ test('loss after dispatch keeps intent and never repeats a patch; a failed scree
     assert.equal(fs.existsSync(path.join(out,'compare.html')),false);
   }
 });
+
+test('continuous preview requires an explicit Chrome session, reviewed input and a bounded duration',()=>{
+  assert.match(run(['inject','--help']).stdout,/--watch SECONDS/);
+  const chrome=['--target','chrome:PRIVATE_HOST','--css','PRIVATE_CSS'];
+  for(const args of [[...chrome,'--watch','0'],[...chrome,'--watch','3601'],[...chrome,'--watch','0.5'],
+    ['--target','android:sample/org.demo.test','--target-id','TEST','--css','PRIVATE_CSS','--watch','2'],
+    ['--target','chrome:PRIVATE_HOST','--revert','PRIVATE_BASE','--watch','2']]){
+    const result=run(['inject','--test-environment','yes',...args,'--out','PRIVATE_UNUSED_TARGET'],1);
+    assert.match(result.stderr,/PATCH_WATCH/);
+    assert.doesNotMatch(result.stderr,/PRIVATE|COMMAND_FAILED|PC_INPUT_INVALID/);
+  }
+});
