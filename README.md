@@ -1,20 +1,22 @@
 # DoL Dev Tools — Gold Experience
 
-**[8.1.0-beta.1 试用版](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.1.0-beta.1)**　[English](README.en.md) · [已发布的 8.0.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.0.0) · [安装与升级](docs/SKILL_INSTALL.md) · [反馈](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/issues/new?template=feedback.md)
+**[8.1.0 正式版](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.1.0)**　[English](README.en.md) · [旧版 8.0.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.0.0) · [安装与升级](docs/SKILL_INSTALL.md) · [反馈](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/issues/new?template=feedback.md)
 
 这套本地工具帮助 DoL Mod 作者和 Agent 复现问题、查看源码、验证修改并接手已有工程。想把试玩反馈变成一处可玩的变化，可以从[创作指南](docs/CREATOR.md)开始。工具和 Mod 分开使用，游戏的 ModLoader 只导入作品包。
 
 ## 快速开始
 
-下载 `DoL-Dev-Tools-8.1.0-beta.1.zip`，解压到新目录。已有 8.0 的话，可以保留原工具和 Skill，直接在新目录试用。已有脚本请先看[命令迁移表](docs/CURRENT_STATUS.md#从-80-迁移)。
+下载 `DoL-Dev-Tools-8.1.0.zip`，解压到新目录。从 8.0 或 8.1 测试版升级时，先保留原工具、Skill 和任务记录。已有脚本请先看[命令迁移表](docs/CURRENT_STATUS.md#从-80-迁移)。
 
-使用 Node.js 26 或更新版本，在工具根目录运行。Windows 可把 `node scripts/dol-dev.cjs` 换成 `.\DoL-Dev.cmd`。版本应显示 `8.1.0-beta.1`。
+使用 Node.js 26 或更新版本，在工具根目录运行。Windows 可把 `node scripts/dol-dev.cjs` 换成 `.\DoL-Dev.cmd`。版本应显示 `8.1.0`。
 
 ```sh
 node scripts/dol-dev.cjs --version
 node scripts/dol-dev.cjs --help
 node scripts/dol-dev.cjs snapshot --help
 ```
+
+**只在电脑上开发？** 可以跳过 Android 环境检查。PC Chrome 和下面的示例都不需要 ADB。没有 ADB 或可用设备时，`doctor` 会报告 `partial`。
 
 **先试一个不需要游戏的例子。** 在 Windows PowerShell 运行以下命令。示例默认使用已安装的 Edge。在 Mac 上可将 `DOL_WORKSHOP_BROWSER` 设为本机 Chrome 可执行文件的绝对路径。
 
@@ -29,7 +31,7 @@ node examples/workshop/verify.cjs artifacts/workshop-001
 
 | 现在要做什么 | 从哪里开始 |
 | --- | --- |
-| 检查环境、连接指定页面 | `doctor`、[`host start / pages / bind`](docs/PC_RUNTIME.md)、[Android 与 CDP](docs/DIAGNOSTICS.md) |
+| 连接测试页面 | PC 用 [`host start / pages / bind`](docs/PC_RUNTIME.md)。Android 从 [`doctor` 与 WebView 检查](docs/DIAGNOSTICS.md)开始 |
 | 查看控件、样式和遮挡 | `snapshot --only dom,css`、[`audit --mode hitboxes`](docs/INSPECTORS.md) |
 | 复查现场、对比两次采集 | `evidence --profile standard`、[`diff BEFORE AFTER --out NEW_DIR`](docs/EVIDENCE_TOOLS.md)。截图、日志和回执留本机，分享前逐项检查 |
 | 检查多种宽度和字号 | [`audit --mode contact-sheet`](docs/VIEWPORT.md#一张图检查九种布局) 把三种视口和三档字号排进一张 PNG，需 Python 3 和 Pillow |

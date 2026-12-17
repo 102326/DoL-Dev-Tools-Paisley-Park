@@ -1,4 +1,4 @@
-# DoL Dev Tools — Gold Experience（黄金体验） — 通用检查器与短时观察
+# DoL Dev Tools — Gold Experience — 通用检查器与短时观察
 
 所有 DOM 检查都不要求 Soft & Wet；每个输出使用新文件或目录，不覆盖旧证据。显式 CDP endpoint 的 App 关联由调用者核对；需要校验包/PID时使用 Evidence。短时观察不恢复历史。
 

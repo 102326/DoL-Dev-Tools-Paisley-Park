@@ -1,4 +1,4 @@
-# DoL Dev Tools — Gold Experience（黄金体验） — Action / Journey：固定动作与复现实验
+# DoL Dev Tools — Gold Experience — Action / Journey：固定动作与复现实验
 
 后续开发修改与实机验收另行记录，不按每批修改发布。
 

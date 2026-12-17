@@ -39,6 +39,7 @@ node scripts/dol-dev.cjs inject --target "chrome:$HOST_JSON" --test-environment 
 ```
 
 - `--watch` 接受 1 到 3600 秒。只在自己控制的测试页上使用，监听期间写入这几个文件的内容也会进入页面。不要让未审查的下载或构建覆盖它们。Android 继续用单次预览。
+- 如果在第一轮样式生效前就停止监听，`PATCH_WATCH_STOPPED` 表示这次还没有注入样式。要继续预览，请换一个新的输出目录启动。
 - 看到 `watching` 后开始编辑。程序合并保存通知，短暂等候，复读样式和图片。内容一致才替换，未变的内容不会重复注入。分段写入间隔过长时，中间版本也可能生效。浏览器会忽略不认识的声明，`updated` 仅说明样式已换入。
 - 文件未写完、无法读取或浏览器拒绝图片时，`rejected` 表示保留上次预览。修好后再保存即可。最后一次输入无效或来不及应用，命令以非零退出。查看 `manifest.json` 的 `lastTicket` 和 `lastInput`，`compare.html` 只比较开始前和最后一次已应用的画面。
 - 到时或收到 Ctrl+C 后，程序检查并撤下仍归本次所有的样式。换页、样式节点或规则被别人修改时会停下。若强制中断，先看每个 `revision-NNNN` 目录的意图和回执。确认原文档中仍有对应样式时，可用 `--revert artifacts/continuous/revision-NNNN` 配合新的 `--out` 单独撤销。不要把重载后的新页面当作旧预览的清理证明。

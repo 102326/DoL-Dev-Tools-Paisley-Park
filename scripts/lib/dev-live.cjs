@@ -64,20 +64,27 @@ function contract(o,api){
 function stage(output,round,built){
   const file=path.join(output,'index.html');
   const resources=path.join(output,'resources.json');
-  const inside=p=>{
-    need(typeof p==='string'&&path.isAbsolute(p)&&path.resolve(p).startsWith(output+path.sep)&&
-      fs.realpathSync(p)===path.resolve(p)&&fs.lstatSync(p).isFile(),
-      'LIVE_RESOURCE_INVALID','resources','Use only regular, reviewed files from this build output.');
+  const inside=(p,label)=>{
+    let valid=false;
+    if(typeof p==='string'&&path.isAbsolute(p)&&path.resolve(p).startsWith(output+path.sep)){
+      try{valid=fs.realpathSync(p)===path.resolve(p)&&fs.lstatSync(p).isFile()}
+      catch(error){
+        if(!['ENOENT','ENOTDIR','ELOOP','EACCES','EPERM'].includes(error.code))throw error;
+      }
+    }
+    // Point to the build contract, never echo a project-supplied path.
+    need(valid,'LIVE_RESOURCE_INVALID','resources',
+      'Check '+label+'. This build must supply a regular, accessible file in @out without symbolic links.');
   };
-  inside(file);
+  inside(file,'@out/index.html');
   let manifest;
   if(fs.existsSync(resources)){
-    inside(resources);
+    inside(resources,'@out/resources.json');
     const raw=readBytes(resources,262144);
     let list;
     try{list=JSON.parse(raw)?.resources}catch{/* Reject the snapshot before serving. */}
     need(Array.isArray(list)&&list.length<=512,'LIVE_RESOURCE_INVALID','resources','Check resources.json in the build output.');
-    for(const item of list)inside(item?.file);
+    for(const [index,item] of list.entries())inside(item?.file,`resources.json entry resources[${index}].file`);
     manifest=path.join(round,'resources.json');
     local.write(manifest,raw);
   }

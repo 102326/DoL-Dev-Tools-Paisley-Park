@@ -212,6 +212,7 @@ function errorMessage(value:unknown) {
     SHEET_PILLOW:['audit.prerequisites','Set DOL_PYTHON to an existing Python 3 with Pillow. No browser metrics were changed.'],
     SHEET_COMPOSE:['audit.compose','Local composition failed. Verify Pillow, available space and the nine original image hashes.'],
     PATCH_WATCH:['inject.watch','Use --watch 1..3600 with reviewed CSS or an asset on a bound Chrome test page. Do not combine it with --revert.'],
+    PATCH_WATCH_STOPPED:['inject.watch','Preview stopped before the first change was applied. No style was injected. To try again, use a new --out directory.'],
     PATCH_WATCH_PENDING:['inject.watch','The file changed at the end of the preview. The comparison shows only the last applied input. See manifest.json before resuming.'],
     PATCH_WATCH_IO:['inject.watch','Cannot watch the declared local files. Check their parent folders and access. Review the last receipt before resuming.'],
     PATCH_INPUT:['inject.input','Use reviewed local UTF-8 CSS up to 128 KiB without imports, escapes or URLs. For assets use PNG/WebP up to 2 MiB. Supply --revert with the original directory alone.'],
@@ -602,6 +603,8 @@ async function main(args:string[] = process.argv.slice(2)) {
     const missing=report.checks.filter(c=>c.required&&c.status!=='available');
     if(missing.length)console.log('Required checks unavailable: '+missing.map(c=>`${c.name} (${c.reason})`).join(', '));
     else if(report.status==='partial')console.log(options.serial?'Selected device is not ready.':'ADB reported no ready device.');
+    if(report.status==='partial'&&!options.serial&&!options.endpoint&&missing.every(c=>c.name==='adb'||c.name==='devices'))
+      console.log('PC Chrome works without ADB or an Android device. See host start --help.');
     if (report.status !== 'complete') process.exitCode = 1;
   } else if (command==='evidence'&&sub==='share') {
     const options = parse(args, ['--from','--out','--include-screenshot']);

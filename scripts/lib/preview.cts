@@ -161,7 +161,7 @@ async function follow(o:Options,page:pages.Page,out:string,progress:Progress){
       progress({status:applied===1?'watching':'updated',documentHash:page.documentHash,applied,ticket:name,
         styleHash:ticket.styleHash,assetHash:current.value.assetHash});
     }
-    if(!active)throw fail('PATCH_INPUT');
+    if(!active)throw fail('PATCH_WATCH_STOPPED');
     await change(page,active,'check');
     after=await local.screenshot(page,path.join(out,'after.png'));
     await change(page,active,'check');

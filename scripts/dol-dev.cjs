@@ -1,4 +1,4 @@
-// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=d8b50dd9e59374ab838d1068d22ac5dafaf558be1413eed824ff60bdce39bc3f
+// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=b077c6e8f3efc523d17f46e3a9008f6ed0fa1e502ad65a16166213d6c8a12a3b
 "use strict";
 const fs = require('node:fs');
 const path = require('node:path');
@@ -239,6 +239,7 @@ function errorMessage(value) {
         SHEET_PILLOW: ['audit.prerequisites', 'Set DOL_PYTHON to an existing Python 3 with Pillow. No browser metrics were changed.'],
         SHEET_COMPOSE: ['audit.compose', 'Local composition failed. Verify Pillow, available space and the nine original image hashes.'],
         PATCH_WATCH: ['inject.watch', 'Use --watch 1..3600 with reviewed CSS or an asset on a bound Chrome test page. Do not combine it with --revert.'],
+        PATCH_WATCH_STOPPED: ['inject.watch', 'Preview stopped before the first change was applied. No style was injected. To try again, use a new --out directory.'],
         PATCH_WATCH_PENDING: ['inject.watch', 'The file changed at the end of the preview. The comparison shows only the last applied input. See manifest.json before resuming.'],
         PATCH_WATCH_IO: ['inject.watch', 'Cannot watch the declared local files. Check their parent folders and access. Review the last receipt before resuming.'],
         PATCH_INPUT: ['inject.input', 'Use reviewed local UTF-8 CSS up to 128 KiB without imports, escapes or URLs. For assets use PNG/WebP up to 2 MiB. Supply --revert with the original directory alone.'],
@@ -818,6 +819,8 @@ async function main(args = process.argv.slice(2)) {
             console.log('Required checks unavailable: ' + missing.map(c => `${c.name} (${c.reason})`).join(', '));
         else if (report.status === 'partial')
             console.log(options.serial ? 'Selected device is not ready.' : 'ADB reported no ready device.');
+        if (report.status === 'partial' && !options.serial && !options.endpoint && missing.every(c => c.name === 'adb' || c.name === 'devices'))
+            console.log('PC Chrome works without ADB or an Android device. See host start --help.');
         if (report.status !== 'complete')
             process.exitCode = 1;
     }

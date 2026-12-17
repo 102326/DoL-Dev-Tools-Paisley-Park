@@ -1,4 +1,4 @@
-# DoL Dev Tools — Gold Experience（黄金体验） — Android 生命周期元信息
+# DoL Dev Tools — Gold Experience — Android 生命周期元信息
 
 ```powershell
 node scripts/dol-dev.cjs snapshot --only lifecycle --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/lifecycle-001

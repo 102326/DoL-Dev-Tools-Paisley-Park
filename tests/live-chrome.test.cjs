@@ -17,8 +17,8 @@ const story=fs.readFileSync('label.twee','utf8').split('\n')[1];
 const bytes='window.station='+JSON.stringify(story)+';\n'+code;
 const save=(name,text)=>fs.writeFileSync(path.join(dir,name),text,{flag:'wx'});
 const base=scene?fs.readFileSync(scene,'utf8'):'<!doctype html><p>Ready</p>';
-save('index.html',base+'<script src="/counter.js"></script>');
-save('counter.js',code==='stale'?'void 0':bytes);
+if(code!=='no-index')save('index.html',base+'<script src="/counter.js"></script>');
+if(code!=='no-script')save('counter.js',code==='stale'?'void 0':bytes);
 save('resources.json',JSON.stringify({schemaVersion:1,resources:[{urlPath:'/counter.js',file:path.join(dir,'counter.js')}]}));
 execFileSync(python,['-c','import zipfile,sys\nwith zipfile.ZipFile(sys.argv[1],"x") as z:\n z.writestr("counter.js",sys.stdin.buffer.read())',path.join(dir,'release.zip')],{input:bytes});
 console.log(JSON.stringify({inputs:['counter.js','label.twee',...scene?[scene]:[]]}));
@@ -127,6 +127,26 @@ test('one local edit cycle retains immutable receipts for JS and passage builds 
   assert.equal(JSON.parse(stale.stdout).source,'needs-rebuild');
   assert.equal(JSON.parse(stale.stdout).behavior,'passed');
 });
+for(const [omission,label] of [['no-index','index.html'],['no-script','resources[0].file']]){
+  test('live names missing build input '+label+' and stops before starting Chrome',async t=>{
+    const f=await fixture(t);
+    fs.writeFileSync(f.script,omission);
+    // No browser is needed: staging must stop even with a successful ZIP build.
+    f.args[f.args.indexOf('--chrome')+1]=f.p('PRIVATE-absent-browser');
+    const result=run(f.args,1);
+    const stop=json(f.d('session.json'));
+    assert.equal(stop.outcome,'stopped');assert.equal(stop.verified,0);
+    assert.equal(stop.cleanup,'not-started');
+    assert.equal(json(f.d(stop.round,'receipt','build.json')).status,'built');
+    for(const name of ['host','start-intent.json','verified.json','receipt/behavior.json'])
+      assert.equal(fs.existsSync(f.d(stop.round,name)),false);
+    assert.doesNotMatch(result.stderr,/ge live |PRIVATE|[A-Z]:\\/i);
+    const error=JSON.parse(result.stderr.trim());
+    assert.equal(error.code,'LIVE_RESOURCE_INVALID',result.stderr);
+    assert.equal(error.field,'resources');assert.ok(error.hint.includes(label),error.hint);
+    assert.equal(stop.failure,error.code);
+  });
+}
 test('live rejects stale mapped bytes before serving, and retains a genuine behavior mismatch',options,async t=>{
   const f=await fixture(t);
   fs.writeFileSync(f.script,'stale');

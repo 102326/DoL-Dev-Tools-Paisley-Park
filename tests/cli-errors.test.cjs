@@ -255,5 +255,36 @@ test('doctor lists only unavailable required checks, without printing tool paths
   assert.match(r.stdout,/Doctor partial/);
   assert.match(r.stdout,/Required checks unavailable: adb \(ENOENT\), devices \(ENOENT\)/);
   assert.doesNotMatch(r.stdout,/PRIVATE|scrcpy|offline|disconnected/i);
+  assert.match(r.stdout,/PC Chrome.*host start --help/);
+  const android=spawnSync(process.execPath,[cli,'doctor','--target','android:TEST/com.example.app','--out',path.join(root,'android.json')],{env,encoding:'utf8',windowsHide:true});
+  assert.equal(android.status,1,android.stderr);
+  assert.match(android.stdout,/Required checks unavailable: adb/);
+  assert.doesNotMatch(android.stdout,/PC Chrome|host start|PRIVATE/);
   assert.deepEqual(JSON.parse(fs.readFileSync(out)).data.checks.filter(c=>c.required&&c.status==='unavailable').map(c=>c.name),['adb','devices']);
+});
+
+test('preview interrupted before first apply reports a stop, not invalid CSS',t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'ge-early-stop-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const out=path.join(root,'first'),css=path.join(root,'PRIVATE.css'),shim=path.join(root,'stop.cjs');
+  fs.writeFileSync(css,'button { color: red }');
+  // Deliver Ctrl+C through the real CLI listener as the first screenshot finishes.
+  // A process kill on Windows would skip the signal handler entirely.
+  const pages=fromCLI.resolve('./lib/bound-page.cjs');
+  fs.writeFileSync(shim,`require(`+JSON.stringify(pages)+`).use=async(_,fn)=>fn({
+    host:'chrome',documentHash:'a'.repeat(64),
+    async send(){
+      process.emit('SIGINT');
+      return {data:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='};
+    },
+    async evaluate(){throw Error('No page change expected')}
+  });`);
+  const r=run(['inject','--target','chrome:PRIVATE','--test-environment','yes','--css',css,'--watch','1','--out',out],['-r',shim]);
+  assert.equal(r.status,1,r.stderr);
+  const m=JSON.parse(fs.readFileSync(path.join(out,'manifest.json')));
+  assert.equal(m.status,'incomplete');assert.equal(m.applied,0);assert.equal(m.cleanup,'not-needed');
+  assert.equal(fs.existsSync(path.join(out,'revision-0001')),false);
+  assert.equal(fs.existsSync(path.join(out,'compare.html')),false);
+  assert.match(r.stderr,/PATCH_WATCH_STOPPED.*before the first/i);
+  assert.doesNotMatch(r.stderr,/PATCH_INPUT|PRIVATE|COMMAND_FAILED/);
 });

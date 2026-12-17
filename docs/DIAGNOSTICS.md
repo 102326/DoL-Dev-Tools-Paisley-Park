@@ -7,6 +7,8 @@
 
 ## 快速入口
 
+只用桌面浏览器时，直接看 [PC Chrome](PC_RUNTIME.md) 的 `host start`。`doctor` 会检查 ADB 和 Android 设备。缺少这两项中的任一项都会返回 `partial` 和退出码 1，PC 入口仍可单独使用。
+
 在 PowerShell 中传递含 `>`、`&` 等符号的 CSS 选择器时，用 `node scripts/dol-dev.cjs` 并给选择器加单引号。`.cmd` 启动器会经过命令解释器，符号可能被当成重定向，导致命令尚未到达工具就失败。
 
 ```powershell

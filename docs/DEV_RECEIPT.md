@@ -36,6 +36,7 @@ node scripts/dol-dev.cjs project live --recipe "$PLAN" --chrome "$CHROME" --port
 
 - `@out` 由工具为每轮创建。它和 `@out/文件名` 只作为完整参数展开。驱动仍由项目提供，沿用自己的编译器，将源文件编译成 ZIP 和可独立打开的测试页面。驱动向 stdout 输出实际使用的输入列表，格式见下文。
 - 每轮生成 `index.html`、`mod.zip`、`entry.js` 和 [`resources.json`](PC_RUNTIME.md)。资源清单里将 `/entry.js` 指向本轮输出目录里的绝对文件名，页面用同一个 URL 载入脚本。仅映射本轮的普通文件。每个 ZIP 选一个外部 `.js`，对应文件的字节须与选定 ZIP 成员相同。内联脚本或自定义安装流程仍用单步回执。
+- 收到 `LIVE_RESOURCE_INVALID` 时，先核对本轮输出。`@out/index.html` 指向构建后的首页，`resources[0].file` 指向 `resources.json` 中第一项的文件路径。修正构建或映射后用新目录再运行。
 - `--probe` 是只读表达式文件，例如 `document.querySelector("#status")?.textContent === "Ready"`。`--expect` 写 JSON 值，例如 `true`。选择有意义、可重复核对的结果。页面若异步初始化，让探针在有限时间内等待明确状态，命令不会自动重试失败的行为。
 - 只监听 `inputs` 声明的文件。保存触发后复读内容，合并短时间内的多次写入。修改驱动、配方、探针或期望值后，核对改动并开新会话。构建、回执和 Chrome 输出均应排除在输入之外。
 

@@ -1,4 +1,4 @@
-# DoL Dev Tools — Gold Experience（黄金体验） — Android 关联进程内存
+# DoL Dev Tools — Gold Experience — Android 关联进程内存
 
 ```powershell
 node scripts/dol-dev.cjs evidence --profile memory --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/processes-001

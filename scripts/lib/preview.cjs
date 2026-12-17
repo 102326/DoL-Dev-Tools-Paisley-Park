@@ -1,4 +1,4 @@
-// Generated from preview.cts by TypeScript 6.0.2; source-lf-sha256=b0d4110b52aa1d30f4c74955cb2d7917e21d4b5a72dfcf38900949f7d602670d
+// Generated from preview.cts by TypeScript 6.0.2; source-lf-sha256=c4d88ce5170a2279029373a7c510f7646dc6d6f4dbc5d3faff7932dd1bbc6c7f
 "use strict";
 const path = require("node:path");
 const promises_1 = require("node:timers/promises");
@@ -206,7 +206,7 @@ async function follow(o, page, out, progress) {
                 styleHash: ticket.styleHash, assetHash: current.value.assetHash });
         }
         if (!active)
-            throw fail('PATCH_INPUT');
+            throw fail('PATCH_WATCH_STOPPED');
         await change(page, active, 'check');
         after = await local.screenshot(page, path.join(out, 'after.png'));
         await change(page, active, 'check');
