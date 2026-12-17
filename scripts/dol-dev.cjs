@@ -1,4 +1,4 @@
-// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=5bbbdbafeea3da3c562b3214842a56531eaa2fc821905bcc0975940fa92011b2
+// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=d2d55d17cb3e9d9ac82a9b1b4a351d579baed10cec0eb6eb0bc7f165234d6a7d
 "use strict";
 const fs = require('node:fs');
 const path = require('node:path');
@@ -160,6 +160,15 @@ function sessionSummary(s) {
     else if (s.status === 'active') {
         lines.push(s.phase === 'ready' ? '已有提案，核对当前目标与授权后再决定是否派发。' :
             s.phase === 'waitingDecision' ? '等候决策。原宿主查看当前请求，新宿主先接管再取新请求。' : '核对目标后获取新观察。');
+    }
+    else if (s.status === 'paused' && s.reason === 'star-jump-unknown-inspect') {
+        lines.push('回场结果未知，不要重放。保留原任务和回场目录，先核对现场、回执和租约。');
+    }
+    else if (s.status === 'paused' && s.reason === 'star-restored-observe-again') {
+        lines.push('回场已核对，旧决策已失效。确认现场后用 play resume 重新观察。');
+    }
+    else if (s.status === 'paused' && s.reason === 'star-not-dispatched-observe-again') {
+        lines.push('本次回场未派发，已预留动作预算。核对目标后用 play resume 重新观察。');
     }
     else if (s.status !== 'completed')
         lines.push('查看 JSON 中的原因与检查点，保留已有结果。');

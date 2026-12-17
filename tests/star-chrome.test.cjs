@@ -96,6 +96,7 @@ test('watch automatically attempts a capsule on a single incident and jump needs
   f.run(['play','action',...f.isolated,'--file',example('signal.json'),'--out',f.file('signal')]);
   const result=await watcher.exit;
   assert.equal(result.code,2,result.errors);
+  assert.deepEqual(JSON.parse(result.stdout.trim().split('\n').at(-1)).capsule,{status:'ready'});
   assert.equal(json(f.file('failure','manifest.json')).capsule.status,'ready');
   assert.equal(json(f.file('failure','incident.json')).trigger.kind,'console.error');
   assert.equal(json(f.file('failure','incident.json')).steps.at(-1).kind,'click');
@@ -132,7 +133,7 @@ function goal(f,extra=[]){
 }
 test('a GER checkpoint uses the original link, invalidates old decisions and resumes from a fresh observation',options,async t=>{
   const f=await browser(t,html);
-  const {first,linked,check}=goal(f,['--freeze',f.file('one.json')]);
+  const {dir,first,linked,check}=goal(f,['--freeze',f.file('one.json')]);
   assert.equal(first.capsule.status,'ready');
   assert.equal(json(f.file('one.json')).goal.sessionId,first.goalId);
   await f.evaluate('document.querySelector("#next").click()');
@@ -146,6 +147,10 @@ test('a GER checkpoint uses the original link, invalidates old decisions and res
   assert.equal(paused.actions,first.actions+1);
   assert.deepEqual(paused.budget,first.budget);
   assert.equal(paused.reason,'star-restored-observe-again');
+  const text=f.run(['play','status','--goal',dir,'--format','text'],1).stdout;
+  assert.match(text,/回场已核对.*play resume.*重新观察/);
+  assert.doesNotMatch(text,/ge-neutral|localhost|127\.0\.0\.1/);
+  assert.deepEqual(check(1),paused);
   assert.equal(paused.pending,false);
   assert.equal(await f.evaluate('SugarCube.State.passage'),'Station');
   const after=JSON.parse(f.run(['play','resume',...linked,'--freeze',f.file('second.json')]).stdout);
@@ -155,6 +160,21 @@ test('a GER checkpoint uses the original link, invalidates old decisions and res
   assert.ok(after.observations>first.observations);
   assert.match(jump(scoped,'one','stale-goal',[],1).stderr,/CAPSULE_GOAL/);
   assert.equal(check().decision.requestId,after.decision.requestId);
+});
+test('a late refusal before render is distinguished from an unknown jump and does not change the page',options,async t=>{
+  const f=await browser(t,html);
+  await f.evaluate('(()=>{SugarCube.Story.has=()=>false;return true})()');
+  const {dir,first,linked,check}=goal(f,['--freeze',f.file('one.json')]);
+  await f.evaluate('document.querySelector("#next").click()');
+  assert.match(jump({...f,isolated:linked},'one','declined',[],1).stderr,/CAPSULE_UNSAFE/);
+  assert.equal(json(f.file('declined','manifest.json')).status,'not-dispatched');
+  assert.equal(await f.evaluate('SugarCube.State.passage'),'North');
+  const paused=check(1);
+  assert.equal(paused.reason,'star-not-dispatched-observe-again');
+  assert.equal(paused.pendingEffects.count,0);
+  assert.equal(paused.actions,first.actions+1);
+  assert.match(f.run(['play','status','--goal',dir,'--format','text'],1).stdout,/未派发.*预留动作预算/);
+  assert.deepEqual(check(1),paused);
 });
 test('an original-Store unknown from another session prevents jump and preserves the pending effect',options,async t=>{
   const f=await browser(t,html);
@@ -195,7 +215,7 @@ test('an interrupted linked restore stays paused, reports its stage and retains 
   await f.evaluate(`(()=>{const render=SugarCube.Engine.show;window.repeats=0;SugarCube.Engine.show=()=>{
     repeats++;render();throw Error("private_after_partial_render")
   };return true})()`);
-  const {first,linked,check}=goal(f,['--freeze',f.file('one.json')]);
+  const {dir,first,linked,check}=goal(f,['--freeze',f.file('one.json')]);
   await f.evaluate('document.querySelector("#next").click()');
   const scoped={...f,isolated:linked};
   const result=jump(scoped,'one','unclear',[],1);
@@ -206,6 +226,9 @@ test('an interrupted linked restore stays paused, reports its stage and retains 
   assert.equal(manifest.stage,'dispatch');
   const paused=check(1);
   assert.equal(paused.reason,'star-jump-unknown-inspect');
+  const text=f.run(['play','status','--goal',dir,'--format','text'],1).stdout;
+  assert.match(text,/回场结果未知.*不要重放/);
+  assert.doesNotMatch(text,/private_after|ge-neutral|localhost|127\.0\.0\.1/);
   assert.deepEqual(paused.budget,first.budget);
   assert.equal(paused.actions,first.actions+1);
   assert.match(f.run(['play','resume',...linked],1).stderr,/CAPSULE_UNKNOWN/);

@@ -90,8 +90,10 @@ async function record(page:pages.Page,out:string,trigger:Signal,steps:Step[],tai
   const status=screenshot&&checkpoint?'captured':'partial';
   local.save(path.join(out,'manifest.json'),{schemaVersion:1,kind:'watch',status,documentHash:page.documentHash,
     trigger:trigger.kind,incident,capsule:checkpoint??null,screenshot:screenshot??null,requiresPrivacyReview:true,automaticReplay:false});
-  if(status!=='captured')throw local.fail('WATCH_INCOMPLETE');
-  return {status:'captured' as const,trigger:trigger.kind,automaticReplay:false};
+  if(!screenshot||!checkpoint)throw local.fail('WATCH_INCOMPLETE');
+  const recovery=checkpoint.status==='ready'?{status:checkpoint.status}:
+    {status:checkpoint.status,reason:checkpoint.reason};
+  return {status:'captured' as const,trigger:trigger.kind,capsule:recovery,automaticReplay:false};
 }
 
 async function run(o:Options,ready:(value:unknown)=>void){

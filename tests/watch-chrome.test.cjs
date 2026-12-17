@@ -19,6 +19,10 @@ async function verify(f,name,monitor,kind){
   const incident=json(f.file(name,'incident.json'));
   const manifest=json(f.file(name,'manifest.json'));
   assert.equal(manifest.status,'captured');
+  const summary=JSON.parse(result.stdout.trim().split('\n').at(-1));
+  assert.deepEqual(summary.capsule,{status:'diagnostic',reason:'engine-unavailable'});
+  assert.equal(manifest.capsule.status,summary.capsule.status);
+  assert.equal(manifest.capsule.reason,summary.capsule.reason);
   assert.equal(incident.trigger.kind,kind);
   assert.ok(fs.statSync(f.file(name,'screenshot.png')).size>1000);
   assert.doesNotMatch(JSON.stringify([incident,manifest]),/private_/);

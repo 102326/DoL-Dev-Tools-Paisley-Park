@@ -1,4 +1,4 @@
-// Generated from watch.cts by TypeScript 6.0.2; source-lf-sha256=21f765acd55fdf1d8f2fa8bd8cf8593adf94aac2dee822881f1c27e62c837e44
+// Generated from watch.cts by TypeScript 6.0.2; source-lf-sha256=589677419576d3473d7e3a305e2fe4da8c661d8c71f537b2949f910ce1614f17
 "use strict";
 const path = require("node:path");
 const node_crypto_1 = require("node:crypto");
@@ -100,9 +100,11 @@ async function record(page, out, trigger, steps, tail, keys = [], goal) {
     const status = screenshot && checkpoint ? 'captured' : 'partial';
     local.save(path.join(out, 'manifest.json'), { schemaVersion: 1, kind: 'watch', status, documentHash: page.documentHash,
         trigger: trigger.kind, incident, capsule: checkpoint ?? null, screenshot: screenshot ?? null, requiresPrivacyReview: true, automaticReplay: false });
-    if (status !== 'captured')
+    if (!screenshot || !checkpoint)
         throw local.fail('WATCH_INCOMPLETE');
-    return { status: 'captured', trigger: trigger.kind, automaticReplay: false };
+    const recovery = checkpoint.status === 'ready' ? { status: checkpoint.status } :
+        { status: checkpoint.status, reason: checkpoint.reason };
+    return { status: 'captured', trigger: trigger.kind, capsule: recovery, automaticReplay: false };
 }
 async function run(o, ready) {
     if (o['test-environment'] !== 'yes')

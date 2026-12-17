@@ -144,6 +144,12 @@ function sessionSummary(s:ReturnType<typeof import('./lib/game-goal.cjs').view>)
   }else if(s.status==='active'){
     lines.push(s.phase==='ready'?'已有提案，核对当前目标与授权后再决定是否派发。':
       s.phase==='waitingDecision'?'等候决策。原宿主查看当前请求，新宿主先接管再取新请求。':'核对目标后获取新观察。');
+  }else if(s.status==='paused'&&s.reason==='star-jump-unknown-inspect'){
+    lines.push('回场结果未知，不要重放。保留原任务和回场目录，先核对现场、回执和租约。');
+  }else if(s.status==='paused'&&s.reason==='star-restored-observe-again'){
+    lines.push('回场已核对，旧决策已失效。确认现场后用 play resume 重新观察。');
+  }else if(s.status==='paused'&&s.reason==='star-not-dispatched-observe-again'){
+    lines.push('本次回场未派发，已预留动作预算。核对目标后用 play resume 重新观察。');
   }else if(s.status!=='completed')lines.push('查看 JSON 中的原因与检查点，保留已有结果。');
   if(s.historicalPendingEffects.length)lines.push(`另有旧资源代次未决 ${s.historicalPendingEffects.length} 项，保留原记录。`);
   return lines.join('\n');

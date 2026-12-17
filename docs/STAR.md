@@ -11,7 +11,7 @@ node scripts/dol-dev.cjs star watch --target chrome:HOST_JSON --test-environment
 输出父目录须存在。看到 `watching` 后手动操作，或在另一个终端使用绑定同一页面的 [`play action`](ACTIONS.md)。默认等待 60 秒，可选 1 到 3600 秒。结束后需要再次监看时用新目录。
 
 - 正常到期或收到可处理的中止信号，未捕获异常时退出 0，输出 `quiet`，不创建事故目录。浏览器自身的 Profile 和单独执行的命令仍有自己的写入。
-- 捕获首个事件后退出 2。查看 `manifest.json`、`incident.json` 和 `screenshot.png`。脚本错误、未处理的 Promise 拒绝和 `console.error` 分别记录。先看类型、脚本 ID、从 1 开始的行列和来源摘要。没有堆栈时不推断出错位置。
+- 捕获首个事件后退出 2。最后一行的 `capsule.status` 表示能否尝试回场。`ready` 仍需原文档和完整核对。`diagnostic` 仅能用于诊断，查看 `capsule.reason`，不要执行 `jump`。查看 `manifest.json`、`incident.json` 和 `screenshot.png`。脚本错误、未处理的 Promise 拒绝和 `console.error` 分别记录。先看类型、脚本 ID、从 1 开始的行列和来源摘要。没有堆栈时不推断出错位置。
 - 捕获不完整、输出被占用或绑定变旧时退出 1。保留已有文件。不能把另一个页面补拍的图当作原始现场。
 
 只监看绑定的主文档。启动前已有的报错、其他框架及 Worker 不在覆盖范围。页面里最多保存 15 个交互事件，工具进程里最多保留 15 条控制台摘要。默认不记输入值、按键内容、原始日志、选择器或完整 URL。结构路径按兄弟序号计，不能作为可执行脚本。快速连续事件、浏览器断线和阻塞都可能丢失线索。
@@ -19,6 +19,7 @@ node scripts/dol-dev.cjs star watch --target chrome:HOST_JSON --test-environment
 工具约每 420 毫秒抽查一次可见主页面。就绪后连续至少 800 毫秒无可见文本和常见控件，或横向宽度同时超出视口 40% 和 128 CSS 像素，会触发截图。横向画廊、纯背景画面或加载动画可能需要人工排除。截图和后续采集与触发时间有间隔。命中只能说明观察到了症状，不能单独证明原因、业务失败或复现成功。
 
 截图可能含私人内容，整个目录留本机。正常退出移除临时监听器，进程中断时页面有超时清理。页面被暂停时计时器也可能延迟，已失去绑定的监看不会自动接管新文档。
+
 ## 回到刚才的页面
 
 只在已审阅页面副作用的独占测试副本中使用。先打开工具包的 [Coast survey](../examples/workshop/panel.html) 试一遍。这个示例只模拟状态接口。它不包含游戏或上游引擎。
@@ -71,4 +72,4 @@ node scripts/dol-dev.cjs play status --goal DIR --format text
 - `play start`、`request`、`resume` 可选 `--freeze NEW_JSON`，仅在获得安全的待决策状态时产生可恢复文件。输出父目录要先存在。附带的冻结失败时检查原结果中的 `capsule` 和 `goalId`，不要重建任务。已有决策可直接 `star freeze --goal DIR --test-environment yes --out NEW_JSON`，无需再请求。`star watch` 也接受 `--goal DIR`。
 - 复用原目标、原资源代次、Store、会话、决策、租约和预算。若原任务限定了授权范围，还需包含 `debug`。Android 要在创建原任务时明确给出页面 ID 和已核对的 WebView Socket。待决策以外的阶段、同目标任一未决动作、决策或代次变化都拒绝回场。没有跨 Store 全局锁，普通 Debug 也无法发现所有并行任务，不能换 Store、另开页面或省略 `--goal` 绕过 Unknown。检测到页面已有 GER 回执空间时，独立目标模式拒绝回场。未结束的页面回执也会挡住联动回场，工具不会清除它。
 - 联动回场先持久暂停会话，使旧决策作废、记忆待复核，并预留一次动作预算。它不退还已用预算、不重写支出或截止时间、不结算业务副作用、不恢复旧的决策。状态确认后仍暂停。先检查回执与现场，再显式 `play resume --goal DIR --test-environment yes` 重新观察。新决策需要新胶囊。
-- 发生 `star-jump-unknown-inspect` 时，原租约内不能抢占或重复回场。进程中断后待原租约届满，检查原状态再决定是否显式接管并获取新观察。超时和新观察都不能证明旧操作未发生。未确认的文档内标记会阻止再次跳转。不要为重试而删数据。
+- `play status --goal DIR --format text` 会区分回场已核对、未派发和结果未知。发生 `star-jump-unknown-inspect` 时，原租约内不能抢占或重复回场。进程中断后待原租约届满，检查原状态再决定是否显式接管并获取新观察。超时和新观察都不能证明旧操作未发生。未确认的文档内标记会阻止再次跳转。不要为重试而删数据。
