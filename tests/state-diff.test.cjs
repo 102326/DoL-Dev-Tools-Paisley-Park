@@ -75,3 +75,10 @@ test('new state flags reject malformed paths, flag conflicts and unbound reads w
     assert.doesNotMatch(r.stderr,/PRIVATE/);
   }
 });
+test('exceeding the depth budget reports a coverage gap without constructing an invalid 25th path',async()=>{
+  const s=scene('let at=v;for(let i=0;i<24;i++)at=at.child={};at.deep=1;Object.defineProperty(at,"accessor",{enumerable:true,get(){throw Error("PRIVATE")}})');
+  const a=await s.take();
+  assert.equal(a.complete,false);assert.ok(a.gaps.some(item=>item.reason==='limit'));
+  assert.equal(state().compare(a,a).complete,false);
+  assert.ok(a.gaps.every(g=>g.path===null||state().validPath(g.path)));
+});

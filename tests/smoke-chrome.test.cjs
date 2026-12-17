@@ -189,3 +189,21 @@ test('a valid wait that becomes false before readback cannot certify a transient
   assert.equal(r.reason,'SMOKE_WAIT');assert.equal(r.wait,'lost');
   assert.equal(r.dispatch,'acknowledged');assert.equal(r.delta.changed,1);
 });
+test('a selector result arriving after the wait deadline is recorded as late even if already true at readback',options,async t=>{
+  const f=await browser(t,html);
+  await f.evaluate(`(()=>{
+    const q=document.querySelectorAll.bind(document);let slow=false;
+    document.querySelectorAll=selector=>{
+      if(slow&&selector==='[data-late]'){
+        const until=performance.now()+140;while(performance.now()<until){}
+        document.body.dataset.late='yes';
+      }
+      return q(selector);
+    };
+    document.querySelector('#add').onclick=()=>{State.variables.readings++;render();slow=true};
+  })()`);
+  smoke(f,'late',[{...base,waitFor:{selector:'[data-late]',condition:'exists',timeoutMs:50}}],2);
+  const result=read(f,'late','case-1');
+  assert.equal(result.wait,'timeout');assert.equal(result.reason,'SMOKE_WAIT');
+  assert.equal(result.dispatch,'acknowledged');assert.equal(await f.evaluate('State.variables.readings'),4);
+});

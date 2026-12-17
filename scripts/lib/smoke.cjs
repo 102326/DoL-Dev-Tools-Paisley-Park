@@ -1,4 +1,4 @@
-// Generated from smoke.cts by TypeScript 6.0.2; source-lf-sha256=d1ceed905cc5d6c97924d2745f167c4f94f017296d694ad75a0e8be36c1c35db
+// Generated from smoke.cts by TypeScript 6.0.2; source-lf-sha256=87530dcc3129dc504bfaa76c0274cee803396116d035a931158aa3a4e72d2461
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
@@ -243,13 +243,16 @@ async function exercise(page, c, dir, prefs, log, index) {
                     report.step = 'wait';
                     const until = performance.now() + c.signal.timeoutMs;
                     for (;;) {
-                        if (await signal(page, c.signal)) {
-                            report.wait = 'satisfied';
-                            break;
-                        }
+                        const satisfied = performance.now() < until && await signal(page, c.signal);
+                        // CDP can return a true sample after the browser was blocked.
+                        // Count the response against the same monotonic deadline.
                         if (performance.now() >= until) {
                             report.wait = 'timeout';
                             throw fail('SMOKE_WAIT');
+                        }
+                        if (satisfied) {
+                            report.wait = 'satisfied';
+                            break;
                         }
                         await (0, promises_1.setTimeout)(Math.min(120, Math.max(1, until - performance.now())));
                         await check();

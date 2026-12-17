@@ -28,7 +28,7 @@ function inspectState(selection:stateTree.Selection):stateTree.Capture|null{
   }
   function walk(value:unknown,path:string,depth:number,selected:boolean){
     if(stopped)return;
-    if(depth>24||path.length>384){gap(path.length<=384?path:null,'limit');return}
+    if(depth>24||path.length>384){gap(null,'limit');return}
     if(!selected&&path)selected=selection.paths.includes(path);
     if(selected&&path)found.add(path);
     if(value===null||typeof value!=='object'){
@@ -57,6 +57,9 @@ function inspectState(selection:stateTree.Selection):stateTree.Capture|null{
         const name=path?index?path+'['+key+']':path+'.'+key:'$'+key;
         if(!selected&&!selection.paths.some(p=>under(p,name)))continue;
         if(selection.ignore.some(r=>under(name,r))){ignored++;continue}
+        // The last representable path is the containing subtree. Do
+        // not manufacture an invalid child path even for accessors.
+        if(depth>=24){gap(path||null,'limit');break}
         if((!index&&!/^[\p{L}_][\p{L}\p{N}_]{0,79}$/u.test(key))||['__proto__','constructor','prototype'].includes(key)){
           gap(null,'key');continue;
         }

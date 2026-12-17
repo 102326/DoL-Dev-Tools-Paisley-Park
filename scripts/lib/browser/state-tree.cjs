@@ -1,4 +1,4 @@
-// Generated from state-tree.cts by TypeScript 6.0.2; source-lf-sha256=8b76cfc07719594a77754f4102ac617dc5e2a1920e95b27f12ea9ea1b062f0e7
+// Generated from state-tree.cts by TypeScript 6.0.2; source-lf-sha256=fbf6332cfe3ce181a38c9ff2ef992cb72b0e42bb7343aaf010aeef82b5719434
 "use strict";
 function inspectState(selection) {
     const sc = window.SugarCube;
@@ -29,7 +29,7 @@ function inspectState(selection) {
         if (stopped)
             return;
         if (depth > 24 || path.length > 384) {
-            gap(path.length <= 384 ? path : null, 'limit');
+            gap(null, 'limit');
             return;
         }
         if (!selected && path)
@@ -86,6 +86,12 @@ function inspectState(selection) {
                 if (selection.ignore.some(r => under(name, r))) {
                     ignored++;
                     continue;
+                }
+                // The last representable path is the containing subtree. Do
+                // not manufacture an invalid child path even for accessors.
+                if (depth >= 24) {
+                    gap(path || null, 'limit');
+                    break;
                 }
                 if ((!index && !/^[\p{L}_][\p{L}\p{N}_]{0,79}$/u.test(key)) || ['__proto__', 'constructor', 'prototype'].includes(key)) {
                     gap(null, 'key');

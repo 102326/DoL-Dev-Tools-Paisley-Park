@@ -213,8 +213,11 @@ async function exercise(page:pages.Page,c:Case,dir:string,prefs:string[],log:Ret
           report.step='wait';
           const until=performance.now()+c.signal.timeoutMs;
           for(;;){
-            if(await signal(page,c.signal)){report.wait='satisfied';break}
+            const satisfied=performance.now()<until&&await signal(page,c.signal);
+            // CDP can return a true sample after the browser was blocked.
+            // Count the response against the same monotonic deadline.
             if(performance.now()>=until){report.wait='timeout';throw fail('SMOKE_WAIT')}
+            if(satisfied){report.wait='satisfied';break}
             await pause(Math.min(120,Math.max(1,until-performance.now())));
             await check();
           }
