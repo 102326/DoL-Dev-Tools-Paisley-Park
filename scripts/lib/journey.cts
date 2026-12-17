@@ -185,8 +185,9 @@ async function run(options:journeyAPI.Options, loaded:journeyAPI.Loaded, overrid
           if(baseline){
             entry.outcome='dispatch acknowledged; state verification pending';checkpoint();
             const delta=state.compare(baseline,await observeState());
-            entry.stateDiff=state.summary(delta);
-            entry.artifacts=[local.save(path.join(output,'step-'+index+'-state-diff.json'),delta)];
+            const filename='step-'+index+'-state-diff.json';
+            entry.stateDiff=state.summary(delta,filename);
+            entry.artifacts=[local.save(path.join(output,filename),delta)];
             if(!delta.complete){
               entry.outcome='dispatch acknowledged; state coverage partial';
               throw local.fail('STATE_INCOMPLETE');

@@ -1,4 +1,4 @@
-// Generated from watch.cts by TypeScript 6.0.2; source-lf-sha256=c574d4792378ada79424089da66ca83d6c69d81d2e959e1056b248ed75c7c454
+// Generated from watch.cts by TypeScript 6.0.2; source-lf-sha256=f0d9a31a87031299165c09aec351cb471661695c6efa847a5f9cc99a0ef9710f
 "use strict";
 const path = require("node:path");
 const node_crypto_1 = require("node:crypto");
@@ -52,24 +52,38 @@ function trace() {
     };
     return { onEvent, start: (at) => { started = at; }, tail, get incident() { return incident; } };
 }
+const tag = (s) => typeof s === 'string' && /^(?:body|button|input|select|textarea|option|a|span|div|svg|label|form|summary|canvas|other)$/.test(s);
+const invalid = () => local.fail('WATCH_PROBE');
+function scene(s) {
+    if (!object(s) || !stamp(s.at) || typeof s.navigation !== 'string' || !['navigate', 'back_forward', 'reload', 'prerender', 'unknown'].includes(s.navigation) ||
+        !index(s.passage) || !object(s.focus) || !index(s.focus.id) || !tag(s.focus.tag) || typeof s.mutations !== 'boolean' ||
+        !Array.isArray(s.windows) || s.windows.length > 12)
+        throw invalid();
+    const windows = s.windows.map((w) => {
+        if (!object(w) || !index(w.slot) || !index(w.styles) || !index(w.children) || w.styles + w.children > 1024 ||
+            typeof w.limited !== 'boolean' || !Array.isArray(w.targets) || w.targets.length > 4 || !w.targets.every(index))
+            throw invalid();
+        return { slot: w.slot, styles: w.styles, children: w.children, targets: w.targets, limited: w.limited };
+    });
+    return { at: s.at, navigation: s.navigation, passage: s.passage, focus: { id: s.focus.id, tag: s.focus.tag }, mutations: s.mutations, windows };
+}
 // Treat material returned by the page as data. Project only the fields which
 // belong in a private incident, even if the page replaces browser prototypes.
 function sample(raw) {
-    const invalid = () => local.fail('WATCH_PROBE');
     if (!object(raw) || !stamp(raw.started) || !Array.isArray(raw.steps) || raw.steps.length > 15)
         throw invalid();
     const steps = raw.steps.map((s) => {
         if (!object(s) || typeof s.kind !== 'string' || !['click', 'input', 'change', 'keydown', 'submit'].includes(s.kind) ||
-            !stamp(s.at) || typeof s.trusted !== 'boolean' || typeof s.tag !== 'string' ||
-            !/^(?:button|input|select|textarea|option|a|span|div|svg|label|form|summary|canvas|other)$/.test(s.tag) ||
+            !stamp(s.at) || typeof s.trusted !== 'boolean' || !tag(s.tag) || !index(s.focus) || !index(s.passage) ||
+            s.center !== undefined && (typeof s.center !== 'string' || !['within', 'other', 'outside', 'unknown'].includes(s.center)) ||
             !Array.isArray(s.path) || s.path.length > 6 || s.path.some(n => !index(n) || n > 255))
             throw invalid();
-        return { kind: s.kind, at: s.at, trusted: s.trusted, tag: s.tag, path: s.path };
+        return { kind: s.kind, at: s.at, trusted: s.trusted, tag: s.tag, path: s.path, focus: s.focus, passage: s.passage, center: s.center };
     });
     const item = raw.trigger;
     let trigger;
     if (item !== undefined) {
-        if (!object(item) || !stamp(item.at) || typeof item.kind !== 'string' || !['error', 'unhandledrejection', 'blank', 'overflow'].includes(item.kind) ||
+        if (!object(item) || !stamp(item.at) || typeof item.kind !== 'string' || !['error', 'unhandledrejection', 'blank', 'overflow', 'mutation-burst'].includes(item.kind) ||
             !Array.isArray(item.stack) || item.stack.length > 1)
             throw invalid();
         const stack = item.stack.map((f) => {
@@ -79,28 +93,49 @@ function sample(raw) {
         });
         trigger = { at: item.at, kind: item.kind, stack };
     }
-    return { trigger, steps, started: raw.started };
+    return { trigger, steps, started: raw.started, scene: scene(raw.scene) };
 }
-async function record(page, out, trigger, steps, tail) {
+function problem(error) {
+    const code = error?.code;
+    return typeof code === 'string' && ['PC_DOCUMENT_CHANGED', 'PC_TARGET_UNAVAILABLE', 'PC_BROWSER_IDENTITY_CHANGED',
+        'ANDROID_DOCUMENT_CHANGED', 'ANDROID_TARGET_CHANGED', 'CDP_CONNECTION_CLOSED', 'ETIMEDOUT', 'CDP_TIMEOUT',
+        'SCREENSHOT_INVALID', 'CDP_RESPONSE_TOO_LARGE', 'CDP_COMMAND_REJECTED', 'WATCH_PROBE'].includes(code) ? code : 'unavailable';
+}
+async function record(page, out, trigger, steps, tail, context = {}) {
     local.directory(out);
+    // Device and host wall clocks need not agree. Retain only the last
+    // confirmed pre-incident page sample for a host-side observation.
+    const limit = trigger.clock === 'node' ? context.before?.at ?? 0 : Math.ceil(trigger.at);
+    const stepsBefore = steps.filter(step => step.at <= limit);
+    const before = context.before && context.before.at <= limit ? context.before : null;
+    const after = context.after && (trigger.clock === 'node' || context.after.at >= Math.floor(trigger.at)) ? context.after : null;
+    const clues = {
+        focusChanged: before && after ? before.focus.id !== after.focus.id : null,
+        passageChanged: before?.passage && after?.passage ? before.passage !== after.passage : null,
+        centerMisses: stepsBefore.filter(s => s.center === 'other').length,
+        ...(trigger.elapsedMs === undefined ? {} : { elapsedMs: trigger.elapsedMs })
+    };
     const incident = local.save(path.join(out, 'incident.json'), { schemaVersion: 1, trigger,
-        steps: steps.filter(step => step.at <= Math.ceil(trigger.at)), console: tail.filter(entry => entry.at <= Math.ceil(trigger.at)),
+        steps: stepsBefore, console: tail.filter(entry => entry.at <= limit), before, after, clues,
         timings: 'page-wall-ms', classification: 'symptom', stackCoordinates: 'one-based' });
-    let screenshot;
-    try {
-        screenshot = await local.screenshot(page, path.join(out, 'screenshot.png'));
+    let screenshot, screenshotReason = context.lost;
+    if (!screenshotReason) {
+        try {
+            screenshot = await local.screenshot(page, path.join(out, 'screenshot.png'));
+        }
+        catch (e) {
+            screenshotReason = problem(e);
+        }
     }
-    catch { }
     const status = screenshot ? 'captured' : 'partial';
     local.save(path.join(out, 'manifest.json'), { schemaVersion: 1, kind: 'watch', status, documentHash: page.documentHash,
-        trigger: trigger.kind, incident, screenshot: screenshot ?? null, requiresPrivacyReview: true, automaticReplay: false });
+        trigger: trigger.kind, incident, screenshot: screenshot ?? null, screenshotReason, requiresPrivacyReview: true, automaticReplay: false });
     if (!screenshot)
-        throw local.fail('WATCH_INCOMPLETE');
-    return { status: 'captured', trigger: trigger.kind, automaticReplay: false };
+        throw local.fail(context.lost ?? 'WATCH_INCOMPLETE');
+    return { status: 'captured', trigger: trigger.kind, automaticReplay: false, clues, evidence: incident.filename };
 }
 async function monitor(page, log, duration, work) {
     const objectGroup = 'watch-' + (0, node_crypto_1.randomUUID)();
-    const invalid = () => local.fail('WATCH_PROBE');
     const raw = await page.send('Runtime.evaluate', { expression: '(' + probe.install.toString() + ')(' + duration + ')',
         returnByValue: false, objectGroup });
     const objectId = raw.result?.objectId;
@@ -113,25 +148,65 @@ async function monitor(page, log, duration, work) {
             throw invalid();
         return result.result?.value;
     };
+    let failed = false;
     try {
-        const first = sample(await read(false));
-        log.start(first.started);
+        let prior = sample(await read(false));
+        log.start(prior.started);
         return await work(async () => {
-            const current = sample(await read(false));
-            const a = log.incident, b = current.trigger;
-            const trigger = a && (!b || a.at <= b.at || a.kind === b.kind) ? a : b;
-            return { trigger, steps: current.steps, tail: log.tail };
+            const start = node_perf_hooks_1.performance.now();
+            let lag;
+            // No second command while one is outstanding. This timer runs outside
+            // the renderer. Its delay includes transport and binding checks.
+            const delayed = () => { lag = { kind: 'probe-lag', clock: 'node', at: Date.now(), stack: [] }; };
+            const timer = setTimeout(delayed, 1250);
+            try {
+                const current = sample(await read(false));
+                const elapsedMs = Math.round(node_perf_hooks_1.performance.now() - start);
+                if (!lag && elapsedMs >= 1250)
+                    delayed();
+                if (lag)
+                    lag.elapsedMs = elapsedMs;
+                const a = log.incident, b = current.trigger;
+                const trigger = (a && (!b || a.at <= b.at || a.kind === b.kind) ? a : b) ?? lag;
+                const before = prior.scene;
+                const steps = trigger?.clock === 'node' ? prior.steps : current.steps;
+                prior = current;
+                return { trigger, steps, tail: log.tail, before, after: current.scene };
+            }
+            catch (e) {
+                const lost = problem(e);
+                if (!lag && !log.incident && ['unavailable', 'WATCH_PROBE'].includes(lost))
+                    throw e;
+                if (lag)
+                    lag.elapsedMs = Math.round(node_perf_hooks_1.performance.now() - start);
+                const kind = lost.endsWith('_CHANGED') ? 'binding-lost' : 'probe-lost';
+                const trigger = log.incident ?? lag ?? { kind, clock: 'node', at: Date.now(), stack: [] };
+                return { trigger, lost, steps: prior.steps, tail: log.tail, before: prior.scene };
+            }
+            finally {
+                clearTimeout(timer);
+            }
         });
+    }
+    catch (e) {
+        failed = true;
+        throw e;
     }
     finally {
         try {
-            const reply = await read(true);
-            if (!object(reply) || reply.stopped !== true)
-                throw invalid();
+            try {
+                const reply = await read(true);
+                if (!object(reply) || reply.stopped !== true)
+                    throw invalid();
+            }
+            finally {
+                await page.send('Runtime.releaseObjectGroup', { objectGroup });
+            }
         }
-        finally {
-            await page.send('Runtime.releaseObjectGroup', { objectGroup });
-        }
+        catch (e) {
+            if (!failed)
+                throw e;
+        } // preserve the first failure and any partial capture
     }
 }
 async function run(o, ready) {
@@ -176,13 +251,14 @@ async function run(o, ready) {
                     if (remaining > 0 && !stopped && !log.incident)
                         await (0, promises_1.setTimeout)(Math.min(420, remaining), undefined, { signal: wake.signal }).catch(e => { if (!wake.signal.aborted)
                             throw e; });
-                    const { trigger, steps, tail } = await check();
+                    const reading = await check();
+                    const { trigger, steps, tail } = reading;
                     if (trigger) {
                         await owner?.check();
-                        return await record(page, out, trigger, steps, tail);
+                        return await record(page, out, trigger, steps, tail, reading);
                     }
                     if (stopped || node_perf_hooks_1.performance.now() >= end)
-                        return { status: 'quiet', stoppedBy: stopped ? 'signal' : 'timer' };
+                        return { status: 'quiet', stoppedBy: stopped ? 'signal' : 'timer', mutations: reading.after?.mutations };
                 }
             }
             finally {

@@ -1,4 +1,4 @@
-// Generated from pc-session.cts by TypeScript 6.0.2; source-lf-sha256=57ed26ec9ac82fbcd067ccc6af4749769ec8e765e9f55bd1362ba80fc9a80003
+// Generated from pc-session.cts by TypeScript 6.0.2; source-lf-sha256=4bb2fed4f639d028f24cdbd1e6bab93619654b4a2e3d9daa573a427b4afda04c
 "use strict";
 const state = require("./state-diff.cjs");
 const pagesApi = require("./bound-page.cjs");
@@ -190,7 +190,7 @@ async function capture(options, act = false) {
                 const next = await state.capture(host, pagesApi.digest(r.target), baseline.selection);
                 const delta = state.compare(baseline, next);
                 artifact('state-diff.json', delta);
-                report.stateDiff = state.summary(delta);
+                report.stateDiff = state.summary(delta, 'state-diff.json');
                 checkpoint();
             }
         }

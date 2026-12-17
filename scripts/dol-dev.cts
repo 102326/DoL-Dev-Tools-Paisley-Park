@@ -72,7 +72,9 @@ const usage={
     Example QUERY_JSON: {"schemaVersion":1,"clues":[{"kind":"selector","value":"#passages"}]}
     Passage/widget/text/selector/event/symbol/path. Partial result exits 2. See schemas/source-find-query-v1.schema.json.`,
   star: `star watch (--target TARGET | --goal DIR) --test-environment yes --out NEW_DIR [--seconds 60]
-    Wait 1..3600 s. Quiet 0 (no files), first incident 2 (private evidence), interrupted capture 1.`,
+    Wait 1..3600 s. Quiet 0 (no files), first incident 2 (private evidence), interrupted capture 1.
+    Inspect incident.json for focus, passage, center hits, mutation bursts or slow replies.
+    If binding is lost, review the partial manifest. No screenshot from another document.`,
   inject: `inject --target TARGET --test-environment yes --css REVIEWED.css --out NEW_DIR
     [--asset LOCAL.webp|LOCAL.png] [--token NAME]   (CSS var(--NAME), default --ge-asset)
     [--watch SECONDS]   (Chrome only, 1..3600 s, reload changed CSS/images, remove on exit)

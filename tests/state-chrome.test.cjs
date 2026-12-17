@@ -65,3 +65,40 @@ test('missing state cannot dispatch a requested state-dependent action',options,
   assert.equal(json(f.file('absent','manifest.json')).status,'not-dispatched');
   assert.equal(await f.evaluate('clicks'),0);
 });
+
+test('action summaries separate UI, clock, delayed settlement and a single acknowledged click',options,async t=>{
+  const f=await browser(t,'<!doctype html><button id="panel">Show</button><button id="order">Order</button><p hidden>Open</p>');
+  await f.evaluate(`(()=>{
+    const v={stock:{count:7},clock:0,flag:true};
+    window.SugarCube={State:{variables:v}};window.orders=0;
+    document.querySelector('#panel').onclick=()=>{document.querySelector('p').hidden=false};
+    document.querySelector('#order').onclick=()=>{
+      orders++;v.clock++;
+      new Promise(resolve=>{window.release=resolve}).then(()=>{v.stock.count--;delete v.flag;v.reward=50;window.complete=true});
+    };
+    return true;
+  })()`);
+  const click=(selector,key,extra=[])=>JSON.parse(f.run(['play','action',...f.isolated,
+    '--file',f.write(key+'.json',{type:'web-click',selector}),'--out',f.file(key),'--state-diff','yes',...extra]).stdout);
+  const view=click('#panel','open');
+  assert.equal(await f.evaluate('document.querySelector("p").hidden'),false);
+  assert.equal(view.stateDiff.changed,0);assert.equal(view.stateDiff.complete,true);
+  const snap=name=>f.run(['snapshot','--only','state',...f.target,'--out',f.file(name)]);
+  snap('start');
+  const result=click('#order','buy',['--ignore','$clock']);
+  assert.equal(result.status,'dispatch-acknowledged');assert.equal(result.businessOutcome,'not-inferred');
+  assert.equal(result.stateDiff.evidence,'state-diff.json');
+  assert.equal(result.stateDiff.changed,0);assert.equal(result.stateDiff.ignoredBefore,1);assert.equal(result.stateDiff.ignoredAfter,1);
+  assert.deepEqual(await f.evaluate('[orders,Boolean(window.complete),SugarCube.State.variables.stock.count]'),[1,false,7]);
+  assert.equal(await f.evaluate('(window.release(), true)'),true);
+  assert.equal(await f.evaluate('window.complete'),true);
+  snap('done');
+  const compare=['diff',f.file('start','state.json'),f.file('done','state.json')];
+  const all=JSON.parse(f.run([...compare,'--out',f.file('all')]).stdout);
+  const brief=JSON.parse(f.run([...compare,'--ignore','$clock','--out',f.file('work')]).stdout);
+  assert.equal(all.changed,4);assert.equal(brief.changed,3);
+  assert.equal(brief.ignoredChanges,1);assert.equal(brief.evidence,'diff.json');
+  assert.deepEqual(brief.kinds,{added:1,removed:1,updated:1});
+  assert.deepEqual(json(f.file('work','diff.json')).changes.map(c=>c.path).sort(),['$flag','$reward','$stock.count']);
+  assert.equal(await f.evaluate('orders'),1);
+});

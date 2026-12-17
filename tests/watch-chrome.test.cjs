@@ -78,7 +78,14 @@ test('watch cannot adopt a different same-tab location',options,async t=>{
   const result=await monitor.exit;
   assert.equal(result.code,1);
   assert.match(result.errors,/PC_DOCUMENT_CHANGED/);
-  assert.equal(fs.existsSync(f.file('stale')),false);
+  const m=json(f.file('stale','manifest.json'));
+  assert.equal(m.status,'partial');assert.equal(m.screenshot,null);
+  assert.equal(m.screenshotReason,'PC_DOCUMENT_CHANGED');
+  const i=json(f.file('stale','incident.json'));
+  assert.equal(i.before.navigation,'navigate');assert.equal(i.after,null);
+  assert.equal(i.trigger.kind,'binding-lost');assert.equal(i.trigger.clock,'node');
+  assert.doesNotMatch(JSON.stringify([m,i]),/private_|another/);
+  assert.equal(fs.existsSync(f.file('stale','screenshot.png')),false);
 });
 
 test('watch borrows an idle, bound Goal without changing its decision or budget',options,async t=>{
@@ -95,4 +102,72 @@ test('watch borrows an idle, bound Goal without changing its decision or budget'
   await verify(f,'linked',monitor,'console.error');
   const last=JSON.parse(f.run(['play','status','--goal',dir]).stdout);
   for(const key of ['decision','phase','actions','observations','revision','budget'])assert.deepEqual(last[key],first[key],key);
+});
+
+test('watch gives the original and observed focus, passage and center hit without labels or text',options,async t=>{
+  const f=await browser(t,html+'<div id="passages"><div class="passage" data-passage="private_start"></div></div>');
+  await f.evaluate('document.querySelector("button").focus()');
+  const monitor=await watch(t,f,'change');
+  await f.evaluate(`(()=>{
+    const blocker=document.createElement('aside');
+    blocker.style.cssText='position:fixed;inset:0;background:#fffb';document.body.append(blocker);
+    const btn=document.querySelector('button');
+    btn.addEventListener('click',()=>{
+      document.querySelector('.passage').dataset.passage='private_end';
+      btn.remove();console.error('private_fault');
+    });btn.click();return true;
+  })()`);
+  const i=await verify(f,'change',monitor,'console.error');
+  assert.equal(i.before.focus.tag,'button');assert.equal(i.after.focus.tag,'body');
+  assert.notEqual(i.before.passage,i.after.passage);
+  const step=i.steps.find(s=>s.kind==='click');
+  assert.equal(step.center,'other');assert.equal(step.trusted,false);
+  assert.equal(step.focus,i.before.focus.id);
+  assert.equal(step.passage,i.before.passage);
+  assert.deepEqual(i.clues,{focusChanged:true,passageChanged:true,centerMisses:1});
+});
+test('watch keeps an ordinary animation quiet but reports sustained multi-target style bursts',options,async t=>{
+  const f=await browser(t,html);
+  const quiet=await watch(t,f,'normal',2);
+  await f.evaluate(`(()=>{
+    const btn=document.querySelector('button');
+    btn.animate([{transform:'translateX(2px)'},{transform:'translateX(8px)'}],{duration:180,iterations:7});
+    let n=0;const timer=setInterval(()=>{btn.style.opacity=String(.6+(n++%4)*.1);if(n===60)clearInterval(timer)},16);
+    return true;
+  })()`);
+  const ok=await quiet.exit;
+  assert.equal(ok.code,0,ok.errors);assert.equal(fs.existsSync(f.file('normal')),false);
+  const monitor=await watch(t,f,'churn',6);
+  await f.evaluate(`(()=>{
+    const a=document.querySelector('button'),b=document.querySelector('div');
+    let n=0;const timer=setInterval(()=>{
+      for(let j=0;j<24;j++){const node=n%2?b:a;node.style.setProperty('--private_count',String(n++))}
+      if(n>=3600)clearInterval(timer);
+    },16);return true;
+  })()`);
+  const i=await verify(f,'churn',monitor,'mutation-burst');
+  assert.ok(i.after.windows.length<=12);
+  assert.ok(i.after.windows.filter(w=>w.styles>=128&&w.targets.length>=2).length>=3);
+  assert.equal(i.classification,'symptom');
+});
+test('watch times the bound probe outside a briefly blocked renderer without calling it a crash',options,async t=>{
+  const f=await browser(t,html);
+  const monitor=await watch(t,f,'lag',6);
+  await f.evaluate('setTimeout(()=>{const until=performance.now()+2100;while(performance.now()<until){}},110)');
+  const i=await verify(f,'lag',monitor,'probe-lag');
+  assert.equal(i.trigger.clock,'node');
+  assert.ok(i.trigger.elapsedMs>=1250);
+  assert.ok(i.before.at<i.after.at);
+  assert.equal(i.classification,'symptom');
+});
+test('a reload ends the old watch without adopting the next document or taking its screenshot',options,async t=>{
+  const f=await browser(t,html);
+  const monitor=await watch(t,f,'reload',5);
+  await f.evaluate('setTimeout(()=>location.reload(),80)');
+  const end=await monitor.exit;
+  assert.equal(end.code,1);assert.match(end.errors,/PC_DOCUMENT_CHANGED/);
+  const m=json(f.file('reload','manifest.json'));
+  assert.equal(m.status,'partial');assert.equal(m.screenshot,null);assert.equal(m.screenshotReason,'PC_DOCUMENT_CHANGED');
+  const i=json(f.file('reload','incident.json'));
+  assert.ok(i.before);assert.equal(i.after,null);assert.equal(i.trigger.kind,'binding-lost');
 });

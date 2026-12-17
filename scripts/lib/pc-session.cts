@@ -110,7 +110,7 @@ async function capture(options:pcSession.Options,act=false){
    if(baseline){
      const next=await state.capture(host,pagesApi.digest(r.target),baseline.selection);
      const delta=state.compare(baseline,next);
-     artifact('state-diff.json',delta);report.stateDiff=state.summary(delta);checkpoint();
+     artifact('state-diff.json',delta);report.stateDiff=state.summary(delta,'state-diff.json');checkpoint();
    }
   }
   artifact('dom.json',await host.evaluate((require('./dom.cjs') as typeof import('./dom.cjs')).expression(scope)));

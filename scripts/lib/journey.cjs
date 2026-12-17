@@ -1,4 +1,4 @@
-// Generated from journey.cts by TypeScript 6.0.2; source-lf-sha256=28571c23163bc4ba29dc70aaf7749e4e9256ad5c2af553b84ce92284d16e4de8
+// Generated from journey.cts by TypeScript 6.0.2; source-lf-sha256=e3c837af11973427007c7300844dce6e0f4222fec7b3647257dd24b88011c2d7
 "use strict";
 const state = require("./state-diff.cjs");
 const pages = require("./bound-page.cjs");
@@ -235,8 +235,9 @@ async function run(options, loaded, overrides = {}) {
                         entry.outcome = 'dispatch acknowledged; state verification pending';
                         checkpoint();
                         const delta = state.compare(baseline, await observeState());
-                        entry.stateDiff = state.summary(delta);
-                        entry.artifacts = [local.save(path.join(output, 'step-' + index + '-state-diff.json'), delta)];
+                        const filename = 'step-' + index + '-state-diff.json';
+                        entry.stateDiff = state.summary(delta, filename);
+                        entry.artifacts = [local.save(path.join(output, filename), delta)];
                         if (!delta.complete) {
                             entry.outcome = 'dispatch acknowledged; state coverage partial';
                             throw local.fail('STATE_INCOMPLETE');

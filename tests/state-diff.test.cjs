@@ -82,3 +82,17 @@ test('exceeding the depth budget reports a coverage gap without constructing an 
   assert.equal(state().compare(a,a).complete,false);
   assert.ok(a.gaps.every(g=>g.path===null||state().validPath(g.path)));
 });
+
+test('summary counts every change across the detail cap, distinguishes non-finite and undefined, omits paths',async()=>{
+  const s=scene('v.bins=Array.from({length:1200},()=>0);v.flag=true;v.amount=3;v.timer=1;v.unchanged=NaN');
+  const left=await s.take();
+  s.evalHere('v.bins.fill(1); v.bins[1199]=NaN; delete v.flag; v.amount=undefined; v.reward=Infinity; v.timer++');
+  const delta=state().compare(left,await s.take(),'$timer');
+  const brief=state().summary(delta);
+  assert.equal(delta.changes.length,1024);assert.equal(brief.changed,1203);
+  assert.equal(brief.complete,false);assert.equal(brief.truncated,true);
+  assert.deepEqual(brief.kinds,{added:1,removed:1,updated:1201});
+  assert.equal(brief.nonFinite,2);assert.equal(brief.becameUndefined,1);
+  assert.equal(brief.ignoredChanges,1);
+  assert.doesNotMatch(JSON.stringify(brief),/bins|reward|amount|timer|unchanged/);
+});

@@ -90,6 +90,8 @@ function compare(left:unknown,right:unknown,filter?:unknown){
   if(a.documentHash!==b.documentHash||a.engineHash!==b.engineHash||digest(a.selection)!==digest(b.selection))throw fail('STATE_MISMATCH');
   const x=new Map(a.rows),y=new Map(b.rows),changes:state.Change[]=[];
   let changed=0,ignoredChanges=0,compared=0,unknown=0,hidden=0;
+  const kinds={added:0,removed:0,updated:0};
+  let nonFinite=0,becameUndefined=0;
   for(const k of new Set([...x.keys(),...y.keys()])){
     if(!a.complete&&!x.has(k)||!b.complete&&!y.has(k)){unknown++;continue}
     const before=x.has(k)?x.get(k)!:absent,after=y.has(k)?y.get(k)!:absent;
@@ -99,19 +101,27 @@ function compare(left:unknown,right:unknown,filter?:unknown){
     compared++;
     if(equal)continue;
     changed++;
-    if(changes.length<1024)changes.push({path:k,kind:missing(before)?'added':missing(after)?'removed':'changed',before,after});
+    const kind=missing(before)?'added':missing(after)?'removed':'changed';
+    kinds[kind==='changed'?'updated':kind]++;
+    if(obj(after)){
+      if(after.type==='undefined')becameUndefined++;
+      if(after.type==='NaN'||after.type==='Infinity'||after.type==='-Infinity')nonFinite++;
+    }
+    if(changes.length<1024)changes.push({path:k,kind,before,after});
   }
   const truncated=changed>changes.length;
   const complete=a.complete&&b.complete&&compared>0&&!unknown&&!truncated;
   return {schemaVersion:1,source:'SugarCube state comparison',complete,compared,changed,changes,
-    truncated,unknown,selection:a.selection,ignore,hidden,ignoredChanges,documentHash:a.documentHash,
+    kinds,nonFinite,becameUndefined,truncated,unknown,selection:a.selection,ignore,hidden,ignoredChanges,documentHash:a.documentHash,
     before:{sha256:a.sha256,at:a.capturedAt,omissions:a.omissions,gaps:a.gaps,ignored:a.ignored},
     after:{sha256:b.sha256,at:b.capturedAt,omissions:b.omissions,gaps:b.gaps,ignored:b.ignored},
     window:'Net difference of selected data at two observations only. No claim of writer, timing, or business success.'};
 }
-function summary(d:ReturnType<typeof compare>){
+function summary(d:ReturnType<typeof compare>,evidence='diff.json'){
   return {complete:d.complete,changed:d.changed,compared:d.compared,ignoredChanges:d.ignoredChanges,
-    omittedBefore:d.before.omissions,omittedAfter:d.after.omissions};
+    kinds:d.kinds,nonFinite:d.nonFinite,becameUndefined:d.becameUndefined,
+    truncated:d.truncated,unknown:d.unknown,ignoredBefore:d.before.ignored,ignoredAfter:d.after.ignored,
+    omittedBefore:d.before.omissions,omittedAfter:d.after.omissions,evidence};
 }
 async function snapshot(options:pages.Options,out:string,scope:state.Selection){
   const dir=local.fresh(out);

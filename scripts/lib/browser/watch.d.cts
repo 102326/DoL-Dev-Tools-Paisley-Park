@@ -1,16 +1,18 @@
-// Generated from watch.cts by TypeScript 6.0.2; source-lf-sha256=05da5b5fbb925f6b56d749d8b85029a9bda8175ffeb6b355aaf90b02128466ea
+// Generated from watch.cts by TypeScript 6.0.2; source-lf-sha256=e3960595619be6d850e0f352baa2d5370365c30a190499dc98f869883587320d
 declare function install(lifetime: number): (stop: boolean) => {
     stopped: boolean;
     expired?: undefined;
     started?: undefined;
     steps?: undefined;
     trigger?: undefined;
+    scene?: undefined;
 } | {
     expired: boolean;
     stopped?: undefined;
     started?: undefined;
     steps?: undefined;
     trigger?: undefined;
+    scene?: undefined;
 } | {
     started: number;
     steps: {
@@ -19,6 +21,9 @@ declare function install(lifetime: number): (stop: boolean) => {
         trusted: boolean;
         tag: string;
         path: number[];
+        focus: number;
+        passage: number;
+        center?: string;
     }[];
     trigger: {
         kind: string;
@@ -28,6 +33,23 @@ declare function install(lifetime: number): (stop: boolean) => {
             column: number;
         }[];
     } | undefined;
+    scene: {
+        at: number;
+        navigation: string;
+        passage: number;
+        focus: {
+            id: number;
+            tag: string;
+        };
+        mutations: boolean;
+        windows: {
+            slot: number;
+            styles: number;
+            children: number;
+            targets: number[];
+            limited: boolean;
+        }[];
+    };
     stopped?: undefined;
     expired?: undefined;
 };

@@ -12,7 +12,11 @@ node scripts/dol-dev.cjs play action --target "chrome:$HOST_JSON" --test-environ
 
 Chrome 单步新增 `state-diff.json`，默认仅写差异和覆盖情况，不保存前后整棵变量树。原有 `diff.json` 和派发结果分别保留。Android 单步与 `play journey` 按网页动作出 `step-N-state-diff.json`。启用此选项的 Journey 仅接受网页动作、等待与检查点；覆盖不全时保留已确认的派发并停止后续步骤。不能根据差异单独推断动作因果关系。
 
-若按钮先响应、页面稍后才结算，等到可核对的完成信号后再取第二份快照。保留中途报错和未完成的状态。
+### 先看摘要
+
+- `kinds` 把本次可比较的差异分成新增、删除和更新。`nonFinite` 统计变成 NaN 或无穷大的路径，`becameUndefined` 统计变成 undefined 的路径。它们是需要复核的值，不能单凭计数断定故障。
+- `truncated` 表示明细超限，分类计数仍覆盖已比较的路径。`unknown` 记录无法判定的路径数。另看 `omittedBefore/After` 的采集缺口。`ignoredBefore/After` 按采集时主动跳过的子树计数，`ignoredChanges` 按离线对比时实际隐藏的变化计数。
+- 按 `evidence` 在输出目录里打开明细。终端摘要不展开路径和值。一次点击后可能暂时看到 `changed: 0`。若结算稍后到达，等实际完成标志出现再取第二份快照，别为补证重复点击。
 
 ## 自行控制两个观测时刻
 

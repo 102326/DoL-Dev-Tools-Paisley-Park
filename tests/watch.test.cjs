@@ -72,5 +72,6 @@ test('a lost screenshot retains partial evidence and never reports a full captur
     {code:'WATCH_INCOMPLETE'});
   const manifest=fs.readFileSync(path.join(out,'manifest.json'),'utf8');
   assert.equal(JSON.parse(manifest).status,'partial');
+  assert.equal(JSON.parse(manifest).screenshotReason,'unavailable');
   assert.doesNotMatch(manifest,/private_payload/);
 });
