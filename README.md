@@ -1,56 +1,78 @@
 # DoL Dev Tools — Gold Experience
 
-**[8.1.0 正式版](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.1.0)**　[English](README.en.md) · [旧版 8.0.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.0.0) · [安装与升级](docs/SKILL_INSTALL.md) · [反馈](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/issues/new?template=feedback.md)
+[**下载 8.1.0 ZIP**](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/download/v8.1.0/DoL-Dev-Tools-8.1.0.zip) · [English](README.en.md) · [更新说明](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.1.0) · [从旧版升级](#从旧版升级) · [反馈](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/issues/new?template=feedback.md)
 
-这套本地工具帮助 DoL Mod 作者和 Agent 复现问题、查看源码、验证修改并接手已有工程。想把试玩反馈变成一处可玩的变化，可以从[创作指南](docs/CREATOR.md)开始。工具和 Mod 分开使用，游戏的 ModLoader 只导入作品包。
+Gold Experience 是给 DoL Mod 作者用的本地开发工具。假如玩家说「字号调大后，按钮看得见却点不到」，你可以查它被什么挡住，留在当前页面调样式，再核对点击后游戏里的数值变了没有。
+
+你可以自己用命令行，也可以让 [Agent 协助开发](#让-agent-使用)。还没写过代码？[创作指南](docs/CREATOR.md)用一家雨夜咖啡店举例，带你把一个想法变成玩家能试玩的一段剧情。
 
 ## 快速开始
 
-下载 `DoL-Dev-Tools-8.1.0.zip`，解压到新目录。从 8.0 或 8.1 测试版升级时，先保留原工具、Skill 和任务记录。已有脚本请先看[命令迁移表](docs/CURRENT_STATUS.md#从-80-迁移)。
-
-使用 Node.js 26 或更新版本，在工具根目录运行。Windows 可把 `node scripts/dol-dev.cjs` 换成 `.\DoL-Dev.cmd`。版本应显示 `8.1.0`。
+安装 **Node.js 26 或更高版本**，把 `DoL-Dev-Tools-8.1.0.zip` 解压到电脑上的新目录。工具包不用导入游戏的 ModLoader。在新目录里运行下面两条命令，第一条应显示 `8.1.0`。
 
 ```sh
 node scripts/dol-dev.cjs --version
 node scripts/dol-dev.cjs --help
-node scripts/dol-dev.cjs snapshot --help
 ```
 
-**只在电脑上开发？** 可以跳过 Android 环境检查。PC Chrome 和下面的示例都不需要 ADB。没有 ADB 或可用设备时，`doctor` 会报告 `partial`。
+Windows 也可以用 `.\DoL-Dev.cmd` 代替 `node scripts/dol-dev.cjs`。
 
-**先试一个不需要游戏的例子。** 在 Windows PowerShell 运行以下命令。示例默认使用已安装的 Edge。在 Mac 上可将 `DOL_WORKSHOP_BROWSER` 设为本机 Chrome 可执行文件的绝对路径。
+| 手边有什么 | 从哪里开始 |
+| --- | --- |
+| 只有工具包 | [试跑按钮示例](#先试着把按钮放大)，不需要游戏、手机或 Agent。 |
+| 自己的游戏 HTML | 用 [Chrome 打开独立测试窗口](docs/PC_RUNTIME.md)，选中要查的页面。 |
+| 安卓测试 App | [用 `doctor` 检查设备和应用](docs/DIAGNOSTICS.md#快速入口)。先授权 ADB 连接，查看页面内部还需要可调试的 WebView。 |
+
+只在电脑上开发时可以跳过 `doctor`。缺少 ADB 或设备时出现的 `partial` 不影响桌面示例。
+
+### 先试着把按钮放大
+
+在 Windows PowerShell 里运行下面两行。示例会在后台启动独立的 Edge，只修改示例的副本。
 
 ```powershell
 New-Item -ItemType Directory -Path artifacts -Force
 node examples/workshop/verify.cjs artifacts/workshop-001
 ```
 
-[Workshop](docs/WORKSHOP.md) 在独立浏览器里构建并验证一个小页面。打开输出目录里的 `workshop.json`，核对按钮从 20×20 变成 48×48。`comparison/compare.json` 里的 `css-contract` 列出具体变化。它只验证这个示例页面，自己的 Mod 还要在游戏里检查实际点击效果。每次使用新的输出路径，保留失败现场。
+打开 `artifacts/workshop-001/`，对照 `before/screenshot.png` 和 `after/screenshot.png`。第二张图左上角的蓝色加号按钮应该更大。`workshop.json` 里记录了尺寸从 **20×20 变成 48×48** 的过程。想知道改了哪些样式，查看 `comparison/compare.json` 里的 `css-contract`。
+
+再次运行请换个目录名，如 `workshop-002`。[使用其他浏览器](docs/WORKSHOP.md#可运行的独立夹具)时，将 `DOL_WORKSHOP_BROWSER` 设为本机 Chromium 浏览器可执行文件的绝对路径，建好 `artifacts` 目录后运行第二行。
 
 ## 按任务选入口
 
-| 现在要做什么 | 从哪里开始 |
-| --- | --- |
-| 连接测试页面 | PC 用 [`host start / pages / bind`](docs/PC_RUNTIME.md)。Android 从 [`doctor` 与 WebView 检查](docs/DIAGNOSTICS.md)开始 |
-| 查看控件、样式和遮挡 | `snapshot --only dom,css`、[`audit --mode hitboxes`](docs/INSPECTORS.md) |
-| 复查现场、对比两次采集 | `evidence --profile standard`、[`diff BEFORE AFTER --out NEW_DIR`](docs/EVIDENCE_TOOLS.md)。截图、日志和回执留本机，分享前逐项检查 |
-| 检查多种宽度和字号 | [`audit --mode contact-sheet`](docs/VIEWPORT.md#一张图检查九种布局) 把三种视口和三档字号排进一张 PNG，需 Python 3 和 Pillow |
-| 查按钮是否意外改变游戏变量 | [`play action --state-diff yes`](docs/STATE_DIFF.md) 查看嵌套字段的净变化。可用 `--ignore '$clock'` 排除指定噪音 |
-| 排查 Mod 相互覆盖或缺图 | [`audit --mode patch`、`cascade`、`canvas`](docs/MOD_AUDIT.md) 分别检查补丁、样式和画布 |
-| 捕捉偶发异常 | [`star watch`](docs/STAR.md) 只在首个异常时写出私有现场和最近操作 |
-| 预览样式或图片 | [`inject`](docs/PREVIEW.md) 保存前后截图和离线拉帘页。Chrome 可加 [`--watch 300`](docs/PREVIEW.md#边改边看) 边改边看，到时恢复原样式 |
-| 按界面线索查找代码 | [`source`](docs/GAME_SOURCE.md) 使用你选定的本地源码或已有的 Git 版本 |
-| 保存后重建并查看运行结果 | [`project live`](docs/DEV_RECEIPT.md#保存后自动重建) 需要项目提供构建驱动、资源清单和验证条件，在独立 Chrome 验证本轮脚本和行为 |
-| 接手构建、部署与验证 | 在原回执目录用 [`project resume --receipt . --format text`](docs/DEV_RECEIPT.md)。核对当前源码、制品、实载和行为 |
-| 自由试玩或复现一组操作 | `play observe`、[`play action / journey`](docs/ACTIONS.md)。点击后重新检查业务状态 |
-| 恢复持久目标 | [`play status --goal DIR --format text`](docs/GAMEPLAY.md)。保留原 Store、预算、目标身份和未决操作 |
+在命令后加 `--help` 查看参数，例如 `node scripts/dol-dev.cjs host start --help`。用 `--help all` 查看完整清单。
 
-完整语法见 `--help all`，研发回执各步骤见 `project --help`。选择自有 Chrome 时用 `--target chrome:HOST_JSON`，选择 Android 时用 `--target android:SERIAL/PACKAGE`。在多页面环境核对页面 ID。刷新后显式重绑，不能按标题接管别的页面。
+### 调界面
+
+| 遇到的问题 | 可以怎么查 |
+| --- | --- |
+| 按钮点不到 | 用 [`audit --mode hitboxes`](docs/INSPECTORS.md) 查按钮中心命中了哪个元素，用 `snapshot --only dom,css` 查看节点和样式。 |
+| 小屏或大字号下排版错乱 | [九宫格](docs/VIEWPORT.md#一张图检查九种布局)用 `audit --mode contact-sheet` 对照三种窗口尺寸和三档字号。需要 Python 3 和 Pillow，触摸效果还要在手机上试。 |
+| 每改一次样式都要重走剧情 | 用 [`inject`](docs/PREVIEW.md) 生成对比页，拖动分隔线对照前后截图。在独立 Chrome 里加 [`--watch 300`](docs/PREVIEW.md#边改边看)，五分钟内保存指定的 CSS、PNG 或 WebP 文件就能在原页预览。 |
+
+### 试玩和查错
+
+| 想知道什么 | 可以怎么查 |
+| --- | --- |
+| 选完以后，数值对吗？ | [`play action --state-diff yes`](docs/STATE_DIFF.md) 对比对象字段和数组项。中途改过又恢复的值不会显示。 |
+| 偶尔报错，之前做了什么？ | 试玩前启动 [`star watch`](docs/STAR.md)。第一次捕获异常时会记录最近的操作并尝试截图。 |
+| 为什么两个 Mod 一起用才出问题？ | [检查补丁、样式和画布图层](docs/MOD_AUDIT.md)，用 [`source`](docs/GAME_SOURCE.md) 查本地源码，再分别启用两个 Mod 做对照。 |
+| 能再走一遍同一条路线吗？ | 用 `play observe` 看当前选项，用 [`play journey`](docs/ACTIONS.md) 复现一组操作。操作后回到游戏核对结果。 |
+
+### 验证修改和接手项目
+
+- [比较两次采集](docs/EVIDENCE_TOOLS.md)。用 `evidence` 记录改动前后，再用 `diff` 比较。分享前检查截图、日志和页面内容。
+- [保存后自动重建](docs/DEV_RECEIPT.md#保存后自动重建)。项目配好构建脚本、资源清单和验证条件后，`project live` 会在独立 Chrome 中检查新脚本是否加载、操作结果是否符合预期。
+- [接手上次的工作](docs/DEV_RECEIPT.md)。在原回执目录用 `project resume --receipt . --format text` 核对源码、构建包和实际加载的内容。如果源码变了，就要重新验证新包。
+
+## 从旧版升级
+
+先保留原工具、Skill 和任务记录。[8.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.0.0) 的旧命令名已停用。Windows 启动脚本改为 `DoL-Dev.cmd`，`pc-start` 改为 `host start`，`animation-frames` 和 `network-scenario` 已移除。已有脚本请按[命令对照表](docs/CURRENT_STATUS.md#从-80-迁移)更新。8.1 测试版的命令可以继续用。
 
 ## 让 Agent 使用
 
-普通诊断、源码查找和安装 Skill 可直接执行。按[安装指南](docs/SKILL_INSTALL.md)用 `install --out NEW_SKILL_DIRECTORY` 安装到新的 `dol-dev-tools-paisley-park` 目录，运行 resolver 核对位置，再确认宿主实际发现了本版 Skill。持久 Gameplay 需要在工具根目录执行 `npm ci --ignore-scripts --no-audit --no-fund`。
+让 Agent 读取[随包提供的 Skill](.agents/skills/dol-dev-tools-paisley-park/SKILL.md)，或按[安装指南](docs/SKILL_INSTALL.md)安装到新目录。核对工具路径、版本和 Agent 实际使用的 Skill。普通诊断、查源码和安装 Skill 都不需要先运行 `npm ci`。
 
-**从 8.0 升级**　命令已按任务合并，旧命令名不能直接调用。保留原工具，读[迁移与验证范围](docs/CURRENT_STATUS.md)后再更新自动化脚本。旧合同下结果未知的操作不要重放或用新的成功记录结清。
+需要跨会话接续试玩目标时，在工具根目录运行 `npm ci --ignore-scripts --no-audit --no-fund`，用 [`play status --goal DIR --format text`](docs/GAMEPLAY.md) 查看进度。保留原数据库和任务记录，结果不明的操作不要重复执行。
 
-[开发流程](docs/DEVELOPMENT_FLOW.md) · [工具链](docs/TOOLCHAIN.md) · [集成](docs/INTEGRATIONS.md) · [发布包核验](docs/RELEASE_PACKAGE.md) · [历史记录](docs/HISTORY.md)
+[开发流程](docs/DEVELOPMENT_FLOW.md) · [工具链](docs/TOOLCHAIN.md) · [集成](docs/INTEGRATIONS.md) · [发布包核验](docs/RELEASE_PACKAGE.md) · [版本与验证范围](docs/CURRENT_STATUS.md) · [历史记录](docs/HISTORY.md)

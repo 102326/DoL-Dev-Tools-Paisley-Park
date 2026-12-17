@@ -50,7 +50,7 @@ Windows 后续：[源码查询与启动清理增量验收](https://github.com/10
 | 对象 | 固定身份 |
 | --- | --- |
 | 仓库 | [102326/DoL-Dev-Tools-Paisley-Park](https://github.com/102326/DoL-Dev-Tools-Paisley-Park) |
-| 研发分支 | [experiment/tusk-act4-7](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/experiment/tusk-act4-7) |
+| 原研发分支 | `experiment/tusk-act4-7` 的最终源码见 [v7.0.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/v7.0.0) |
 | **最新 Mac 固定代码，含查询及完整启动清理修复** | **`0a75b59df6898c460ca26b73ee7bc33a8be0b0d5`** |
 | 有界 revision 源码查找修复及原包 | `a8ac74bd14eb8155aed1e528ada49539bedf0cf9` |
 | 轻量 CI 官方 Action 更新 | `95c9dab7fef6a15eb2306ba29919b30a35bb2972` |
@@ -153,7 +153,7 @@ Chrome optional Integration 的原实现缺口已在bd3f1b6关闭：worker复用
 在用户选择的个人研发父目录中，新目录克隆示例：
 
 ```powershell
-git clone --branch experiment/tusk-act4-7 https://github.com/102326/DoL-Dev-Tools-Paisley-Park.git Paisley-Park-Tusk7
+git clone --branch v7.0.0 https://github.com/102326/DoL-Dev-Tools-Paisley-Park.git Paisley-Park-Tusk7
 Set-Location .\Paisley-Park-Tusk7
 $Baseline = '0a75b59df6898c460ca26b73ee7bc33a8be0b0d5'
 git remote get-url origin

@@ -2,7 +2,7 @@
 
 **Windows 已走通 [M6 联合验收](#windows-m6)。** 中性工程、真实游戏起始页和平板的结果分开记录。原验收条件与裁剪前对照仍在本页。交接时先核对当前分支提交和工作区，再按尚未覆盖的实际场景接续。旧 M7–M11 只用于追溯早期实验。
 
-- 继续使用 [experiment/gold-experience-8.1](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/experiment/gold-experience-8.1)。[裁剪前对照](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/dff863b3acd23420f6b3488b45e3347669cccf46)为 `dff863b3acd23420f6b3488b45e3347669cccf46`。后续文档提交可以在它之后。
+- 原研发分支 `experiment/gold-experience-8.1` 的最终源码见 [v8.1.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/v8.1.0)。[裁剪前对照](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/dff863b3acd23420f6b3488b45e3347669cccf46)为 `dff863b3acd23420f6b3488b45e3347669cccf46`。后续文档提交可以在它之后。
 - 旧 `experiment/star-platinum-8` 停在正式 8.0.0 的 `a016978f39a47d7c6bc11f6f70ab537c8cad9022`，核对时落后 20 个提交。不要从旧分支重做已经完成的工作。
 - 8.1 暂不定代号。保留现有 12 组 CLI、Node 26、CDP、GER、Evidence 与项目回执。六项能力沿用现有命令族。用 `project live` 接续连续构建。故障归属结合 `star watch` 和 `audit` 判断。
 - 本轮取消多版本 × 多 Mod 的 Compat Matrix，冻结 Upstream Diff Radar。源码调查按需用 `source` 和 `git diff`。保留现有 Android Journey 的 `play matrix`。之前包含三个方向的下一版草案以本页的取舍为准。
@@ -18,16 +18,14 @@
 
 ## Windows 起步
 
-在独立工作目录核对分支、工作树、基线继承关系和实际帮助。若已有本地修改或分叉，先确认归属，保留原工作树。以下 PowerShell 片段适用于已取得本分支的源码目录。
+在独立工作目录核对分支、工作树、基线继承关系和实际帮助。若已有本地修改或分叉，先确认归属，保留原工作树。以下 PowerShell 片段用于核对正式版源码。早期测试仍以各自标明的提交为准。
 
 ```powershell
 $ErrorActionPreference = 'Stop'
 git status --short --branch
 if ($LASTEXITCODE -ne 0) { throw '工作树状态' }
-$branch = git branch --show-current
-if ($LASTEXITCODE -ne 0 -or $branch -ne 'experiment/gold-experience-8.1') { throw '核对研发分支' }
-git rev-parse HEAD
-if ($LASTEXITCODE -ne 0) { throw '当前提交' }
+$head = git rev-parse HEAD
+if ($LASTEXITCODE -ne 0 -or $head -ne 'd24c2e97ad2ad3869de9d07b0ed7529801248599') { throw '核对 v8.1.0 源码' }
 git merge-base --is-ancestor dff863b3acd23420f6b3488b45e3347669cccf46 HEAD
 if ($LASTEXITCODE -ne 0) { throw '核对历史或浅克隆范围，不要重置' }
 node --version

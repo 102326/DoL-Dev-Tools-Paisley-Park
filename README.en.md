@@ -1,45 +1,87 @@
 # DoL Dev Tools — Gold Experience
 
-**[8.1.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.1.0)** · [中文](README.md) · [Previous release 8.0.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.0.0) · [Feedback](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/issues/new?template=feedback.md)
+[**Download 8.1.0 ZIP**](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/download/v8.1.0/DoL-Dev-Tools-8.1.0.zip) · [中文](README.md) · [Release notes](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.1.0) · [Upgrading](#upgrade-or-connect-codex) · [Feedback](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/issues/new?template=feedback.md)
 
-Inspect a Mod on an authorized test copy, trace a UI clue to source, try a change and verify what actually loaded. The tools run on your computer. Keep the game, Mod packages and private test data separate.
+Gold Experience is a desktop toolkit for DoL mod authors. If a button stops responding at larger font sizes, you can see what’s covering it, try a CSS fix without replaying the scene and check which game values changed after a click.
+
+Use the command line or [work with an agent](#upgrade-or-connect-codex). Starting with a story idea? The [creator guide](docs/CREATOR.md) shows how to turn a choice at a café into a playable scene. Most linked guides are in Chinese.
 
 ## Get started
 
-Extract `DoL-Dev-Tools-8.1.0.zip` to a new folder. If you are upgrading from 8.0 or an 8.1 preview, keep your existing tools, Skill and task records. Keep the toolkit on your computer. Only Mod packages belong in the game's ModLoader.
-
-Use Node.js 26 or newer from the extracted folder. Check that `--version` prints `8.1.0`. Windows users can substitute `.\DoL-Dev.cmd` for `node scripts/dol-dev.cjs`.
+Install **Node.js 26 or newer**. Extract `DoL-Dev-Tools-8.1.0.zip` into a new folder on your computer, outside ModLoader. Run these commands there. The first should print `8.1.0`.
 
 ```sh
 node scripts/dol-dev.cjs --version
 node scripts/dol-dev.cjs --help
-node scripts/dol-dev.cjs host --help
 ```
 
-Working on a PC? You can skip `doctor`. It reports `partial` when ADB or an Android device is missing. Neither is required for desktop Chrome or this example.
+On Windows, you can use `.\DoL-Dev.cmd` in place of `node scripts/dol-dev.cjs`.
 
-To try a fix without game files, create the `artifacts` directory and run `node examples/workshop/verify.cjs artifacts/workshop-001`. The example uses an isolated profile with Edge on Windows or the installed Chromium executable specified by `DOL_WORKSHOP_BROWSER`. Check `workshop.json` for the change from 20×20 to 48×48. See `comparison/compare.json` for the CSS changes. You still need to try the actual control in your Mod. Choose a fresh output for each run.
+| What you have | Where to start |
+| --- | --- |
+| Just the toolkit | [Try the button example](#try-a-fix-without-game-files). No game, phone or agent required. |
+| A local game HTML file | [Launch a separate Chrome instance](docs/PC_RUNTIME.md) and select the page to inspect. |
+| An Android test app | [Run `doctor`](docs/DIAGNOSTICS.md#快速入口) with an authorized ADB connection. Page inspection requires a debuggable WebView. |
+
+For desktop use, skip `doctor`. A `partial` result due to missing ADB or a device doesn’t block the example.
+
+### Try a fix without game files
+
+Run this in Windows PowerShell. It edits a copy of a sample page and checks it in a separate Edge profile.
+
+```powershell
+New-Item -ItemType Directory -Path artifacts -Force
+node examples/workshop/verify.cjs artifacts/workshop-001
+```
+
+Open `artifacts/workshop-001/` and compare `before/screenshot.png` with `after/screenshot.png`. Look for the blue **+** button near the top left. It should be larger in the second image. Check `workshop.json` for the change from **20×20 to 48×48** and `css-contract` in `comparison/compare.json` for the styles that changed.
+
+Use a fresh name such as `workshop-002` each time. For [another Chromium browser](docs/WORKSHOP.md#可运行的独立夹具), set `DOL_WORKSHOP_BROWSER` to the full executable path, create `artifacts` and run the same `node` command.
 
 ## Work on your mod
 
-| Task | Entry point |
-| --- | --- |
-| Connect to a test page | Use [`host`](docs/PC_RUNTIME.md) on PC or start with [`doctor`](docs/DIAGNOSTICS.md) on Android. Rebind after navigation. |
-| Investigate a control | `snapshot --only dom,css` or `audit --mode hitboxes` |
-| Collect and compare | [`evidence`](docs/EVIDENCE_TOOLS.md) and `diff BEFORE AFTER --out NEW_DIR` |
-| Review three viewport sizes and three font scales | [`audit --mode contact-sheet`](docs/VIEWPORT.md) creates a local PNG with optional Python and Pillow. |
-| Check for unintended game state changes | [`play action --state-diff yes`](docs/STATE_DIFF.md) compares nested variables. Use `--ignore '$clock'` to exclude a specific subtree. |
-| Investigate conflicts or missing layers | [`audit --mode patch`, `cascade` or `canvas`](docs/MOD_AUDIT.md) separates observed changes from inferred attribution. |
-| Catch an intermittent error | [`star watch`](docs/STAR.md) keeps the recent trail in memory and captures the first incident locally. |
-| Preview reviewed CSS or a local image | [`inject`](docs/PREVIEW.md) makes a private before/after slider. In Chrome add [`--watch 300`](docs/PREVIEW.md#边改边看) to preview saves for five minutes. The tool removes its own changes on exit. |
-| Rebuild on save | [`project live`](docs/DEV_RECEIPT.md#保存后自动重建) runs your build, restarts a dedicated Chrome instance and checks the loaded script and expected behavior |
-| Find code or resume development | [`source`](docs/GAME_SOURCE.md) and [`project resume --receipt . --format text`](docs/DEV_RECEIPT.md) |
-| Explore, reproduce or resume a goal | `play observe`, `play action`, `play journey` and [`play status --goal DIR`](docs/GAMEPLAY.md) |
+For options, add `--help` to a command, e.g. `node scripts/dol-dev.cjs host start --help`. Use `--help all` for the full list.
 
-Use `--help all` for an overview or `COMMAND --help` for details. Confirm the actual result after each action. Preserve unresolved effects, the original Store and earlier evidence. Never replay an uncertain action on another target. Review all captures before sharing.
+### Fix the interface
+
+| Problem | What to try |
+| --- | --- |
+| A visible button won’t respond | [`audit --mode hitboxes`](docs/INSPECTORS.md) checks which element is at the button’s center. Inspect styles with `snapshot --only dom,css`. |
+| The layout breaks with larger text | [`audit --mode contact-sheet`](docs/VIEWPORT.md#一张图检查九种布局) compares three viewport sizes at three font scales. Requires Python 3 and Pillow. Test touch on a real phone. |
+| Replaying a scene takes too long | [`inject`](docs/PREVIEW.md) creates a before-and-after slider. In a dedicated Chrome window, add [`--watch 300`](docs/PREVIEW.md#边改边看) for five minutes of live CSS, PNG or WebP previews. |
+
+### Playtest and troubleshoot
+
+| Question | What to try |
+| --- | --- |
+| Did the choice change the right values? | [`play action --state-diff yes`](docs/STATE_DIFF.md) compares nested fields and array entries. Changes that revert between observations won’t show up. |
+| What led up to an error? | Start [`star watch`](docs/STAR.md) before playing. On the first error it saves recent actions and tries to take a screenshot. |
+| Why does it only break with two mods enabled? | [Inspect patches, CSS rules and canvas layers](docs/MOD_AUDIT.md). Search your local code with [`source`](docs/GAME_SOURCE.md) and test each mod separately. |
+| How can I repeat a route? | View choices with `play observe`, replay steps with [`play journey`](docs/ACTIONS.md) and check the result in the game. |
+
+### Verify a fix or pick up a project
+
+- [Compare captures](docs/EVIDENCE_TOOLS.md) with `evidence` and `diff`. Review screenshots, logs and page contents before sharing them.
+- [Rebuild on save](docs/DEV_RECEIPT.md#保存后自动重建) with `project live`. Provide a build script, resource list and expected results to verify loaded scripts and behavior in a separate Chrome instance.
+- [Resume work](docs/DEV_RECEIPT.md) with `project resume --receipt . --format text` in the original receipt directory. Check the source, build and loaded scripts before relying on earlier results.
 
 ## Upgrade or connect Codex
 
-Update scripts before switching. Use `DoL-Dev.cmd` on Windows. The common replacements are `pc-start` → `host start`, `pc-action --host-file FILE` → `play action --target chrome:FILE`, `source-find` → `source` and `dev-receipt resume` → `project resume`. Keep the original files and check each command's `--help` for required arguments. Version 8.1 drops `animation-frames` and `network-scenario`.
+Keep your old tools, Skill and task records. Moving from [8.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.0.0)? Update your scripts first. These old commands no longer work.
 
-For the [full migration table](docs/CURRENT_STATUS.md), see the Chinese guide. To install the optional Skill, use [`install`](docs/SKILL_INSTALL.md) with a new directory named `dol-dev-tools-paisley-park`. Verify the resolver and host discovery separately. Install locked dependencies with `npm ci --ignore-scripts --no-audit --no-fund` for persistent Gameplay. Standard diagnostics and Skill installation work without them.
+| 8.0 | 8.1 |
+| --- | --- |
+| `Paisley-Park.cmd` | `DoL-Dev.cmd` |
+| `pc-start` | `host start` |
+| `pc-action --host-file FILE` | `play action --target chrome:FILE` |
+| `source-find` | `source` |
+| `dev-receipt resume` | `project resume` |
+| `animation-frames`, `network-scenario` | Removed |
+
+See the [full migration table](docs/CURRENT_STATUS.md#从-80-迁移) for more examples. The 8.1 beta commands still work.
+
+Point your agent at the [bundled Skill](.agents/skills/dol-dev-tools-paisley-park/SKILL.md) or [install it in a new directory](docs/SKILL_INSTALL.md). Verify which copy your agent loaded. You can install the Skill, run diagnostics and search code without `npm ci`.
+
+For goals that span sessions, run `npm ci --ignore-scripts --no-audit --no-fund` in the toolkit folder. Check progress with [`play status --goal DIR --format text`](docs/GAMEPLAY.md). Keep the original database and records. Don’t repeat an action if its outcome is unknown.
+
+[Development workflow](docs/DEVELOPMENT_FLOW.md) · [Toolchain](docs/TOOLCHAIN.md) · [Integrations](docs/INTEGRATIONS.md) · [Verify a package](docs/RELEASE_PACKAGE.md) · [Version and test coverage](docs/CURRENT_STATUS.md) · [History](docs/HISTORY.md)

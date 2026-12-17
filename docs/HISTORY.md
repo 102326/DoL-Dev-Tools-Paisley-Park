@@ -2,6 +2,8 @@
 
 当前包的安装与验证入口见 [CURRENT_STATUS](CURRENT_STATUS.md)。下列交付记录保留原版本和证据边界，不是当前任务授权或新候选测试结果。
 
+旧工具包里的测试分支链接如果打不开，可以直接查看 [6.1 跨电脑交接](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/v6.1.0/docs/HANDOFF_6_1.md)、[7.0 Windows 任务书](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/v7.0.0/docs/HANDOFF_TUSK_ACT4_7_WINDOWS.md)和 [8.1 Windows 记录](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/v8.1.0/docs/HANDOFF_8_1_WINDOWS.md)。
+
 7.0 起采用名称 DoL Dev Tools — Gold Experience。[7.0 范围](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/381cc56392f4d66b42a196be858a37a518f94edc/docs/CLOSEOUT_7_0.md)与[更新说明](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/8c5628fc2bd93cf6116e5cef3fe597315a2525f1/docs/RELEASE_7.0.0.md)另列。2.0.0 起曾采用产品名DoL Dev Tools: Paisley Park。以下为原DoL Dev Tools的历史交付与证据，保留当时版本、名称和验收边界；原始提案不因新品牌而改写。
 
 | 历史版本 | 记录 |

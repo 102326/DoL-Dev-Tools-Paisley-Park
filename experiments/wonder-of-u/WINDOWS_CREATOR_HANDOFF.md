@@ -6,26 +6,26 @@
 
 ## 从哪里接手
 
-- [固定源码](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/c118f9eb45b09edb253aa1b1eec4c28716137ddc)对应[该提交的 CI](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/actions/runs/49276101609)。用 Git 检出研究分支，自动生成的源码 ZIP 会排除本目录。
+- [固定源码](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/c118f9eb45b09edb253aa1b1eec4c28716137ddc)对应[该提交的 CI](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/actions/runs/49276101609)。复核时用 Git 读取对应提交，自动生成的源码 ZIP 会排除本目录。
 - [Mac 记录](README.md#2026-12-14--mac-中性接续)覆盖 9 项定向测试，含 3 项隔离 Chrome 测试。另查了离线页面、长手记导入、候选包重建和拒绝覆盖。没有使用游戏、平板或采集新版作者反馈。
 - Windows 之前已验证咖啡店 0.1.1 新装和从 0.1.0 保留进度升级。店内对照 `--week` 已完成。第三晚 18:30 的新复现命中压力上限，[逐晚入口](cafe/mod/README.md#商业街入口复查)仍未完整跑通。平板最后确认 0.1.0 进店可选，未观察作者结算。
 
 ## 1　准备独立工作目录
 
-下面各段在同一个 PowerShell 7 会话中执行。从已有项目根目录的指定研究分支开始。保留现有工作树及所有未提交内容。需要 Git、Node ≥26、可用 `python` 调用的 Python 3 和自有 Chrome。
+下面各段在同一个 PowerShell 7 会话中执行。复核这次试玩时用下方固定提交，原研究分支为 `research/wonder-of-u-loader-20261113`。保留现有工作树及所有未提交内容。需要 Git、Node ≥26、可用 `python` 调用的 Python 3 和自有 Chrome。
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-$branch = 'research/wonder-of-u-loader-20261113'
 $base = '1e8e2a553976afefe839ce37ebe2f8644da36843'
 $current = git branch --show-current
-if ($LASTEXITCODE -or $current -ne $branch) { throw '请核对研究分支' }
+if ($LASTEXITCODE) { throw '读取本地分支失败' }
 $changes = git status --porcelain
 if ($LASTEXITCODE -or $changes) { throw '先核对本地改动，不覆盖工作区' }
 $head = git rev-parse HEAD
 if ($LASTEXITCODE) { throw '读取 HEAD 失败' }
+if ($head -ne $base -and $current -ne 'research/wonder-of-u-loader-20261113') { throw '请核对固定提交或原本地研究分支' }
 git merge-base --is-ancestor $base $head
-if ($LASTEXITCODE) { throw '分支与固定源码关系不符' }
+if ($LASTEXITCODE) { throw '当前提交与固定源码关系不符' }
 $delta = git diff --name-only $base $head
 if ($LASTEXITCODE) { throw '无法比较源码' }
 $lab = 'experiments/wonder-of-u'
