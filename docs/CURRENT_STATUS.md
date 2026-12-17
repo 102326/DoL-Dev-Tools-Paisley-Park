@@ -1,10 +1,18 @@
-# Gold Experience 8.1.0 版本说明
+# Gold Experience 8.1.1 版本说明
 
 [中文入口](../README.md) · [English](../README.en.md) · [安装与升级](SKILL_INSTALL.md) · [8.0 当时的验证记录](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/a016978f39a47d7c6bc11f6f70ab537c8cad9022/docs/CURRENT_STATUS.md)
 
+## 从 8.1.0 升级
+
+原来的 8.1 命令仍然可用。把 ZIP 解压到新目录。装过全局 Skill 的用户还需要[更新安装](SKILL_INSTALL.md#从旧版升级)，让 Agent 用到同一份工具和说明。
+
+- [预览 CSS](PREVIEW.md) 时可以使用转义选择器、`content: "\2022"`、`url(#mask)` 和内联 SVG 图片。外部或相对地址、`@import` 和 `image-set()` 等仍不支持。
+- 用 `host start` 启动独立 Chrome 后，指向已绑定页面的 `inject`、[`star watch`](STAR.md) 和 [`audit --mode contact-sheet`](VIEWPORT.md#一张图检查九种布局) 可以省去 `--test-environment yes`。九宫格也可省去 `--exclusive-metrics yes`，仍须独占页面、关闭其他视口模拟。Android 和借用任务的 `star watch --goal` 仍需原有参数。
+- Skill 建议先看简要状态，需要读取选项或正文时再加 `--gameplay yes`。接手已有任务时先查原记录。监看和预览结束后，分别核对异常记录和样式撤销结果。
+
 ## 从 8.0 迁移
 
-将工具包解压到新目录，先核对 `--version` 显示 `8.1.0`。下表只列变化的部分，脚本中的输入、输出和测试参数请按对应命令的 `--help` 核对。
+将工具包解压到新目录，先核对 `--version` 显示 `8.1.1`。下表只列变化的部分，脚本中的输入、输出和测试参数请按对应命令的 `--help` 核对。
 
 | 8.0 用法 | 8.1 用法 |
 | --- | --- |
@@ -47,7 +55,7 @@
 
 ## 新增的隔离测试和调查入口
 
-- [连续预览](PREVIEW.md#边改边看)让独立 Chrome 在保存后就地换入 CSS 或图片，退出时撤下仍归本次所有的样式。
+- [连续预览](PREVIEW.md#边改边看)让独立 Chrome 在保存后就地换入 CSS 或图片，退出时尝试撤下本次样式。查看 `manifest.json` 的 `cleanup` 确认结果。
 - [`project live`](DEV_RECEIPT.md#保存后自动重建)监听项目声明的构建输入。每轮在同一测试配置下重新启动独立 Chrome，分别核对 ZIP、文档、实载脚本和行为。
 - [视口九宫格](VIEWPORT.md)标出需要复核的控件裁切和中心遮挡。视口外及滚动区内的控件单列。原图保持不变。
 - [变量净变化](STATE_DIFF.md)可作为独立快照对比，也可以跟随 `play action` 或 `play journey`。原 Chrome 顶层差分保留。摘要列出增删改、非有限数、undefined 和覆盖缺口。离线 `diff` 默认隐藏路径，确认键名可公开后可用 `--sample-paths yes` 查看最多三条。

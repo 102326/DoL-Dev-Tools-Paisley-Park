@@ -1,6 +1,6 @@
 # DoL Dev Tools — Gold Experience
 
-[**Download 8.1.0 ZIP**](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/download/v8.1.0/DoL-Dev-Tools-8.1.0.zip) · [中文](README.md) · [Release notes](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.1.0) · [Upgrading](#upgrade-or-connect-codex) · [Feedback](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/issues/new?template=feedback.md)
+[**Download 8.1.1 ZIP**](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/download/v8.1.1/DoL-Dev-Tools-8.1.1.zip) · [中文](README.md) · [Release notes](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.1.1) · [Upgrading](#upgrade-or-connect-codex) · [Feedback](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/issues/new?template=feedback.md)
 
 Gold Experience is a desktop toolkit for DoL mod authors. If a button stops responding at larger font sizes, you can see what’s covering it, try a CSS fix without replaying the scene and check which game values changed after a click.
 
@@ -8,7 +8,7 @@ Use the command line or [work with an agent](#upgrade-or-connect-codex). Startin
 
 ## Get started
 
-Install **Node.js 26 or newer**. Extract `DoL-Dev-Tools-8.1.0.zip` into a new folder on your computer, outside ModLoader. Run these commands there. The first should print `8.1.0`.
+Install **Node.js 26 or newer**. Extract `DoL-Dev-Tools-8.1.1.zip` into a new folder on your computer, outside ModLoader. Run these commands there. The first should print `8.1.1`.
 
 ```sh
 node scripts/dol-dev.cjs --version
@@ -57,7 +57,7 @@ For options, add `--help` to a command, e.g. `node scripts/dol-dev.cjs host star
 | Did the choice change the right values? | [`play action --state-diff yes`](docs/STATE_DIFF.md) compares nested fields and array entries. Changes that revert between observations won’t show up. |
 | What led up to an error? | Start [`star watch`](docs/STAR.md) before playing. On the first error it saves recent actions and tries to take a screenshot. |
 | Why does it only break with two mods enabled? | [Inspect patches, CSS rules and canvas layers](docs/MOD_AUDIT.md). Search your local code with [`source`](docs/GAME_SOURCE.md) and test each mod separately. |
-| How can I repeat a route? | View choices with `play observe`, replay steps with [`play journey`](docs/ACTIONS.md) and check the result in the game. |
+| How can I repeat a route? | Check the current state with `play observe`. Add `--gameplay yes` if you need the choices. Replay steps with [`play journey`](docs/ACTIONS.md) and check the result in the game. |
 
 ### Verify a fix or pick up a project
 
@@ -67,7 +67,9 @@ For options, add `--help` to a command, e.g. `node scripts/dol-dev.cjs host star
 
 ## Upgrade or connect Codex
 
-Keep your old tools, Skill and task records. Moving from [8.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.0.0)? Update your scripts first. These old commands no longer work.
+Keep your old tools, Skill and task records. **Upgrading from 8.1.0?** Your commands still work. On a dedicated Chrome page started with `host start`, you can now omit `--test-environment yes` for `inject`, `star watch --target` and `audit --mode contact-sheet`. The grid also lets you omit `--exclusive-metrics yes`. Use a page with no other viewport emulation running. If you installed the Skill globally, [update it](docs/SKILL_INSTALL.md#从旧版升级) to use the new folder.
+
+**Moving from [8.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.0.0)?** Update your scripts first. These old commands no longer work.
 
 | 8.0 | 8.1 |
 | --- | --- |

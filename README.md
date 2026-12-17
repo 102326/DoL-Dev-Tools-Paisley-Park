@@ -1,6 +1,6 @@
 # DoL Dev Tools — Gold Experience
 
-[**下载 8.1.0 ZIP**](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/download/v8.1.0/DoL-Dev-Tools-8.1.0.zip) · [English](README.en.md) · [更新说明](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.1.0) · [从旧版升级](#从旧版升级) · [反馈](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/issues/new?template=feedback.md)
+[**下载 8.1.1 ZIP**](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/download/v8.1.1/DoL-Dev-Tools-8.1.1.zip) · [English](README.en.md) · [更新说明](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.1.1) · [从旧版升级](#从旧版升级) · [反馈](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/issues/new?template=feedback.md)
 
 Gold Experience 是给 DoL Mod 作者用的本地开发工具。假如玩家说「字号调大后，按钮看得见却点不到」，你可以查它被什么挡住，留在当前页面调样式，再核对点击后游戏里的数值变了没有。
 
@@ -8,7 +8,7 @@ Gold Experience 是给 DoL Mod 作者用的本地开发工具。假如玩家说�
 
 ## 快速开始
 
-安装 **Node.js 26 或更高版本**，把 `DoL-Dev-Tools-8.1.0.zip` 解压到电脑上的新目录。工具包不用导入游戏的 ModLoader。在新目录里运行下面两条命令，第一条应显示 `8.1.0`。
+安装 **Node.js 26 或更高版本**，把 `DoL-Dev-Tools-8.1.1.zip` 解压到电脑上的新目录。工具包不用导入游戏的 ModLoader。在新目录里运行下面两条命令，第一条应显示 `8.1.1`。
 
 ```sh
 node scripts/dol-dev.cjs --version
@@ -57,7 +57,7 @@ node examples/workshop/verify.cjs artifacts/workshop-001
 | 选完以后，数值对吗？ | [`play action --state-diff yes`](docs/STATE_DIFF.md) 对比对象字段和数组项。中途改过又恢复的值不会显示。 |
 | 偶尔报错，之前做了什么？ | 试玩前启动 [`star watch`](docs/STAR.md)。第一次捕获异常时会记录最近的操作并尝试截图。 |
 | 为什么两个 Mod 一起用才出问题？ | [检查补丁、样式和画布图层](docs/MOD_AUDIT.md)，用 [`source`](docs/GAME_SOURCE.md) 查本地源码，再分别启用两个 Mod 做对照。 |
-| 能再走一遍同一条路线吗？ | 用 `play observe` 看当前选项，用 [`play journey`](docs/ACTIONS.md) 复现一组操作。操作后回到游戏核对结果。 |
+| 能再走一遍同一条路线吗？ | 用 `play observe` 看当前状态，需要读取选项时再加 `--gameplay yes`。用 [`play journey`](docs/ACTIONS.md) 复现一组操作，再回到游戏核对结果。 |
 
 ### 验证修改和接手项目
 
@@ -67,7 +67,9 @@ node examples/workshop/verify.cjs artifacts/workshop-001
 
 ## 从旧版升级
 
-先保留原工具、Skill 和任务记录。[8.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.0.0) 的旧命令名已停用。Windows 启动脚本改为 `DoL-Dev.cmd`，`pc-start` 改为 `host start`，`animation-frames` 和 `network-scenario` 已移除。已有脚本请按[命令对照表](docs/CURRENT_STATUS.md#从-80-迁移)更新。8.1 测试版的命令可以继续用。
+保留原工具、Skill 和任务记录。**从 8.1.0 升级**可以沿用原命令。用 `host start` 启动的独立 Chrome 现在能[少写几个参数](docs/CURRENT_STATUS.md#从-810-升级)。使用全局 Skill 时，解压后还需[更新 Skill](docs/SKILL_INSTALL.md#从旧版升级)。
+
+**从 [8.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.0.0) 升级**请按[命令对照表](docs/CURRENT_STATUS.md#从-80-迁移)更新脚本。Windows 启动脚本改为 `DoL-Dev.cmd`，`pc-start` 改为 `host start`，`animation-frames` 和 `network-scenario` 已移除。
 
 ## 让 Agent 使用
 
