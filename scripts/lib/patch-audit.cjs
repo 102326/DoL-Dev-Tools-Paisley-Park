@@ -1,4 +1,4 @@
-// Generated from patch-audit.cts by TypeScript 6.0.2; source-lf-sha256=f6ec2707ee754ebcfd5d7cb781d0876b14e32961e9d97020587d7398a44f937e
+// Generated from patch-audit.cts by TypeScript 6.0.2; source-lf-sha256=b9f40b0b2536c7e3a86498ac3012f87d61f2b4f52f2f6e24e37249a4aabc2fc0
 "use strict";
 const path = require("node:path");
 const vm = require("node:vm");
@@ -44,14 +44,18 @@ const occurrenceScript = new vm.Script(`
   total;
 `);
 function scan(text, checks) {
+    const deadline = performance.now() + 1000;
     return checks.map(({ kind, pattern, flags }, index) => {
         const record = { index, kind, executionMatches: null, queryHash: pages.digest({ kind, pattern, flags }) };
         if (text === null)
             return { ...record, status: 'no-input', occurrences: null };
         let amount = 0;
         if (kind === 'regex') {
+            const remaining = Math.floor(deadline - performance.now());
+            if (remaining < 1)
+                return { ...record, status: 'budget-exhausted', occurrences: null };
             try {
-                amount = occurrenceScript.runInNewContext({ pattern, flags, text }, { timeout: 35, contextCodeGeneration: { strings: false, wasm: false } });
+                amount = occurrenceScript.runInNewContext({ pattern, flags, text }, { timeout: Math.min(200, remaining), contextCodeGeneration: { strings: false, wasm: false } });
             }
             catch (error) {
                 return { ...record, status: error.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT' ? 'timeout' : 'scan-failed', occurrences: null };

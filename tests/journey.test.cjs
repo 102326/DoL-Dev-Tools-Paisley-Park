@@ -164,10 +164,12 @@ test('Chrome supported storage, environment and performance use the bound host',
  assert.equal(r.status,'complete');assert.equal(r.steps[0].artifacts.length,3);assert.ok(methods.includes('Performance.disable'));
 });
 test('Chrome host open exceeding deadline is closed and cannot dispatch',async t=>{
- const f=chromeFixture(t);let calls=0;const mock=fakeChrome({open:()=>new Promise(r=>setTimeout(r,35)),evaluate:async()=>{calls++;return {ok:true}}});
+ t.mock.timers.enable({apis:['setTimeout','Date'],now:Date.now()});
+ const f=chromeFixture(t);let opens=0,calls=0;
+ const mock=fakeChrome({open:()=>new Promise(r=>{opens++;setTimeout(r,35);t.mock.timers.tick(35)}),evaluate:async()=>{calls++;return {ok:true}}});
  const loaded=load([{type:'web-click',selector:'#a'}]);loaded.plan.timeoutMs=10;
  const r=await journey.run(f.options(path.join(f.root,'open-timeout')),loaded,{chromeHostFactory:()=>mock.host});
- assert.equal(calls,0);assert.equal(r.steps.length,1);assert.equal(r.steps[0].outcome,undefined);assert.ok(mock.closes>=1);
+ assert.equal(opens,1);assert.equal(calls,0);assert.equal(r.steps.length,1);assert.equal(r.steps[0].outcome,undefined);assert.ok(mock.closes>=1);
 });
 test('Chrome records uncertainty before an action can dispatch',async t=>{
  const f=chromeFixture(t),out=path.join(f.root,'intent');const mock=fakeChrome({evaluate:async()=>{

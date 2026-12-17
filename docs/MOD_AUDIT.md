@@ -29,7 +29,7 @@ node scripts/dol-dev.cjs audit --mode patch --passage Station --input artifacts/
 ```
 
 - `--file` 只读调用者选定的单篇 UTF-8 纯文本，最多 128 KiB。使用前自己核对文件、阶段和 Passage 的对应关系。`--target` 读当前 Story 的同名正文，也检查 `getWidgets` 或 `getAllWidget` 独立表。只取一篇，最多 131,072 个 UTF-16 代码单元。`patch.json` 只保存正文摘要。`--input` 单独解释原有 Evidence 文件，不能和当前目标、规则或另一份正文拼接。
-- `rules` 对同一输入分别查找，显示从 0 起的序号、查询摘要和不重叠出现次数。`zeroOnSelectedText` 可快速定位该文本里的零命中。最多 32 条，单条 256 字符，可选正则标志 `gimsu`，总是查全部。每条正则有 35 ms 预算。超过 4,096 次、超时或读不到输入时返回 `null`。不执行替换、回调或第三方脚本。成功替换后的正文也可能已经搜不到旧字串。只有实际执行时计数才能填 `executionMatches`，这里保持未知。
+- `rules` 对同一输入分别查找，显示从 0 起的序号、查询摘要和不重叠出现次数。`zeroOnSelectedText` 可快速定位该文本里的零命中。最多 32 条，单条 256 字符，可选正则标志 `gimsu`，总是查全部。单条正则最多运行 200 ms，整批从扫描开始共享 1 秒正则预算。额度耗尽后，未执行的正则标记为 `budget-exhausted`，字面量仍继续核对。超过 4,096 次、超时、额度耗尽或读不到输入时，次数返回 `null`。不执行替换、回调或第三方脚本。成功替换后的正文也可能已经搜不到旧字串。只有实际执行时计数才能填 `executionMatches`，这里保持未知。
 - `--widget` 分别给出当前所选正文中带引号的 Widget 声明线索和运行时 `Macro.has` 注册结果。注释、动态生成、重名以及其他宏实现需要另查。不能仅凭这两项认定当前 handler 来自哪一份声明。
 
 若目标早已装有经过审查的[启动探针](../examples/patch-provenance/README.md)，实时查询同时读取同一文档的记录。命令不会安装、重启、停止或重放它。检查 `chain.events` 的方法入口序号、Mod 名称摘要、完成阶段和所选资源前后字节摘要。`lastPublicationMatches` 只比较最后一次观察到的同步发布所携带的资源和此刻 Story 的文本。摘要差异还可能来自后续处理或换行转换。

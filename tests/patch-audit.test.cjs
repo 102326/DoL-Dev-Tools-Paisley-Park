@@ -36,6 +36,14 @@ test('reviewed literals and regexes are separate occurrence checks, not upstream
   assert.equal(expensive[1].occurrences,1);
   assert.equal(scan('a'.repeat(10000),rules([{findRegex:'a'}]))[0].status,'match-limit');
 });
+test('regexes share a bounded scan window, overdue checks stay unknown and literal counts remain usable',t=>{
+  const {rules,scan}=load();
+  let time=0;
+  t.mock.method(performance,'now',()=>{time+=600;return time});
+  const result=scan('xx',rules([{findRegex:'x'},{findRegex:'x'},{findString:'x'}]));
+  assert.deepEqual(result.map(v=>v.status),['counted','budget-exhausted','counted']);
+  assert.deepEqual(result.map(v=>v.occurrences),[2,null,2]);
+});
 test('the select window never infers zero matches, authorship or execution continuity from byte equality',()=>{
   const {chain}=load();
   const r=chain(history(),'Station',sha('b'));

@@ -39,13 +39,16 @@ const occurrenceScript=new vm.Script(`
   total;
 `);
 function scan(text:string|null,checks:Check[]){
+  const deadline=performance.now()+1000;
   return checks.map(({kind,pattern,flags},index)=>{
     const record={index,kind,executionMatches:null,queryHash:pages.digest({kind,pattern,flags})};
     if(text===null)return {...record,status:'no-input',occurrences:null};
     let amount=0;
     if(kind==='regex'){
+      const remaining=Math.floor(deadline-performance.now());
+      if(remaining<1)return {...record,status:'budget-exhausted',occurrences:null};
       try{
-        amount=occurrenceScript.runInNewContext({pattern,flags,text},{timeout:35,contextCodeGeneration:{strings:false,wasm:false}}) as number;
+        amount=occurrenceScript.runInNewContext({pattern,flags,text},{timeout:Math.min(200,remaining),contextCodeGeneration:{strings:false,wasm:false}}) as number;
       }catch(error){
         return {...record,status:(error as {code?:string}).code==='ERR_SCRIPT_EXECUTION_TIMEOUT'?'timeout':'scan-failed',occurrences:null};
       }
