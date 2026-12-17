@@ -36,8 +36,8 @@ node scripts/dol-dev.cjs play smoke --file examples/workshop/smoke.json --target
 
 1. 一次 1 至 12 条，用不同的简短英文名、数字、连字符或下划线标识。每条选 `stage` 或 `capsule` 其中一项。`stage` 可内嵌[场景配方](STAR.md)或引用 JSON 文件，`capsule` 只能引用同一活文档内的原始独立胶囊。用计划文件所在目录及其子目录下的相对路径，分隔符用 `/`。不会读写 GER Store 或接管 GER 回执。随 `stage` 需要保留的受支持 UI 偏好可用 `--prefs theme` 指定，胶囊用自身的键。
 2. `stage.expect` 检查进入后的值。每条在进入或回场前启动 [watch](STAR.md)，确认落地后才建立[变量基线](STATE_DIFF.md)。各条共享同一文档。仅预置指定字段，不会初始化所有数据。需要相同起点的用例应指定同一已验证的胶囊或写明全部相关前提。
-3. `paths` 为保护范围，省略时按默认限制读取整个变量树。`ignore` 可显式指定计时等噪音路径的数组，默认不忽略。无法完整覆盖保护范围时停止。`expect` 列出操作完成后要满足的标量值，只有这些确切路径可以改变。其他被观察到的净变化均需调查。无操作时同样可以检查结果、等待条件或采样。
-4. `action` 最多一项，支持 [web-click 和 web-input](ACTIONS.md)。必须指定 `expect` 或 `waitFor`，如果操作前所有条件就已满足，会停在 `SMOKE_ALREADY`。异步业务用 `"waitFor": {"selector":"#done","condition":"visible","timeoutMs":2500}` 一类条件，沿用 Journey 的 `exists`、`visible`、`hidden`、`absent` 和 1 至 10,000 ms 超时。信号首次成立后继续观察约 950 ms，再读变量和条件。短暂出现后消失的信号不能通过。时间窗外的回调和先改后还原的写入仍可能漏掉。
+3. `paths` 为保护范围，省略时按默认限制读取整个变量树。`ignore` 可显式指定计时等噪音路径的数组，默认不忽略。无法完整覆盖保护范围时停止。过滤只影响变量对比，实际派发前仍要求刚刚核对过的回合和可见状态没有漂移。`expect` 列出操作完成后要满足的标量值，只有这些确切路径可以改变。其他被观察到的净变化均需调查。无操作时同样可以检查结果、等待条件或采样。
+4. `action` 最多一项，支持 [web-click 和 web-input](ACTIONS.md)。必须指定 `expect` 或 `waitFor`，如果操作前所有条件就已满足，会停在 `SMOKE_ALREADY`。异步业务用 `"waitFor": {"selector":"#done","condition":"visible","timeoutMs":2500}` 一类条件，沿用 Journey 的 `exists`、`visible`、`hidden`、`absent` 和 1 至 10,000 ms 超时。信号首次成立后继续观察约 950 ms，再读变量和条件。短暂出现后消失的信号不能通过。计时从开始等待算起，信号返回时已经过期也算超时。时间窗外的回调和先改后还原的写入仍可能漏掉。
 5. 需要[九宫格](VIEWPORT.md)时加 `"sheet": true` 和命令行 `--exclusive-metrics yes`。没有九宫格时省略该选项，无需 Pillow。记录每格的横向溢出量。先确认视口恢复，再核对状态和完成条件。
 
 ## 中断后看哪里

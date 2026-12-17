@@ -12,6 +12,8 @@ node scripts/dol-dev.cjs play action --target "chrome:$HOST_JSON" --test-environ
 
 Chrome 单步新增 `state-diff.json`，默认仅写差异和覆盖情况，不保存前后整棵变量树。原有 `diff.json` 和派发结果分别保留。Android 单步与 `play journey` 按网页动作出 `step-N-state-diff.json`。启用此选项的 Journey 仅接受网页动作、等待与检查点；覆盖不全时保留已确认的派发并停止后续步骤。不能根据差异单独推断动作因果关系。
 
+希望一次声明预期变动、保护其他路径并等待界面信号时，可以用[隔离冒烟](SMOKE.md)。
+
 ## 自行控制两个观测时刻
 
 异步更新应等实际完成标志出现后再取第二份。示例在两次采集间手动点击一次 **Log reading**。

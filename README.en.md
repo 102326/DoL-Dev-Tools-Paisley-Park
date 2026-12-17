@@ -24,6 +24,10 @@ To try a fix without game files, create a new parent directory and run `node exa
 | Investigate a control | `snapshot --only dom,css` or `audit --mode hitboxes` |
 | Collect and compare | [`evidence`](docs/EVIDENCE_TOOLS.md) and `diff BEFORE AFTER --out NEW_DIR` |
 | Review three viewport sizes and three font scales | [`audit --mode contact-sheet`](docs/VIEWPORT.md) creates a local PNG with optional Python and Pillow. |
+| Check for unintended game state changes | [`play action --state-diff yes`](docs/STATE_DIFF.md) compares nested variables. Use `--ignore '$clock'` to exclude a specific subtree. |
+| Prepare an isolated scene | [`star stage`](docs/STAR.md#用-json-造景) applies reviewed preconditions, enters a passage and checks the result. Use a disposable copy with saves disabled. |
+| Investigate conflicts or missing layers | [`audit --mode patch`, `cascade` or `canvas`](docs/MOD_AUDIT.md) separates observed changes from inferred attribution. |
+| Test several isolated scenes | [`play smoke`](docs/SMOKE.md) arms the monitor first, checks each outcome and stops at the first issue. Try the [neutral example](examples/workshop/smoke.json). |
 | Revisit a disposable test scene | [`star freeze / jump`](docs/STAR.md) verifies a turn and its visible text in the original live document. Do not use with player saves. |
 | Catch an intermittent error | [`star watch`](docs/STAR.md) keeps the recent trail in memory and captures the first incident locally. |
 | Preview reviewed CSS or a local image | [`inject`](docs/PREVIEW.md) produces a private comparison slider. Use `--revert` with the original preview directory. |

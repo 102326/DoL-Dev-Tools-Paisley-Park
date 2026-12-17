@@ -75,6 +75,8 @@ node scripts/dol-dev.cjs play status --goal DIR --format text
 - `play status --goal DIR --format text` 会区分回场已核对、未派发和结果未知。发生 `star-jump-unknown-inspect` 时，原租约内不能抢占或重复回场。进程中断后待原租约届满，检查原状态再决定是否显式接管并获取新观察。超时和新观察都不能证明旧操作未发生。未确认的文档内标记会阻止再次跳转。不要为重试而删数据。
 ## 用 JSON 造景
 
+需要连续验证多组配方或胶囊时，用[隔离冒烟](SMOKE.md)。它在进入场景前就开始监看，并分开记录进场、派发、净变化和事故。
+
 `star stage` 在已审、关闭存档的独占副本上进入一个已知 Passage。只用于独立研发副本。不要接管已有 GER 任务，不要传入正式存档。需要测试真实业务操作时仍走原 Action 或 GER。手工准备的数值不证明曾完成对应业务。
 
 [中性配方](../examples/workshop/station.json)只有三个字段。

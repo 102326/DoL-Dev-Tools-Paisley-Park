@@ -31,6 +31,10 @@ node examples/workshop/verify.cjs artifacts/workshop-001
 | 查看控件、样式和遮挡 | `snapshot --only dom,css`、[`audit --mode hitboxes`](docs/INSPECTORS.md) |
 | 复查现场、对比两次采集 | `evidence --profile standard`、[`diff BEFORE AFTER --out NEW_DIR`](docs/EVIDENCE_TOOLS.md)。截图、日志和回执留本机，分享前逐项检查 |
 | 检查多种宽度和字号 | [`audit --mode contact-sheet`](docs/VIEWPORT.md#一张图检查九种布局) 把三种宽度和三档字号排进一张 PNG |
+| 查按钮是否意外改变游戏变量 | [`play action --state-diff yes`](docs/STATE_DIFF.md) 查看嵌套字段的净变化。可用 `--ignore '$clock'` 排除指定噪音 |
+| 重建一个测试场景 | [`star stage`](docs/STAR.md#用-json-造景) 读取预置值、Passage 和预期结果。只用已审的无存档隔离副本 |
+| 排查 Mod 相互覆盖或缺图 | [`audit --mode patch`、`cascade`、`canvas`](docs/MOD_AUDIT.md) 分别检查补丁、样式和画布 |
+| 连跑一组隔离场景 | [`play smoke`](docs/SMOKE.md) 先监看，再入场和核对操作结果，首个问题即停。[中性示例](examples/workshop/smoke.json)可直接试用 |
 | 回到隔离试玩的检查点 | [`star freeze / jump`](docs/STAR.md#回到刚才的页面) 在同一测试文档回场并核对变量和可见内容。只用可丢弃的测试数据 |
 | 捕捉偶发异常 | [`star watch`](docs/STAR.md) 只在首个异常时写出私有现场和最近操作 |
 | 预览样式或图片 | [`inject`](docs/PREVIEW.md) 保存修改前后的截图和离线拉帘页，`--revert` 撤销本次样式 |
