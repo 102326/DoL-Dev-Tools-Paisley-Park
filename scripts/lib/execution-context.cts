@@ -11,7 +11,7 @@ interface ChromeReader extends execution.BoundClient {open():Promise<unknown>;cl
 declare namespace execution {
  interface Options extends collectionTypes.Options {host?:unknown;package?:string;targetId?:unknown;gameplay?:boolean;chromeRecord?:{target:targets.Chrome};[key:string]:unknown}
  interface CommandSettings {timeout?:number;signal?:AbortSignal;[key:string]:unknown}
- interface Settings {timeoutMs?:number;allowMetrics?:boolean;started?:number;captureEvents?:boolean;connectTimeoutMs?:number}
+ interface Settings {onDocumentEvent?:cdp.OnEvent;timeoutMs?:number;allowMetrics?:boolean;started?:number;captureEvents?:boolean;connectTimeoutMs?:number}
  interface Adb {(...args:string[]):Promise<Buffer>;execute?:(args:string[],settings?:CommandSettings)=>Promise<Buffer>}
  interface BoundClient {assertBound():Promise<void>;evaluate(expression:string):Promise<unknown>;send(method:string,params?:Record<string,unknown>,settings?:unknown):Promise<unknown>}
  interface CleanupResult {status:'completed'|'failed';resource?:string;reason?:string}
@@ -42,6 +42,16 @@ async function documentURL(frame:Pick<Frame,'url'|'urlFragment'>,transport:Pick<
   const full = (value.entries[index as number] as {url?:unknown}|undefined|null)?.url;
   if (typeof full !== 'string' || !full || full.split('#',1)[0] !== url) throw unavailable();
   return full;
+}
+
+// Only the bound default document may contribute a watch event. Runtime.enable
+// may also send buffered events before the connection is ready.
+function relayRuntime(observer:cdp.OnEvent,contexts:ReadonlyMap<unknown,ContextView>,uniqueId:string,method:string,raw:unknown){
+  if(!raw||typeof raw!=='object'||!uniqueId)return;
+  const params=raw as Record<string,unknown>;
+  const id=method==='Runtime.consoleAPICalled'?params.executionContextId:
+    method==='Runtime.exceptionThrown'?(params.exceptionDetails as {executionContextId?:unknown}|null)?.executionContextId:undefined;
+  if(typeof id==='number'&&contexts.get(id)?.uniqueId===uniqueId)observer(method,params);
 }
 
 function create(options:execution.Options, overrides:execution.Overrides = {}, settings:execution.Settings = {}):execution.Context {
@@ -116,6 +126,8 @@ function create(options:execution.Options, overrides:execution.Overrides = {}, s
         }
         if (method === 'Runtime.executionContextsCleared') { contexts.clear(); if (binding) invalid = 'ANDROID_DOCUMENT_CHANGED'; }
         if (method === 'Page.navigatedWithinDocument' && binding && params.frameId === binding!.frameId) invalid = 'ANDROID_DOCUMENT_CHANGED';
+        if(settings.onDocumentEvent&&ctx.client&&binding&&!invalid)
+          relayRuntime(settings.onDocumentEvent,contexts,binding.uniqueContextId,method,params);
         capture?.onEvent(method, params);
       };
       try {
@@ -203,7 +215,7 @@ function create(options:execution.Options, overrides:execution.Overrides = {}, s
       opened = true;
       ctx.cdpCaptureStart = new Date().toISOString();
       const chrome = overrides.chromeHostFactory ? overrides.chromeHostFactory(options.chromeRecord!.target) : new (require('./chrome-host.cjs') as typeof import('./chrome-host.cjs')).ChromeHost(options.chromeRecord!.target,{
-        assertActive,allowMetrics:settings.allowMetrics,
+        assertActive,allowMetrics:settings.allowMetrics,onDocumentEvent:settings.onDocumentEvent,
         timeoutMs:Math.max(1,Math.min(5000,deadline-Date.now())),
         // Timed recorder/timeline probes can legitimately outlive a normal command.
         operationTimeoutMs:Math.max(1,Math.min(settings.connectTimeoutMs??5000,deadline-Date.now()))
@@ -211,7 +223,7 @@ function create(options:execution.Options, overrides:execution.Overrides = {}, s
       client=chrome;
       try {
         await chrome.open(); assertActive();
-        ctx.client = chrome; ctx.capture = chrome.capture; ctx.channels = {Runtime:'available',Network:'available'};
+        ctx.client = chrome; ctx.capture = chrome.capture; ctx.channels = settings.onDocumentEvent?{Runtime:'available'}:{Runtime:'available',Network:'available'};
         return chrome;
       } catch (error) { client?.close(); client = undefined; throw error; }
     };
@@ -220,5 +232,5 @@ function create(options:execution.Options, overrides:execution.Overrides = {}, s
   return ctx;
 }
 
-const execution={create,documentURL};
+const execution={create,documentURL,relayRuntime};
 export = execution;

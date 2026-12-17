@@ -16,7 +16,7 @@ function mainFrame(value:unknown):Frame {
 const {connect,targets}:typeof import('./cdp.cjs')=require('./cdp.cjs');
 const {target:validateTarget}:typeof import('./runtime-target.cjs')=require('./runtime-target.cjs');
 const {events}:typeof import('./collectors.cjs')=require('./collectors.cjs');
-const {documentURL}:typeof import('./execution-context.cjs')=require('./execution-context.cjs');
+const {documentURL,relayRuntime}:typeof import('./execution-context.cjs')=require('./execution-context.cjs');
 const {randomUUID}:typeof import('node:crypto')=require('node:crypto');
 const failure=(code:string)=>Object.assign(Error(code),{code});
 
@@ -25,6 +25,7 @@ const failure=(code:string)=>Object.assign(Error(code),{code});
 class ChromeHost {
  declare target:targetTypes.Chrome;
  declare allowMetrics:boolean;
+ declare onDocumentEvent?:cdp.OnEvent;
  declare operationTimeoutMs:number;
  declare assertActive:()=>void; declare timeoutMs:number; declare capture:Capture;
  declare contexts:Map<unknown,Record<string,unknown>>; declare client:cdp.Client|null;
@@ -32,13 +33,14 @@ class ChromeHost {
  declare objects:Map<unknown,unknown>; declare releasedObjects:Set<unknown>; declare groups:Set<string>;
  declare globalGroup:string; declare globalId:unknown;
 
- constructor(target:targetTypes.Chrome,{timeoutMs=5000,binding=null,assertActive=()=>{},allowMetrics=false,operationTimeoutMs=timeoutMs}:{timeoutMs?:number;operationTimeoutMs?:number;allowMetrics?:boolean;binding?:targetTypes.Document|null;assertActive?:()=>void}={}){
+ constructor(target:targetTypes.Chrome,{timeoutMs=5000,binding=null,assertActive=()=>{},allowMetrics=false,onDocumentEvent,operationTimeoutMs=timeoutMs}:{onDocumentEvent?:cdp.OnEvent;timeoutMs?:number;operationTimeoutMs?:number;allowMetrics?:boolean;binding?:targetTypes.Document|null;assertActive?:()=>void}={}){
   this.target=validateTarget(target) as targetTypes.Chrome;binding??=target.document??null;
   if(target.host!=='chrome'||!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>10000)throw Error('Chrome host identity required');
   if(binding&&(!(['frameId','loaderId','url','uniqueContextId'] as const).every(k=>typeof binding[k]==='string'&&binding[k].length>0)||Object.keys(binding).length!==4||new URL(binding.url).origin!==target.origin))throw Error('Invalid immutable Chrome document');
   if(typeof assertActive!=='function')throw Error('Invalid lifecycle guard');
   if(!Number.isInteger(operationTimeoutMs)||operationTimeoutMs<1||operationTimeoutMs>40000)throw Error('Invalid CDP observation timeout');
   this.operationTimeoutMs=operationTimeoutMs;
+  this.onDocumentEvent=onDocumentEvent;
   this.allowMetrics=allowMetrics;this.assertActive=assertActive;this.timeoutMs=timeoutMs;this.capture=events();this.contexts=new Map();this.client=null;this.binding=binding?Object.freeze({...binding}):null;
   this.objects=new Map();this.releasedObjects=new Set();this.groups=new Set();this.globalGroup='paisley-bound-'+randomUUID();
  }
@@ -53,7 +55,8 @@ class ChromeHost {
  }
  onEvent(method:string,raw:unknown){
   const params=raw as Record<string,unknown>;
-  this.capture.onEvent(method,params);
+  if(!this.onDocumentEvent)this.capture.onEvent(method,params);
+  else if(this.client&&this.binding&&!this.invalid)relayRuntime(this.onDocumentEvent,this.contexts,this.binding.uniqueContextId,method,params);
   if(this.binding&&(method==='Runtime.executionContextsCleared'||method==='Runtime.executionContextDestroyed'&&this.contexts.get(params.executionContextId)?.uniqueId===this.binding!.uniqueContextId||method==='Page.navigatedWithinDocument'&&params.frameId===this.binding.frameId))this.invalid=true;
   if(method==='Runtime.executionContextCreated'){if(!object(params.context))throw failure('CDP_INVALID_RESPONSE');this.contexts.set(params.context.id,params.context);}
   if(method==='Runtime.executionContextDestroyed')this.contexts.delete(params.executionContextId);
@@ -73,7 +76,7 @@ class ChromeHost {
   const client=await connect(this.target.endpoint,this.operationTimeoutMs,(m,p)=>this.onEvent(m,p),this.target.targetId);
   try{
    if(this.target.profilePath){const command=await client.send('Browser.getBrowserCommandLine') as Record<string,unknown>;if(!Array.isArray(command.arguments)||!command.arguments.every((a:unknown)=>typeof a==='string')||command.arguments.filter((a:string)=>a.startsWith('--user-data-dir=')).length!==1||!command.arguments.includes('--user-data-dir='+this.target.profilePath))throw failure('PC_BROWSER_IDENTITY_CHANGED')}
-   await client.send('Page.enable');await client.send('Runtime.enable');await client.send('Network.enable');
+   await client.send('Page.enable');await client.send('Runtime.enable');if(!this.onDocumentEvent)await client.send('Network.enable');
    // /json/list publishes the intended URL while initial navigation still has
    // an empty document. Only wait for this exact target's requested document;
    // never dispatch or switch targets to make readiness pass.

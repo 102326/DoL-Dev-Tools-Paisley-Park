@@ -24,6 +24,7 @@ To try a fix without game files, create a new parent directory and run `node exa
 | Investigate a control | `snapshot --only dom,css` or `audit --mode hitboxes` |
 | Collect and compare | [`evidence`](docs/EVIDENCE_TOOLS.md) and `diff BEFORE AFTER --out NEW_DIR` |
 | Review three viewport sizes and three font scales | [`audit --mode contact-sheet`](docs/VIEWPORT.md) creates a local PNG with optional Python and Pillow. |
+| Catch an intermittent error | [`star watch`](docs/STAR.md) keeps the recent trail in memory and captures the first incident locally. |
 | Preview reviewed CSS or a local image | [`inject`](docs/PREVIEW.md) produces a private comparison slider. Use `--revert` with the original preview directory. |
 | Find code or resume development | [`source`](docs/GAME_SOURCE.md) and [`project resume --receipt . --format text`](docs/DEV_RECEIPT.md) |
 | Explore, reproduce or resume a goal | `play observe`, `play action`, `play journey` and [`play status --goal DIR`](docs/GAMEPLAY.md) |

@@ -35,6 +35,7 @@
     "../../probes/typescript/integration-native-head-recovery.cts",
     "../../probes/typescript/native-goal.cts",
     "../../probes/typescript/game-dol-provider.cts",
-    "../../probes/typescript/style-preview.cts"
+    "../../probes/typescript/style-preview.cts",
+    "../../probes/typescript/watch.cts"
   ]
 }

@@ -1,4 +1,4 @@
-// Generated from chrome-host.cts by TypeScript 6.0.2; source-lf-sha256=eb5b22e900476a1708ce56d5ab8612eb1e33048f16b9ea3251807a46224c8253
+// Generated from chrome-host.cts by TypeScript 6.0.2; source-lf-sha256=f5a33fc4811602188b10207e41850e5cb7b34b0e2fd97a06a60655ecc58915ee
 "use strict";
 const object = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 function mainFrame(value) {
@@ -13,13 +13,13 @@ function mainFrame(value) {
 const { connect, targets } = require('./cdp.cjs');
 const { target: validateTarget } = require('./runtime-target.cjs');
 const { events } = require('./collectors.cjs');
-const { documentURL } = require('./execution-context.cjs');
+const { documentURL, relayRuntime } = require('./execution-context.cjs');
 const { randomUUID } = require('node:crypto');
 const failure = (code) => Object.assign(Error(code), { code });
 // M1 supports an explicitly owned Chrome and one immutable document. No title
 // selection, automatic retarget, navigation adoption or dispatched-action retry.
 class ChromeHost {
-    constructor(target, { timeoutMs = 5000, binding = null, assertActive = () => { }, allowMetrics = false, operationTimeoutMs = timeoutMs } = {}) {
+    constructor(target, { timeoutMs = 5000, binding = null, assertActive = () => { }, allowMetrics = false, onDocumentEvent, operationTimeoutMs = timeoutMs } = {}) {
         this.target = validateTarget(target);
         binding ??= target.document ?? null;
         if (target.host !== 'chrome' || !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 10000)
@@ -31,6 +31,7 @@ class ChromeHost {
         if (!Number.isInteger(operationTimeoutMs) || operationTimeoutMs < 1 || operationTimeoutMs > 40000)
             throw Error('Invalid CDP observation timeout');
         this.operationTimeoutMs = operationTimeoutMs;
+        this.onDocumentEvent = onDocumentEvent;
         this.allowMetrics = allowMetrics;
         this.assertActive = assertActive;
         this.timeoutMs = timeoutMs;
@@ -66,7 +67,10 @@ class ChromeHost {
     }
     onEvent(method, raw) {
         const params = raw;
-        this.capture.onEvent(method, params);
+        if (!this.onDocumentEvent)
+            this.capture.onEvent(method, params);
+        else if (this.client && this.binding && !this.invalid)
+            relayRuntime(this.onDocumentEvent, this.contexts, this.binding.uniqueContextId, method, params);
         if (this.binding && (method === 'Runtime.executionContextsCleared' || method === 'Runtime.executionContextDestroyed' && this.contexts.get(params.executionContextId)?.uniqueId === this.binding.uniqueContextId || method === 'Page.navigatedWithinDocument' && params.frameId === this.binding.frameId))
             this.invalid = true;
         if (method === 'Runtime.executionContextCreated') {
@@ -104,7 +108,8 @@ class ChromeHost {
             }
             await client.send('Page.enable');
             await client.send('Runtime.enable');
-            await client.send('Network.enable');
+            if (!this.onDocumentEvent)
+                await client.send('Network.enable');
             // /json/list publishes the intended URL while initial navigation still has
             // an empty document. Only wait for this exact target's requested document;
             // never dispatch or switch targets to make readiness pass.

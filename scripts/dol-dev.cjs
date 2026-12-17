@@ -1,4 +1,4 @@
-// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=22eda8f37f1b2dcc5bccb6a0ff561eb7c7b99269b827ac7dbd732e7d6e585701
+// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=ecd75f3ec4574253b829f3c366392936348ee12ffa334d07f94de8e1c0fadd0d
 "use strict";
 const fs = require('node:fs');
 const path = require('node:path');
@@ -59,6 +59,8 @@ const usage = {
     source: `source --root ABS_SOURCE --file QUERY_JSON --out NEW_JSON [--revision REVIEWED_REF]
     Example QUERY_JSON: {"schemaVersion":1,"clues":[{"kind":"selector","value":"#passages"}]}
     Passage/widget/text/selector/event/symbol/path. Partial result exits 2. See schemas/source-find-query-v1.schema.json.`,
+    star: `star watch --target TARGET --test-environment yes --out NEW_DIR [--seconds 60]
+    Wait 1..3600 s. Quiet 0 (no files), first incident 2 (private evidence), interrupted capture 1.`,
     inject: `inject --target TARGET --test-environment yes --css REVIEWED.css --out NEW_DIR
     [--asset LOCAL.webp|LOCAL.png] [--token NAME]   (CSS var(--NAME), default --ge-asset)
   inject --target TARGET --test-environment yes --revert ORIGINAL_PREVIEW_DIR --out NEW_DIR
@@ -83,7 +85,7 @@ const summary = `${displayName} ${version}
   环境与连接  doctor  install  host
   观察与质检  snapshot  evidence  diff  audit
   源码与接手  source  project
-  试玩与恢复  play  inject
+  试玩与恢复  play  star  inject
 
 <command> --help  ·  --help all  ·  --version  ·  README.md  ·  README.en.md
 ${targetHelp}
@@ -179,6 +181,9 @@ function errorMessage(value) {
     if (detail)
         return `[${detail.code} stage=${detail.stage}] ${detail.method ? 'method=' + detail.method + '; ' : ''}${detail.field ? 'field=' + detail.field + ': ' : ''}${detail.reason ? 'reason=' + detail.reason + '; ' : ''}${detail.hint}`;
     const known = {
+        WATCH_SECONDS: ['star.watch', 'field=seconds: Provide a whole number of seconds from 1 to 3600.'],
+        WATCH_PROBE: ['star.watch', 'Unable to validate the bound observer. Check target generation and document readiness.'],
+        WATCH_INCOMPLETE: ['star.capture', 'Inspect the partial incident in the private output directory. Verify the original document and free space.'],
         TEST_ONLY: ['target.authority', 'Use an authorized isolated test target with --test-environment yes. Android requires an explicit --target-id.'],
         OUTPUT_PARENT: ['cli.output', 'Create a writable parent for the new --out path. Existing files are never replaced.'],
         SHEET_SCALE: ['audit.font', 'The page did not hold the requested root font size. Review root styles and the partial manifest.'],
@@ -263,12 +268,12 @@ async function main(args = process.argv.slice(2)) {
         await receipt.run(args);
         return;
     }
-    const sub = ['host', 'play', 'evidence'].includes(command) && args.length && !args[0].startsWith('-') ? args.shift() : undefined;
+    const sub = ['host', 'play', 'star', 'evidence'].includes(command) && args.length && !args[0].startsWith('-') ? args.shift() : undefined;
     if (args.length === 1 && args[0] === '--help') {
         const body = usage[command];
         if (sub) {
             const names = command === 'host' ? ['start', 'pages', 'bind', 'inspect', 'android'] :
-                command === 'play' ? ['observe', 'action', 'journey', 'record', 'matrix', 'start', 'step', ...sessions] : ['share', 'report', 'timeline', 'reference'];
+                command === 'star' ? ['watch'] : command === 'play' ? ['observe', 'action', 'journey', 'record', 'matrix', 'start', 'step', ...sessions] : ['share', 'report', 'timeline', 'reference'];
             if (!names.includes(sub))
                 throw invalid();
         }
@@ -544,6 +549,14 @@ async function main(args = process.argv.slice(2)) {
         console.log('Skill files installed at ' + result.skillDir + '. Host discovery is not verified; follow docs/SKILL_INSTALL.md and verify the resolved Tools location before use.');
         if (result.stagingCleanup === 'retained-unknown')
             console.log('Temporary staging cleanup could not be confirmed; unknown leftovers were preserved. See docs/SKILL_INSTALL.md.');
+    }
+    else if (command === 'star' && sub === 'watch') {
+        const options = parse(args, [...targetFlags, '--out', '--test-environment', '--seconds']);
+        const watch = require('./lib/watch.cjs');
+        const result = await watch.run(options, status => console.log(JSON.stringify(status)));
+        console.log(JSON.stringify(result));
+        if (result.status === 'captured')
+            process.exitCode = 2;
     }
     else if (command === 'inject') {
         const options = parse(args, [...targetFlags, '--css', '--asset', '--token', '--revert', '--out', '--test-environment']);

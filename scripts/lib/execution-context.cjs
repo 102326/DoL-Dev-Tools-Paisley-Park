@@ -1,4 +1,4 @@
-// Generated from execution-context.cts by TypeScript 6.0.2; source-lf-sha256=a09f7bca013c46ac68b98f553855595e51759f69a79c3decdc43abc0b7e58351
+// Generated from execution-context.cts by TypeScript 6.0.2; source-lf-sha256=9ae354827d68ef02a62913f6f94c73d6d7ec7cb05f4330bdba8451d68175e15b
 "use strict";
 const collectors = require('./collectors.cjs');
 const { connect } = require('./cdp.cjs');
@@ -33,6 +33,17 @@ async function documentURL(frame, transport) {
     if (typeof full !== 'string' || !full || full.split('#', 1)[0] !== url)
         throw unavailable();
     return full;
+}
+// Only the bound default document may contribute a watch event. Runtime.enable
+// may also send buffered events before the connection is ready.
+function relayRuntime(observer, contexts, uniqueId, method, raw) {
+    if (!raw || typeof raw !== 'object' || !uniqueId)
+        return;
+    const params = raw;
+    const id = method === 'Runtime.consoleAPICalled' ? params.executionContextId :
+        method === 'Runtime.exceptionThrown' ? params.exceptionDetails?.executionContextId : undefined;
+    if (typeof id === 'number' && contexts.get(id)?.uniqueId === uniqueId)
+        observer(method, params);
 }
 function create(options, overrides = {}, settings = {}) {
     const baseAdb = overrides.adb || collectors.android(options);
@@ -133,6 +144,8 @@ function create(options, overrides = {}, settings = {}) {
                 }
                 if (method === 'Page.navigatedWithinDocument' && binding && params.frameId === binding.frameId)
                     invalid = 'ANDROID_DOCUMENT_CHANGED';
+                if (settings.onDocumentEvent && ctx.client && binding && !invalid)
+                    relayRuntime(settings.onDocumentEvent, contexts, binding.uniqueContextId, method, params);
                 capture?.onEvent(method, params);
             };
             try {
@@ -270,7 +283,7 @@ function create(options, overrides = {}, settings = {}) {
             opened = true;
             ctx.cdpCaptureStart = new Date().toISOString();
             const chrome = overrides.chromeHostFactory ? overrides.chromeHostFactory(options.chromeRecord.target) : new (require('./chrome-host.cjs').ChromeHost)(options.chromeRecord.target, {
-                assertActive, allowMetrics: settings.allowMetrics,
+                assertActive, allowMetrics: settings.allowMetrics, onDocumentEvent: settings.onDocumentEvent,
                 timeoutMs: Math.max(1, Math.min(5000, deadline - Date.now())),
                 // Timed recorder/timeline probes can legitimately outlive a normal command.
                 operationTimeoutMs: Math.max(1, Math.min(settings.connectTimeoutMs ?? 5000, deadline - Date.now()))
@@ -281,7 +294,7 @@ function create(options, overrides = {}, settings = {}) {
                 assertActive();
                 ctx.client = chrome;
                 ctx.capture = chrome.capture;
-                ctx.channels = { Runtime: 'available', Network: 'available' };
+                ctx.channels = settings.onDocumentEvent ? { Runtime: 'available' } : { Runtime: 'available', Network: 'available' };
                 return chrome;
             }
             catch (error) {
@@ -294,5 +307,5 @@ function create(options, overrides = {}, settings = {}) {
     }
     return ctx;
 }
-const execution = { create, documentURL };
+const execution = { create, documentURL, relayRuntime };
 module.exports = execution;
