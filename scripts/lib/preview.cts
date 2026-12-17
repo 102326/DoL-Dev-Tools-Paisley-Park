@@ -1,0 +1,124 @@
+import path = require('node:path');
+import {randomUUID} from 'node:crypto';
+import pages = require('./bound-page.cjs');
+import local = require('./local-evidence.cjs');
+import {patch} from './browser/style-preview.cjs';
+
+interface Options extends pages.Options {out?:string;css?:unknown;asset?:unknown;token?:unknown;revert?:unknown}
+interface Ticket {format:'ge-style-preview';version:1;id:string;documentHash:string;styleHash:string}
+type Shot=Awaited<ReturnType<typeof local.screenshot>>;
+const {fail}=local;
+function original(dir:unknown):Ticket{
+  if(typeof dir!=='string'||!dir.trim())throw fail('PATCH_INPUT');
+  const v=local.json(path.join(dir,'patch.json'),4096,'PATCH_INPUT') as Ticket;
+  if(v?.format!=='ge-style-preview'||v.version!==1||typeof v.id!=='string'||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(v.id)||
+    ![v.documentHash,v.styleHash].every(h=>typeof h==='string'&&/^[0-9a-f]{64}$/.test(h)))throw fail('PATCH_INPUT');
+  return v;
+}
+function material(o:Options){
+  let css='',image:string|undefined;
+  if(o.css!==undefined){
+    css=local.text(o.css,128*1024,'PATCH_INPUT');
+    // Deliberately small preview subset. Reject escaped spellings and resource
+    // functions before the browser sees them. Reviewed CSS can still cause page behavior.
+    const plain=css.replace(/\/\*[\s\S]*?\*\//g,'');
+    if(!plain.trim()||/[\x00\\]|@import\b|(?:url|(?:-webkit-)?image-set|image|src|paint)\s*\(/i.test(plain))throw fail('PATCH_INPUT');
+  }
+  if(o.asset!==undefined){
+    const token=o.token??'ge-asset';
+    if(typeof token!=='string'||!/^[A-Za-z][\w-]{0,63}$/.test(token))throw fail('PATCH_INPUT');
+    const bytes=local.read(o.asset,2*1024*1024,'PATCH_INPUT');
+    let mime;
+    if(bytes.subarray(0,8).toString('hex')==='89504e470d0a1a0a'){
+      try{local.png(bytes)}catch{throw fail('PATCH_INPUT')}
+      mime='image/png';
+    }else if(bytes.length>20&&bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP'&&bytes.readUInt32LE(4)===bytes.length-8){
+      mime='image/webp';
+    }else throw fail('PATCH_INPUT');
+    image='data:'+mime+';base64,'+bytes.toString('base64');
+    css+='\n:root { --'+token+':url("'+image+'") !important; }';
+  }else if(o.token!==undefined||!css)throw fail('PATCH_INPUT');
+  return {css,image};
+}
+function comparison(dir:string,a:Shot,b:Shot){
+  if(a.width!==b.width||a.height!==b.height)throw fail('PATCH_VIEWPORT_CHANGED');
+  function data(shot:Shot){
+    const bytes=local.read(path.join(dir,shot.filename),8*1024*1024,'SCREENSHOT_INVALID');
+    if(local.sha(bytes)!==shot.sha256)throw fail('SCREENSHOT_INVALID');
+    return bytes.toString('base64');
+  }
+  const markup=`<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>预览对比 · Gold Experience</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#121416;color:#eee;font:15px/1.5 system-ui,sans-serif}
+main{width:min(1240px,94vw,max(min(94vw,320px),calc((100svh - 132px) * `+(a.width/a.height).toFixed(5)+`)));margin:auto;padding:3vh 0}header,footer{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+header{margin-bottom:14px}h1{font-size:20px;letter-spacing:-.3px;margin:0}small,footer{color:#abb3bd;font-size:13px}
+output{font-variant-numeric:tabular-nums;color:#ffdc75}figure{--split:50%;margin:0;position:relative;isolation:isolate;overflow:hidden;border-radius:12px;background:#222;box-shadow:0 0 0 1px #ffffff29}
+img{display:block;width:100%}#after,input{position:absolute;inset:0}#after{clip-path:inset(0 0 0 var(--split))}
+.divider{position:absolute;inset:0 auto 0 var(--split);background:#ffd25a;width:2px;box-shadow:0 0 0 1px #17171770}
+.divider:after{content:"‹  ›";white-space:pre;position:absolute;left:1px;top:50%;transform:translate(-50%,-50%);background:#ffd25a;color:#171717;width:42px;text-align:center;font:bold 24px/42px system-ui;border-radius:50%}
+input{width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;touch-action:pan-y}
+figure:focus-within{outline:2px solid #ffd25a;outline-offset:4px}footer{margin-top:14px}button{color:#e9e9e9;background:#25292e;border-radius:6px;border:1px solid #ffffff36;padding:6px 10px;cursor:pointer}button:hover,button:focus-visible{border-color:#ffd25a}
+</style>
+<main><header><h1>样式对比</h1><small>Gold Experience &nbsp; · &nbsp; `+a.width+' × '+a.height+` px &nbsp; · &nbsp; <output>50%</output></small></header>
+<figure><img alt="修改前" src="data:image/png;base64,`+data(a)+`"><img id="after" alt="修改后" src="data:image/png;base64,`+data(b)+`">
+<div class="divider"></div><input aria-label="分界位置" type="range" min="0" max="100" value="50"></figure>
+<footer><button data-at="100">修改前</button><span>拖动分界线或使用左右方向键</span><button data-at="0">修改后</button></footer></main>
+<script>
+const slider=document.querySelector('input');
+document.querySelectorAll('button').forEach(button=>button.addEventListener('click',()=>{slider.value=button.dataset.at;slider.dispatchEvent(new Event('input'))}));
+slider.addEventListener('input',()=>{const value=slider.value+'%';document.querySelector('figure').style.setProperty('--split',value);document.querySelector('output').textContent=value});
+</script></html>`;
+  return local.write(path.join(dir,'compare.html'),markup);
+}
+
+async function change(page:pages.Page,ticket:Ticket,mode:Parameters<typeof patch>[2],input?:ReturnType<typeof material>){
+  if(ticket.documentHash!==page.documentHash)throw fail('PATCH_DOCUMENT');
+  const args=JSON.stringify([ticket.id,ticket.styleHash,mode,input?.css,input?.image]);
+  const result=await page.evaluate('('+patch.toString()+')(...'+args+')');
+  if(result==='invalid')throw fail('PATCH_UNAVAILABLE');
+  if(result!==(mode==='revert'?'removed':'present'))throw fail('PATCH_OWNERSHIP');
+}
+
+async function run(o:Options){
+  if(o['test-environment']!=='yes')throw fail('TEST_ONLY');
+  const out=local.fresh(o.out);
+  const undo=o.revert!==undefined;
+  if(undo&&[o.css,o.asset,o.token].some(v=>v!==undefined))throw fail('PATCH_INPUT');
+  const old=undo?original(o.revert):null;
+  const input=undo?undefined:material(o);
+  return pages.use(o,async page=>{
+    if(old)await change(page,old,'check');
+    const ticket:Ticket=old??{format:'ge-style-preview',version:1,id:randomUUID(),documentHash:page.documentHash,styleHash:local.sha(input!.css)};
+    local.directory(out);
+    const record={schemaVersion:1,incidentId:randomUUID(),host:page.host,documentHash:page.documentHash,styleHash:ticket.styleHash,
+      operation:undo?'revert':'apply',startedAt:new Date().toISOString(),automaticReplay:false,privacy:'Local private screenshots, review before sharing'};
+    let before:Shot|undefined,after:Shot|undefined,dispatched=false,confirmed=false;
+    try{
+      before=await local.screenshot(page,path.join(out,'before.png'));
+      if(!undo)local.save(path.join(out,'patch.json'),ticket);
+      local.save(path.join(out,'intent.json'),{...record,before,status:'dispatch-unknown'});
+      dispatched=true;
+      await change(page,ticket,undo?'revert':'apply',input);
+      confirmed=true;
+      after=await local.screenshot(page,path.join(out,'after.png'));
+      if(!undo)await change(page,ticket,'check');
+      const html=comparison(out,before,after);
+      const status=undo?'reverted':'applied';
+      local.save(path.join(out,'manifest.json'),{...record,status,before,after,html,completedAt:new Date().toISOString()});
+      return {status,comparison:html.filename,framesDiffer:before.sha256!==after.sha256};
+    }catch(error){
+      let cleanup='not-requested';
+      if(!undo&&confirmed){
+        try{await change(page,ticket,'revert');cleanup='reverted'}catch{cleanup='unknown'}
+      }
+      const status=!dispatched?'not-dispatched':confirmed?'capture-incomplete':'dispatch-unknown';
+      try{local.save(path.join(out,'manifest.json'),{...record,before,after,status,cleanup})}catch{/* preserve the original intent */}
+      throw error;
+    }
+  });
+}
+const preview={run,change};
+export = preview;

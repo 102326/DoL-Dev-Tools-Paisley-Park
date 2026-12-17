@@ -7,7 +7,7 @@ function root(t){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ge-cli-81-'));t
 test('task groups are discoverable, legacy commands cannot dispatch',()=>{
   const overview=run('--help');
   assert.equal(overview.status,0);
-  for(const group of ['host','doctor','install','evidence','snapshot','diff','audit','project','play','source']){
+  for(const group of ['host','doctor','install','evidence','snapshot','diff','audit','project','play','source','inject']){
     assert.match(overview.stdout,new RegExp('\\b'+group+'\\b'));
     const result=run(group,'--help');assert.equal(result.status,0,group+' '+result.stderr);
   }

@@ -1,4 +1,4 @@
-// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=1676f8ea485707bbf6a1120dea02867fba2739931bcc7eeedc418a71d9f567af
+// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=814dd807cdf7346c09e36038bffd4c48802b6296da921a5026cb2287093a380b
 "use strict";
 const fs = require('node:fs');
 const path = require('node:path');
@@ -57,6 +57,11 @@ const usage = {
     source: `source --root ABS_SOURCE --file QUERY_JSON --out NEW_JSON [--revision REVIEWED_REF]
     Example QUERY_JSON: {"schemaVersion":1,"clues":[{"kind":"selector","value":"#passages"}]}
     Passage/widget/text/selector/event/symbol/path. Partial result exits 2. See schemas/source-find-query-v1.schema.json.`,
+    inject: `inject --target TARGET --test-environment yes --css REVIEWED.css --out NEW_DIR
+    [--asset LOCAL.webp|LOCAL.png] [--token NAME]   (CSS var(--NAME), default --ge-asset)
+  inject --target TARGET --test-environment yes --revert ORIGINAL_PREVIEW_DIR --out NEW_DIR
+    An asset can also override an existing token without a CSS file. Android requires --target-id ID.
+    Open compare.html locally. Revert only removes the exact style in the same document.`,
     project: 'project resume --receipt . [--format text]   (read-only). See project --help for build and verification.',
     play: `play observe --target TARGET --out NEW_DIR [--gameplay yes] [--shop yes]
   play action | journey --file REVIEWED_JSON --target TARGET --out NEW_DIR --test-environment yes [--plan]
@@ -76,7 +81,7 @@ const summary = `${displayName} ${version}
   环境与连接  doctor  install  host
   观察与质检  snapshot  evidence  diff  audit
   源码与接手  source  project
-  试玩与恢复  play
+  试玩与恢复  play  inject
 
 <command> --help  ·  --help all  ·  --version  ·  README.md  ·  README.en.md
 ${targetHelp}
@@ -172,6 +177,14 @@ function errorMessage(value) {
     if (detail)
         return `[${detail.code} stage=${detail.stage}] ${detail.method ? 'method=' + detail.method + '; ' : ''}${detail.field ? 'field=' + detail.field + ': ' : ''}${detail.reason ? 'reason=' + detail.reason + '; ' : ''}${detail.hint}`;
     const known = {
+        TEST_ONLY: ['target.authority', 'Use an authorized isolated test target with --test-environment yes. Android requires an explicit --target-id.'],
+        OUTPUT_PARENT: ['cli.output', 'Create a writable parent for the new --out path. Existing files are never replaced.'],
+        PATCH_INPUT: ['inject.input', 'Use reviewed local UTF-8 CSS up to 128 KiB without imports, escapes or URLs. For assets use PNG/WebP up to 2 MiB. Supply --revert with the original directory alone.'],
+        PATCH_DOCUMENT: ['inject.document', 'The preview belongs to a different document. Check the original host, target and generation.'],
+        PATCH_OWNERSHIP: ['inject.ownership', 'The exact preview style could not be verified. Retain the original receipt and inspect the live document. No forced removal.'],
+        PATCH_UNAVAILABLE: ['inject.apply', 'Check valid CSS rules, image decoding and document policy. No patch was confirmed.'],
+        PATCH_VIEWPORT_CHANGED: ['inject.compare', 'The viewport changed during preview. Check the manifest and restore a stable layout.'],
+        SCREENSHOT_INVALID: ['capture.image', 'Review the selected viewport and page. A valid bounded PNG is required.'],
         INVALID_TARGET: ['cli.target', 'Choose one --target chrome:HOST_JSON or android:SERIAL/PACKAGE. A standalone --endpoint requires --target-id.'],
         INVALID_SELECTION: ['cli.select', 'Check --only, --include, --mode or --profile in the command help. Do not combine overlapping selections.'],
         DIFF_INPUT_MISMATCH: ['diff.identify', 'Use two matching snapshot contracts, two PNGs or two evidence directories.'],
@@ -523,6 +536,11 @@ async function main(args = process.argv.slice(2)) {
         console.log('Skill files installed at ' + result.skillDir + '. Host discovery is not verified; follow docs/SKILL_INSTALL.md and verify the resolved Tools location before use.');
         if (result.stagingCleanup === 'retained-unknown')
             console.log('Temporary staging cleanup could not be confirmed; unknown leftovers were preserved. See docs/SKILL_INSTALL.md.');
+    }
+    else if (command === 'inject') {
+        const options = parse(args, [...targetFlags, '--css', '--asset', '--token', '--revert', '--out', '--test-environment']);
+        const preview = require('./lib/preview.cjs');
+        console.log(JSON.stringify(await preview.run(options)));
     }
     else if (command === 'audit') {
         const options = parse(args, [...targetFlags, '--mode', '--endpoint', '--scope', '--out', '--input', '--minimum-css-px', '--detached', '--milliseconds', '--observer-instrumentation', '--file', '--test-environment', '--exclusive-metrics', '--plan']);

@@ -107,6 +107,8 @@
     "./build.cts",
     "./check-types.cts",
     "./test/build.test.cts",
-    "../../scripts/lib/bound-page.cts"
+    "../../scripts/lib/bound-page.cts",
+    "../../scripts/lib/local-evidence.cts",
+    "../../scripts/lib/preview.cts"
   ]
 }
