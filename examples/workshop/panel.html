@@ -68,15 +68,18 @@ function render(){
   document.querySelector('#count').textContent=String(State.variables.readings);
 }
 window.SugarCube={
-  version:'neutral-1',Story:{id:'coast-survey'},State,Engine:{show:render,isIdle:()=>true},
+  version:'neutral-1',Story:{id:'coast-survey',has:name=>['Station','North'].includes(name)},State,
+  Engine:{show:render,isIdle:()=>true,play(name){
+    frames.push({title:name,variables:{...State.variables}});
+    render();
+  }},
   Config:{saves:{maxAutoSaves:0,maxSlotSaves:0}},
   Save:{browser:{auto:{isEnabled:()=>false},slot:{isEnabled:()=>false}}}
 };
 document.querySelector('#signal').onclick=()=>console.error('Simulated sensor fault');
 document.querySelector('#add').onclick=()=>{State.variables.readings++;render()};
 document.querySelector('#next').onclick=()=>{
-  frames.push({title:State.passage==='Station'?'North':'Station',variables:{...State.variables}});
-  render();
+  window.SugarCube.Engine.play(State.passage==='Station'?'North':'Station');
 };
 </script>
 </html>

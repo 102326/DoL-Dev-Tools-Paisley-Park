@@ -7,12 +7,14 @@ function handle(){
     version:unknown;Story:{id:string;has?:(name:string)=>boolean};
     State:{passage:string;variables:Record<string,unknown>;marshalForSave():History;unmarshalForSave(value:History):void;
       prng?:{isEnabled?:()=>boolean}};
-    Engine:{isIdle():boolean;show():unknown};
+    Engine:{isIdle():boolean;show():unknown;play?:(name:string)=>unknown};
     Config:{saves:{maxAutoSaves:number;maxSlotSaves:number}};
     Save:{browser:{auto:{isEnabled():boolean};slot:{isEnabled():boolean}}};
   };
   type Marker={secret:string;functions:unknown[];retired:boolean;goalOnly?:boolean;pending?:string};
-  type Input={mode:'freeze'|'inspect'|'restore'|'verify'|'finish';keys:string[];receiptKey:string;linked?:boolean;attempt?:string;
+  type Input={mode:'freeze'|'inspect'|'restore'|'verify'|'finish'|'arm'|'stage';
+    scene?:{passage:string;assignments:{tokens:string[];value:string|number|boolean}[]};
+    keys:string[];receiptKey:string;linked?:boolean;attempt?:string;
     expected?:{state:History;preferences:Record<string,string|null>;passage:string}};
   const host=window as unknown as {SugarCube?:Reader;idb?:{active?:unknown}};
   const key=Symbol.for('gold-experience.star.8.1.document');
@@ -139,12 +141,44 @@ function handle(){
       const observed=capture(sc,input.keys);
       if(observed.status!=='ready')return observed;
       const {State,Engine}=sc;
-      const functions=[sc,sc.Story,State,Engine,State.marshalForSave,State.unmarshalForSave,Engine.show,Engine.isIdle];
-      if(!pin&&input.mode==='freeze'&&!Object.hasOwn(document,key))pin=marker(functions);
+      const functions=[sc,sc.Story,State,Engine,State.marshalForSave,State.unmarshalForSave,Engine.show,Engine.isIdle,Engine.play,sc.Story.has];
+      if(!pin&&(input.mode==='freeze'||input.mode==='arm')&&!Object.hasOwn(document,key))pin=marker(functions);
       if(!pin||pin.retired||pin.functions.length!==functions.length||pin.functions.some((f,i)=>f!==functions[i]))
         return fail('document-changed');
       if(pin.goalOnly&&!input.linked)return fail('goal-required');
       if(input.mode==='freeze'&&input.linked)pin.goalOnly=true;
+      if(input.mode==='arm'||input.mode==='stage'){
+        const scene=input.scene;
+        if(input.linked||pin.pending||!scene||typeof Engine.play!=='function'||typeof sc.Story.has!=='function'||
+           sc.Story.has(scene.passage)!==true)return fail('stage-passage');
+        // Resolve every destination before the first write. No path creation,
+        // implicit type conversion, inherited properties or accessor dispatch.
+        const writes:{parent:object;key:string;value:string|number|boolean}[]=[];
+        for(const [index,{tokens,value}] of scene.assignments.entries()){
+          let parent:unknown=State.variables;
+          for(const token of tokens.slice(0,-1)){
+            if(!parent||typeof parent!=='object')break;
+            parent=Object.getOwnPropertyDescriptor(parent,token)?.value;
+          }
+          const key=tokens.at(-1)!;
+          const d=parent&&typeof parent==='object'?Object.getOwnPropertyDescriptor(parent,key):undefined;
+          if(!d?.enumerable||!d.writable||!('value' in d)||typeof d.value!==typeof value)
+            return {...fail('stage-field'),index};
+          writes.push({parent:parent as object,key,value});
+        }
+        if(input.mode==='stage'){
+          if(!inspected||!input.attempt||observed.signature!==inspected||performance.now()-started>2000||
+             !sameDocument()||pin.retired||pin.pending)return fail('scene-changed');
+          inspected=undefined;
+          pin.pending=input.attempt;
+          try{
+            for(const {parent,key,value} of writes)Object.defineProperty(parent,key,{value});
+            Engine.play(scene.passage);
+            return {status:'dispatched'};
+          }catch{return {status:'unknown'}}
+        }
+        inspected=observed.signature;
+      }
       if(input.mode==='restore'){
         const expected=input.expected;
         if(pin.pending)return fail('jump-pending');

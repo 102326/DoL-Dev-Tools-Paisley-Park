@@ -1,4 +1,4 @@
-// Generated from capsule.cts by TypeScript 6.0.2; source-lf-sha256=cf01d951d3a17f2894978bb4c38ee31d6d0602d681224efa9d7498801aac1814
+// Generated from capsule.cts by TypeScript 6.0.2; source-lf-sha256=c125a3727141b6aa959c3ed4aeb70a1cda6d9b9c76573103cc1334d3aec9500b
 "use strict";
 // This function runs in the bound main world. The page is an authorized
 // rehearsal, not a sandbox. Do not call Save, clear a Store or render on read.
@@ -163,8 +163,8 @@ function handle() {
             if (observed.status !== 'ready')
                 return observed;
             const { State, Engine } = sc;
-            const functions = [sc, sc.Story, State, Engine, State.marshalForSave, State.unmarshalForSave, Engine.show, Engine.isIdle];
-            if (!pin && input.mode === 'freeze' && !Object.hasOwn(document, key))
+            const functions = [sc, sc.Story, State, Engine, State.marshalForSave, State.unmarshalForSave, Engine.show, Engine.isIdle, Engine.play, sc.Story.has];
+            if (!pin && (input.mode === 'freeze' || input.mode === 'arm') && !Object.hasOwn(document, key))
                 pin = marker(functions);
             if (!pin || pin.retired || pin.functions.length !== functions.length || pin.functions.some((f, i) => f !== functions[i]))
                 return fail('document-changed');
@@ -172,6 +172,45 @@ function handle() {
                 return fail('goal-required');
             if (input.mode === 'freeze' && input.linked)
                 pin.goalOnly = true;
+            if (input.mode === 'arm' || input.mode === 'stage') {
+                const scene = input.scene;
+                if (input.linked || pin.pending || !scene || typeof Engine.play !== 'function' || typeof sc.Story.has !== 'function' ||
+                    sc.Story.has(scene.passage) !== true)
+                    return fail('stage-passage');
+                // Resolve every destination before the first write. No path creation,
+                // implicit type conversion, inherited properties or accessor dispatch.
+                const writes = [];
+                for (const [index, { tokens, value }] of scene.assignments.entries()) {
+                    let parent = State.variables;
+                    for (const token of tokens.slice(0, -1)) {
+                        if (!parent || typeof parent !== 'object')
+                            break;
+                        parent = Object.getOwnPropertyDescriptor(parent, token)?.value;
+                    }
+                    const key = tokens.at(-1);
+                    const d = parent && typeof parent === 'object' ? Object.getOwnPropertyDescriptor(parent, key) : undefined;
+                    if (!d?.enumerable || !d.writable || !('value' in d) || typeof d.value !== typeof value)
+                        return { ...fail('stage-field'), index };
+                    writes.push({ parent: parent, key, value });
+                }
+                if (input.mode === 'stage') {
+                    if (!inspected || !input.attempt || observed.signature !== inspected || performance.now() - started > 2000 ||
+                        !sameDocument() || pin.retired || pin.pending)
+                        return fail('scene-changed');
+                    inspected = undefined;
+                    pin.pending = input.attempt;
+                    try {
+                        for (const { parent, key, value } of writes)
+                            Object.defineProperty(parent, key, { value });
+                        Engine.play(scene.passage);
+                        return { status: 'dispatched' };
+                    }
+                    catch {
+                        return { status: 'unknown' };
+                    }
+                }
+                inspected = observed.signature;
+            }
             if (input.mode === 'restore') {
                 const expected = input.expected;
                 if (pin.pending)

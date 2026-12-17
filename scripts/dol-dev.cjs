@@ -1,4 +1,4 @@
-// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=d9b94fa067561bd631fc9ec589ac309c79dd9f4444d046379884b1b601d47146
+// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=d43edc035f269d1fbb04246798dd32e78bf7b9cad5eb283882efff093777cc36
 "use strict";
 const fs = require('node:fs');
 const path = require('node:path');
@@ -63,7 +63,10 @@ const usage = {
     source: `source --root ABS_SOURCE --file QUERY_JSON --out NEW_JSON [--revision REVIEWED_REF]
     Example QUERY_JSON: {"schemaVersion":1,"clues":[{"kind":"selector","value":"#passages"}]}
     Passage/widget/text/selector/event/symbol/path. Partial result exits 2. See schemas/source-find-query-v1.schema.json.`,
-    star: `star freeze (--target TARGET | --goal DIR) --test-environment yes --out NEW_CAPSULE_JSON [--prefs theme,fontScale]
+    star: `star stage --file RECIPE_JSON --target TARGET --out NEW_DIR --test-environment yes [--plan]
+    {"set":{"$readings":41},"passage":"North","expect":{"$readings":41}}
+    Existing scalar fields only. Add --verify-return yes to explicitly render once more. Optional --prefs theme.
+  star freeze (--target TARGET | --goal DIR) --test-environment yes --out NEW_CAPSULE_JSON [--prefs theme,fontScale]
   star jump (--target TARGET | --goal DIR) --test-environment yes --capsule ORIGINAL_JSON --out NEW_DIR
     Same disposable document only. Render once, compare state and text. Unknown is never replayed.
   star watch (--target TARGET | --goal DIR) --test-environment yes --out NEW_DIR [--seconds 60] [--prefs theme,fontScale]
@@ -200,6 +203,12 @@ function errorMessage(value) {
     if (detail)
         return `[${detail.code} stage=${detail.stage}] ${detail.method ? 'method=' + detail.method + '; ' : ''}${detail.field ? 'field=' + detail.field + ': ' : ''}${detail.reason ? 'reason=' + detail.reason + '; ' : ''}${detail.hint}`;
     const known = {
+        STAGE_RECIPE: ['stage.input', 'field=file: use set, passage, expect only. Use bounded scalar path values and review the recipe before running.'],
+        STAGE_FIELD: ['stage.preflight', 'field=set: check the zero-based fieldIndex in manifest.json. Use existing writable data fields of the same type.'],
+        STAGE_PASSAGE: ['stage.preflight', 'field=passage: confirm the exact existing destination, Story.has and Engine.play.'],
+        STAGE_EXPECTATION: ['stage.readback', 'Scene was entered. Inspect metPassage and zero-based failedExpectations. No capsule published. Do not replay.'],
+        STAGE_UNKNOWN: ['stage.enter', 'State may have changed. Inspect intent, the original document and the last confirmed step. No retry.'],
+        STAGE_CAPTURE: ['stage.evidence', 'State may already be established. Check original evidence and output access. Do not repeat entry.'],
         STATE_PATH: ['state.selection', 'field=paths/ignore: choose distinct $variable, .field and [index] paths. Use quoted lists. Text values require --paths.'],
         STATE_UNAVAILABLE: ['state.read', 'No readable SugarCube variable tree. Check the bound document and engine readiness before continuing. Inspect any existing action receipt first.'],
         STATE_MISMATCH: ['state.compare', 'Use intact state.json files from the same document, engine and selection. Check missing capture or changed inputs. Do not replay an action.'],
@@ -331,7 +340,7 @@ async function main(args = process.argv.slice(2)) {
         const body = usage[command];
         if (sub) {
             const names = command === 'host' ? ['start', 'pages', 'bind', 'inspect', 'android'] :
-                command === 'star' ? ['freeze', 'jump', 'watch'] : command === 'play' ? ['observe', 'action', 'journey', 'record', 'matrix', 'start', 'step', ...sessions] : ['share', 'report', 'timeline', 'reference'];
+                command === 'star' ? ['freeze', 'jump', 'watch', 'stage'] : command === 'play' ? ['observe', 'action', 'journey', 'record', 'matrix', 'start', 'step', ...sessions] : ['share', 'report', 'timeline', 'reference'];
             if (!names.includes(sub))
                 throw invalid();
         }
@@ -620,6 +629,11 @@ async function main(args = process.argv.slice(2)) {
         console.log('Skill files installed at ' + result.skillDir + '. Host discovery is not verified; follow docs/SKILL_INSTALL.md and verify the resolved Tools location before use.');
         if (result.stagingCleanup === 'retained-unknown')
             console.log('Temporary staging cleanup could not be confirmed; unknown leftovers were preserved. See docs/SKILL_INSTALL.md.');
+    }
+    else if (command === 'star' && sub === 'stage') {
+        const options = parse(args, [...targetFlags, '--out', '--file', '--plan', '--test-environment', '--prefs', '--verify-return']);
+        const stage = require('./lib/stage.cjs');
+        console.log(JSON.stringify(await stage.run(options)));
     }
     else if (command === 'star' && (sub === 'freeze' || sub === 'jump')) {
         const options = parse(args, [...targetFlags, '--goal', '--out', '--test-environment', sub === 'freeze' ? '--prefs' : '--capsule']);

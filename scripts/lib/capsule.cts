@@ -78,6 +78,14 @@ async function withGoal<T>(o:Options,run:(options:pages.Options,goal?:Goal)=>Pro
 async function checkGoal(owner?:Goal){
   if(owner)try{await owner.check()}catch{throw fail('CAPSULE_GOAL')}
 }
+function seal(page:pages.Page,file:string,observed:ReturnType<typeof checked>,goal:unknown=null){
+  const body={format,schemaVersion:1,id:randomUUID(),createdAt:new Date().toISOString(),
+    host:page.host,documentHash:page.documentHash,requiresPrivacyReview:true,
+    status:'ready' as const,snapshot:observed.snapshot,goal};
+  const capsule=JSON.stringify({...body,seal:signature(observed.secret,body)})+'\n';
+  if(Buffer.byteLength(capsule)>2*1024*1024)throw fail('CAPSULE_LIMIT');
+  return {status:body.status,...local.write(file,capsule)};
+}
 async function freeze(page:pages.Page,file:string,keys:string[],owner?:Goal){
   return handle(page,async call=>{
     const reply=await observation(call,{mode:'freeze',keys,linked:!!owner});
@@ -99,11 +107,7 @@ async function freeze(page:pages.Page,file:string,keys:string[],owner?:Goal){
       const data={...meta,status:'diagnostic' as const,reason,environment:reply.environment};
       return {status:data.status,reason,...local.save(file,data)};
     }
-    const {secret,snapshot}=checked(reply);
-    const body={...meta,status:'ready' as const,snapshot,goal:owner?.binding??null};
-    const capsule=JSON.stringify({...body,seal:signature(secret,body)})+'\n';
-    if(Buffer.byteLength(capsule)>2*1024*1024)throw fail('CAPSULE_LIMIT');
-    return {status:body.status,...local.write(file,capsule)};
+    return seal(page,file,checked(reply),owner?.binding??null);
   });
 }
 function read(file:unknown){
@@ -186,5 +190,5 @@ async function run(o:Options,mode:'freeze'|'jump'){
   return withGoal(o,(options,goal)=>pages.use(options,page=>jump(page,out,stored,goal)));
 }
 
-const capsule={run,freeze,preferences,read,jump,withGoal};
+const capsule={run,freeze,preferences,read,jump,withGoal,handle,observation,checked,seal};
 export = capsule;

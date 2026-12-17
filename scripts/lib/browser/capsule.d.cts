@@ -1,6 +1,13 @@
-// Generated from capsule.cts by TypeScript 6.0.2; source-lf-sha256=cf01d951d3a17f2894978bb4c38ee31d6d0602d681224efa9d7498801aac1814
+// Generated from capsule.cts by TypeScript 6.0.2; source-lf-sha256=c125a3727141b6aa959c3ed4aeb70a1cda6d9b9c76573103cc1334d3aec9500b
 declare function handle(): (input: {
-    mode: "freeze" | "inspect" | "restore" | "verify" | "finish";
+    mode: "freeze" | "inspect" | "restore" | "verify" | "finish" | "arm" | "stage";
+    scene?: {
+        passage: string;
+        assignments: {
+            tokens: string[];
+            value: string | number | boolean;
+        }[];
+    };
     keys: string[];
     receiptKey: string;
     linked?: boolean;
@@ -31,6 +38,23 @@ declare function handle(): (input: {
     };
 } | {
     status: string;
+    snapshot?: undefined;
+    visible?: undefined;
+    secret?: undefined;
+} | {
+    index: number;
+    status: "diagnostic";
+    reason: string;
+    environment: {
+        url: string;
+        viewport: {
+            width: number;
+            height: number;
+            ratio: number;
+        };
+        language: string;
+        dark: boolean;
+    };
     snapshot?: undefined;
     visible?: undefined;
     secret?: undefined;

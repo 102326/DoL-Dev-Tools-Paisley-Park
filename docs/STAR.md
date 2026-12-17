@@ -73,3 +73,28 @@ node scripts/dol-dev.cjs play status --goal DIR --format text
 - 复用原目标、原资源代次、Store、会话、决策、租约和预算。若原任务限定了授权范围，还需包含 `debug`。Android 要在创建原任务时明确给出页面 ID 和已核对的 WebView Socket。待决策以外的阶段、同目标任一未决动作、决策或代次变化都拒绝回场。没有跨 Store 全局锁，普通 Debug 也无法发现所有并行任务，不能换 Store、另开页面或省略 `--goal` 绕过 Unknown。检测到页面已有 GER 回执空间时，独立目标模式拒绝回场。未结束的页面回执也会挡住联动回场，工具不会清除它。
 - 联动回场先持久暂停会话，使旧决策作废、记忆待复核，并预留一次动作预算。它不退还已用预算、不重写支出或截止时间、不结算业务副作用、不恢复旧的决策。状态确认后仍暂停。先检查回执与现场，再显式 `play resume --goal DIR --test-environment yes` 重新观察。新决策需要新胶囊。
 - `play status --goal DIR --format text` 会区分回场已核对、未派发和结果未知。发生 `star-jump-unknown-inspect` 时，原租约内不能抢占或重复回场。进程中断后待原租约届满，检查原状态再决定是否显式接管并获取新观察。超时和新观察都不能证明旧操作未发生。未确认的文档内标记会阻止再次跳转。不要为重试而删数据。
+## 用 JSON 造景
+
+`star stage` 在已审、关闭存档的独占副本上进入一个已知 Passage。只用于独立研发副本。不要接管已有 GER 任务，不要传入正式存档。需要测试真实业务操作时仍走原 Action 或 GER。手工准备的数值不证明曾完成对应业务。
+
+[中性配方](../examples/workshop/station.json)只有三个字段。
+
+```json
+{
+  "set": { "$readings": 41 },
+  "passage": "North",
+  "expect": { "$readings": 41 }
+}
+```
+
+先打开 [Coast survey](#回到刚才的页面)。以下计划命令只读 JSON，执行命令需要同一浏览器的原绑定，两个输出均为新目录。
+
+```sh
+node scripts/dol-dev.cjs star stage --file examples/workshop/station.json --plan --out artifacts/plan
+node scripts/dol-dev.cjs star stage --file examples/workshop/station.json --target "chrome:$HOST_JSON" --test-environment yes --verify-return yes --out artifacts/north
+```
+
+- `passage` 必填。`set` 可省略，表示不预写变量。`expect` 可省略，仍须目标 Passage、引擎、存档保护和可见渲染通过。字段采用[变量路径](STATE_DIFF.md)。每组最多 32 项，只支持有限数字、布尔和短字符串。不执行配方代码，不新增字段、不写访问器、不接受任意对象。不支持修改存档通道或正式账号数据。
+- `set` 是进入场景前的条件，`expect` 是进入后的精确值。引擎执行一次 `Engine.play`。新 Passage 自己加 1 时，输入 99 就要断言 100。场景代码可能改变其他状态，须提前审查。工具不会按期望值再写一次变量。
+- 调用前完整检查目标和全部赋值，复核文档、引擎、存储与状态，再写入。查看 `manifest.json` 的 `fieldIndex` 或 `failedExpectations`，序号按 JSON 中的顺序从零起算。先在本机核对 `intent.json`、`readback.json`。断言失败不提供胶囊。失联或进入后异常会保留未知状态，禁止自动重发。字段写入和引擎执行没有事务回滚保证。
+- 成功时保存同一观察得到的 `capsule.json`，默认 `roundTrip` 为 `not-run`。显式 `--verify-return yes` 还会执行一次普通 `jump` 并独立核对整个回合和显示内容。会重新执行 Passage 代码，只在已审副本使用。`roundTrip: restored` 只证明该次同文档回场。若失败，先看 `return/manifest.json`。换浏览器或文档后复用配方重新验收，不能搬用旧胶囊。

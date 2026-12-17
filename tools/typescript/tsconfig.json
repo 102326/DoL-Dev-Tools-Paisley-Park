@@ -113,6 +113,7 @@
     "../../scripts/lib/contact-sheet.cts",
     "../../scripts/lib/watch.cts",
     "../../scripts/lib/capsule.cts",
-    "../../scripts/lib/state-diff.cts"
+    "../../scripts/lib/state-diff.cts",
+    "../../scripts/lib/stage.cts"
   ]
 }

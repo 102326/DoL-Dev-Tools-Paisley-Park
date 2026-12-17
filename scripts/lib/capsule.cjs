@@ -1,4 +1,4 @@
-// Generated from capsule.cts by TypeScript 6.0.2; source-lf-sha256=0026ec1db35b91470ac5dec5811462acdffde0721a3080b4729bed117db31ad5
+// Generated from capsule.cts by TypeScript 6.0.2; source-lf-sha256=2cf2423f18f85fb065208e1be03222536f2c741aa7bd51231af1957ddc48b42c
 "use strict";
 const promises_1 = require("node:timers/promises");
 const path = require("node:path");
@@ -111,6 +111,15 @@ async function checkGoal(owner) {
             throw fail('CAPSULE_GOAL');
         }
 }
+function seal(page, file, observed, goal = null) {
+    const body = { format, schemaVersion: 1, id: (0, node_crypto_1.randomUUID)(), createdAt: new Date().toISOString(),
+        host: page.host, documentHash: page.documentHash, requiresPrivacyReview: true,
+        status: 'ready', snapshot: observed.snapshot, goal };
+    const capsule = JSON.stringify({ ...body, seal: signature(observed.secret, body) }) + '\n';
+    if (Buffer.byteLength(capsule) > 2 * 1024 * 1024)
+        throw fail('CAPSULE_LIMIT');
+    return { status: body.status, ...local.write(file, capsule) };
+}
 async function freeze(page, file, keys, owner) {
     return handle(page, async (call) => {
         const reply = await observation(call, { mode: 'freeze', keys, linked: !!owner });
@@ -134,12 +143,7 @@ async function freeze(page, file, keys, owner) {
             const data = { ...meta, status: 'diagnostic', reason, environment: reply.environment };
             return { status: data.status, reason, ...local.save(file, data) };
         }
-        const { secret, snapshot } = checked(reply);
-        const body = { ...meta, status: 'ready', snapshot, goal: owner?.binding ?? null };
-        const capsule = JSON.stringify({ ...body, seal: signature(secret, body) }) + '\n';
-        if (Buffer.byteLength(capsule) > 2 * 1024 * 1024)
-            throw fail('CAPSULE_LIMIT');
-        return { status: body.status, ...local.write(file, capsule) };
+        return seal(page, file, checked(reply), owner?.binding ?? null);
     });
 }
 function read(file) {
@@ -246,5 +250,5 @@ async function run(o, mode) {
         throw fail('CAPSULE_GOAL');
     return withGoal(o, (options, goal) => pages.use(options, page => jump(page, out, stored, goal)));
 }
-const capsule = { run, freeze, preferences, read, jump, withGoal };
+const capsule = { run, freeze, preferences, read, jump, withGoal, handle, observation, checked, seal };
 module.exports = capsule;
