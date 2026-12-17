@@ -1,5 +1,7 @@
-// Generated from pc-session.cts by TypeScript 6.0.2; source-lf-sha256=4fa3afc1c69008449fa3189fbb2e7f7095b9ec25636ac6f2b712df1ffbe6e147
+// Generated from pc-session.cts by TypeScript 6.0.2; source-lf-sha256=57ed26ec9ac82fbcd067ccc6af4749769ec8e765e9f55bd1362ba80fc9a80003
 "use strict";
+const state = require("./state-diff.cjs");
+const pagesApi = require("./bound-page.cjs");
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), { createHash, randomUUID } = require('node:crypto');
 const { ChromeHost } = require('./chrome-host.cjs'), { target } = require('./runtime-target.cjs');
@@ -170,6 +172,7 @@ async function capture(options, act = false) {
         if (probe)
             artifact('state-before.json', await host.evaluate(probe));
         if (act) {
+            const baseline = options.stateSelection ? await state.capture(host, pagesApi.digest(r.target), options.stateSelection) : null;
             const before = await beforeAction(host);
             // Durable intent precedes dispatch. Process death here keeps uncertainty, never an instruction to retry.
             report.status = 'dispatching-unknown';
@@ -183,6 +186,13 @@ async function capture(options, act = false) {
             checkpoint();
             if (before.id)
                 await host.send('Runtime.releaseObject', { objectId: before.id });
+            if (baseline) {
+                const next = await state.capture(host, pagesApi.digest(r.target), baseline.selection);
+                const delta = state.compare(baseline, next);
+                artifact('state-diff.json', delta);
+                report.stateDiff = state.summary(delta);
+                checkpoint();
+            }
         }
         artifact('dom.json', await host.evaluate(require('./dom.cjs').expression(scope)));
         artifact('css.json', await host.evaluate(require('./css.cjs').expression(scope)));

@@ -112,6 +112,7 @@
     "../../scripts/lib/preview.cts",
     "../../scripts/lib/contact-sheet.cts",
     "../../scripts/lib/watch.cts",
-    "../../scripts/lib/capsule.cts"
+    "../../scripts/lib/capsule.cts",
+    "../../scripts/lib/state-diff.cts"
   ]
 }

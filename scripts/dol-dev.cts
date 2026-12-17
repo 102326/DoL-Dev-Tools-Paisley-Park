@@ -1,11 +1,12 @@
 // CLI projections remain separate from the lazily loaded production owners.
 interface StatusView {status:string}
 interface TargetView {type?:unknown;id?:unknown;title?:unknown;webSocketDebuggerUrl?:unknown}
-interface Options { [key:string]:unknown; 'target-id'?:string;'webview-socket'?:string;'integration-file'?:string;'authorization-file'?:string;'host-file'?:string; out?:string;file?:string;probe?:string;'test-environment'?:string;scope?:string;endpoint?:string;from?:string;before?:string;after?:string;goal?:string;operation?:string;host?:string;integration?:string;serial?:string;package?:string;input?:string;label?:string;snapshots?:string;mode?:string;region?:string;tolerance?:string;milliseconds?:string;seconds?:string;resume?:string|boolean;deep?:boolean;full?:boolean;plan?:boolean;sensitive?:string|boolean;inspectors?:string|string[];targetId?:string;webviewSocket?:string;testEnvironment?:boolean;exclusiveMetrics?:boolean;webPerformance?:boolean;windowMs?:number;profile?:string;samples?:number;intervalMs?:number;seriesWebview?:boolean;allowHelper?:boolean;timelineMs?:number;observerInstrumentation?:boolean;deepSeconds?:number;bugreport?:boolean;logcatSeconds?:number;recordSeconds?:number;authorization?:unknown }
+interface Options { [key:string]:unknown;paths?:string;ignore?:string;'show-strings'?:string;stateSelection?:state.Selection; 'target-id'?:string;'webview-socket'?:string;'integration-file'?:string;'authorization-file'?:string;'host-file'?:string; out?:string;file?:string;probe?:string;'test-environment'?:string;scope?:string;endpoint?:string;from?:string;before?:string;after?:string;goal?:string;operation?:string;host?:string;integration?:string;serial?:string;package?:string;input?:string;label?:string;snapshots?:string;mode?:string;region?:string;tolerance?:string;milliseconds?:string;seconds?:string;resume?:string|boolean;deep?:boolean;full?:boolean;plan?:boolean;sensitive?:string|boolean;inspectors?:string|string[];targetId?:string;webviewSocket?:string;testEnvironment?:boolean;exclusiveMetrics?:boolean;webPerformance?:boolean;windowMs?:number;profile?:string;samples?:number;intervalMs?:number;seriesWebview?:boolean;allowHelper?:boolean;timelineMs?:number;observerInstrumentation?:boolean;deepSeconds?:number;bugreport?:boolean;logcatSeconds?:number;recordSeconds?:number;authorization?:unknown }
 const fs:typeof import('node:fs') = require('node:fs');
 const path:typeof import('node:path') = require('node:path');
 const { randomUUID, createHash }:typeof import('node:crypto') = require('node:crypto');
 const { evidence } = require('./lib/evidence.cjs') as typeof import('./lib/evidence.cjs');
+import state = require('./lib/state-diff.cjs');
 import pages = require('./lib/bound-page.cjs');
 import pc = require('./lib/pc-session.cjs');
 const dom = require('./lib/dom.cjs') as typeof import('./lib/dom.cjs');
@@ -31,6 +32,8 @@ const usage={
   snapshot: `snapshot --target TARGET --only dom,css,storage,env [--scope SELECTOR] --out NEW_DIR
     Select one or more. Android also supports lifecycle. Scope defaults to body.
     For unassociated read-only CDP replace --target with --endpoint LOCAL_CDP --target-id ID.
+  snapshot --only state --target TARGET --out NEW_DIR [--paths '$money,$kit'] [--ignore '$clock,$kit.tick']
+    Local state.json. Use --show-strings yes only with explicit --paths. Android needs --target-id.
   snapshot --only page --target chrome:HOST_JSON --out NEW_DIR [--scope SELECTOR] [--probe ABS_REVIEWED_JS]
     Local debug view with DOM, CSS, screenshot and events.`,
   evidence: `evidence --target TARGET --out NEW_DIR [--profile standard|capture|performance|series|memory|layout|logcat|record|bugreport]
@@ -48,6 +51,7 @@ const usage={
   evidence timeline --from EVIDENCE_OR_JOURNEY_DIR --out NEW_DIR
   evidence reference --from COMPLETE_DIR --out NEW_DIR [--label SLUG] [--snapshots dom-contract,css-contract,environment,storage]`,
   diff: `diff BEFORE AFTER --out NEW_DIR [--tolerance 8] [--region x,y,width,height]
+    Compare state.json from the same document. Optional --ignore '$clock,$kit.tick' filters subtrees.
     Match two snapshot JSON files, Evidence/Journey directories or PNGs (optional Python + Pillow).
     Check scope, incomplete fields and comparable counts. File changes alone do not prove a fix.`,
   audit: `audit --mode selector-health|accessibility|overlays|scroll|ownership|hitboxes --target TARGET --scope SELECTOR --out NEW_JSON
@@ -74,6 +78,8 @@ const usage={
   project: 'project resume --receipt . [--format text]   (read-only). See project --help for build and verification.',
   play: `play observe --target TARGET --out NEW_DIR [--gameplay yes] [--shop yes]
   play action | journey --file REVIEWED_JSON --target TARGET --out NEW_DIR --test-environment yes [--plan]
+    Optional --state-diff yes [--paths '$money,$kit'] [--ignore '$clock'] [--show-strings yes]
+    Net state changes for bound web actions. Review coverage in state-diff.json or step-N-state-diff.json.
     Chrome single actions include diff.json. Optional --scope SELECTOR and --probe ABS_REVIEWED_JS.
     Android protected steps use --authorization-file SCOPE_JSON --store ORIGINAL_SQLITE. No automatic replay.
   play record --target TARGET --scope SELECTOR --milliseconds 1000 --out NEW_JSON
@@ -167,6 +173,11 @@ function errorMessage(value:unknown) {
   const detail = (require('./lib/diagnostics.cjs') as typeof import('./lib/diagnostics.cjs')).describe(error);
   if (detail) return `[${detail.code} stage=${detail.stage}] ${detail.method?'method='+detail.method+'; ':''}${detail.field?'field='+detail.field+': ':''}${detail.reason?'reason='+detail.reason+'; ':''}${detail.hint}`;
   const known:Record<string,[string,string]>={
+    STATE_PATH:['state.selection','field=paths/ignore: choose distinct $variable, .field and [index] paths. Use quoted lists. Text values require --paths.'],
+    STATE_UNAVAILABLE:['state.read','No readable SugarCube variable tree. Check the bound document and engine readiness before continuing. Inspect any existing action receipt first.'],
+    STATE_MISMATCH:['state.compare','Use intact state.json files from the same document, engine and selection. Check missing capture or changed inputs. Do not replay an action.'],
+    STATE_INCOMPLETE:['state.coverage','Review omitted paths, the observation limit and acknowledged actions. Narrow --paths. Do not replay.'],
+    STATE_TARGET:['state.target','Use bound web actions with --target. Android also requires the precise --target-id.'],
     CAPSULE_GOAL:['star.goal','field=goal: Use the original idle decision with debug authority, no pending effects and a live lease. Check play status and preserve the original Store. Do not combine --goal and --target.'],
     CAPSULE_PREFERENCES:['star.preferences','field=prefs: Select distinct UI keys from theme,fontScale,fontSize,uiTheme,uiScale,colorScheme,highContrast,reducedMotion.'],
     CAPSULE_INPUT:['star.input','field=capsule: Use an original local 8.1 capsule up to 2 MiB.'],
@@ -357,7 +368,7 @@ async function main(args:string[] = process.argv.slice(2)) {
   }else if(command==='snapshot'||(command==='evidence'&&!sub)){
     const profiles=['standard','capture','performance','series','memory','layout','logcat','record','bugreport'];
     const shared=[...targetFlags,'--out','--scope'];
-    const options=parse(args,command==='snapshot'?[...shared,'--only','--endpoint','--probe']:[
+    const options=parse(args,command==='snapshot'?[...shared,'--only','--endpoint','--probe','--paths','--ignore','--show-strings']:[
       ...shared,'--profile','--include','--window-ms','--integration','--integration-file','--logcat-seconds','--record-seconds',
       '--repro','--full','--sensitive','--css','--environment','--timeline-ms','--observer-instrumentation','--inspectors',
       '--storage','--layout','--allow-helper','--processes','--lifecycle','--web-performance','--deep','--seconds','--samples','--interval-ms','--webview'
@@ -367,6 +378,12 @@ async function main(args:string[] = process.argv.slice(2)) {
     if(options.out&&fs.existsSync(options.out))throw invalid('OUTPUT_EXISTS');
     if(!options.out)throw invalid();
     if(!options.host&&!options.serial&&options.endpoint===undefined||options.host==='chrome'&&options['target-id']!==undefined)throw invalid('INVALID_TARGET');
+    if(command==='snapshot'&&options.only==='state'){
+      if(options.probe!==undefined||options.scope!==undefined||options.endpoint!==undefined)throw invalid('INVALID_TARGET');
+      const result=await state.snapshot(options,options.out,state.selection(options));
+      console.log(JSON.stringify(result));if(!result.complete)process.exitCode=2;return;
+    }
+    if(options.ignore!==undefined||options.paths!==undefined||options['show-strings']!==undefined)throw invalid();
     if(command==='snapshot'&&options.only==='page'){
       if(options.host!=='chrome'||options['target-id']||options.endpoint)throw invalid('INVALID_TARGET');
       const report=await pc.capture(options);
@@ -519,14 +536,18 @@ async function main(args:string[] = process.argv.slice(2)) {
     write(options.out,'bounded WebView manual recorder; native actions and input content omitted',{recording:data,candidate:recorder.candidate(data,options.scope as string)});
     console.log('Review-required candidates saved; input placeholders cannot be executed as Journey steps.');if((data as {cleanupConflicts:number}).cleanupConflicts>0)process.exitCode=1;
   } else if (command==='play'&&(sub==='action'||sub==='journey')) {
-    const options=parse(args,['--file','--target','--probe','--scope','--out','--plan','--authorization-file','--store','--test-environment','--target-id','--webview-socket']);
+    const options=parse(args,['--file','--target','--probe','--scope','--out','--plan','--state-diff','--paths','--ignore','--show-strings','--authorization-file','--store','--test-environment','--target-id','--webview-socket']);
     if(options.host!==undefined&&options.host!=='chrome'||options.host===undefined&&options['host-file']!==undefined)throw Error('Invalid host options');
     if(!options.file || options['test-environment']!==undefined && options['test-environment']!=='yes')throw Error('Invalid execution options');
     options.testEnvironment=options['test-environment']==='yes';options.targetId=options['target-id'];options.webviewSocket=options['webview-socket'];
+    if(options['state-diff']==='yes')options.stateSelection=state.selection(options);
+    else if(['state-diff','paths','ignore','show-strings'].some(key=>options[key]!==undefined))throw invalid();
     if(options.host==='chrome'&&sub==='action'&&!options.plan){
       if(options['authorization-file']||options.store||options.targetId||options.webviewSocket)throw invalid('INVALID_TARGET');
       const report=await pc.capture(options,true);
-      console.log(JSON.stringify({status:report.status,businessOutcome:report.businessOutcome,automaticReplay:false,diff:report.diff}));return;
+      console.log(JSON.stringify({status:report.status,businessOutcome:report.businessOutcome,automaticReplay:false,diff:report.diff,stateDiff:report.stateDiff}));
+      if(report.stateDiff&&!report.stateDiff.complete)process.exitCode=2;
+      return;
     }
     if(options.probe!==undefined||options.scope!==undefined)throw invalid();
     if(options['authorization-file']){if(fs.statSync(options['authorization-file']).size>8192)throw Error('Oversized authorization scope');options.authorization=JSON.parse(fs.readFileSync(options['authorization-file'],'utf8'));if(!(require('./lib/game-scope.cjs') as typeof import('./lib/game-scope.cjs')).validate(options.authorization))throw Error('Invalid host-granted authorization scope')}
@@ -568,7 +589,7 @@ async function main(args:string[] = process.argv.slice(2)) {
     console.log(`Local ${command} ${result.status}; no upload or automatic compatibility verdict.`);if(result.status!=='complete')process.exitCode=1;
   }else if(command==='diff'){
     const before=args.shift(),after=args.shift();
-    const options=parse(args,['--out','--tolerance','--region']);
+    const options=parse(args,['--out','--tolerance','--region','--ignore']);
     if(!before||!after||!options.out||before.startsWith('--')||after.startsWith('--'))throw invalid();
     if(options.tolerance!==undefined&&!/^(?:\d{1,2}|1\d\d|2[0-4]\d|25[0-5])$/.test(options.tolerance)||
        options.region!==undefined&&!/^\d+,\d+,[1-9]\d*,[1-9]\d*$/.test(options.region))throw invalid();
@@ -576,6 +597,13 @@ async function main(args:string[] = process.argv.slice(2)) {
     const left=identify(before),right=identify(after);
     if(left.type!==right.type)throw invalid('DIFF_INPUT_MISMATCH');
     if(left.type!=='png'&&(options.tolerance!==undefined||options.region!==undefined))throw invalid();
+    if(left.type==='SugarCube state'){
+      const result=state.compare(left.value,right.value,options.ignore);
+      const local=require('./lib/local-evidence.cjs') as typeof import('./lib/local-evidence.cjs');
+      local.directory(options.out);local.save(path.join(options.out,'diff.json'),result);
+      console.log(JSON.stringify(state.summary(result)));if(!result.complete)process.exitCode=2;return;
+    }
+    if(options.ignore!==undefined)throw invalid();
     if(left.type==='directory'){
       const result=(require('./lib/evidence-tools.cjs') as typeof import('./lib/evidence-tools.cjs')).compare(before,after,options.out);
       console.log('Local comparison '+result.status+'. No automatic compatibility verdict.');
@@ -617,9 +645,11 @@ function identify(file:string):{type:string;value?:{incidentId?:unknown}}{
   const header=Buffer.alloc(8),fd=fs.openSync(file,'r');
   try{fs.readSync(fd,header,0,8,0)}finally{fs.closeSync(fd)}
   if(header.toString('hex')==='89504e470d0a1a0a')return {type:'png'};
-  if(stat.size>1024*1024)throw invalid('DIFF_INPUT_MISMATCH');
+  if(stat.size>8*1024*1024)throw invalid('DIFF_INPUT_MISMATCH');
   try{
     const value=JSON.parse(fs.readFileSync(file,'utf8'));
+    if(value?.source==='SugarCube state')return {type:value.source,value};
+    if(stat.size>1024*1024)throw invalid('DIFF_INPUT_MISMATCH');
     const data=value?.data??value;
     if(data?.schemaVersion===1&&['DOM','CSS','storage','Android lifecycle','Environment','Chrome environment'].includes(data.source))
       return {type:data.source,value};

@@ -1,0 +1,67 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
+const {browser,options,json,example}=require('./owned-chrome.cjs');
+const html=fs.readFileSync(example('panel.html'),'utf8');
+const setup=`(()=>{
+ const v=SugarCube.State.variables;
+ v.kit={part:Array.from({length:1500},(_,i)=>({sku:i,level:7})),flag:true};
+ v.clock=1;v.clockwise=2;v.money=1000;
+ let n=0;const btn=document.querySelector('#signal');btn.onclick=null;
+ btn.addEventListener('click',()=>{n++;v.kit.part[1499].level++;delete v.kit.flag;v.kit.badge=14;v.clock++;v.clockwise++;v.money-=10});
+ window.numberOfClicks=()=>n;return true;
+})()`;
+test('state CLI sees nested writes in 3001 leaves, compares two exports, discloses filters, refuses substitution',options,async t=>{
+  const f=await browser(t,html);
+  await f.evaluate(setup);
+  const snap=name=>f.run(['snapshot','--only','state',...f.target,'--out',f.file(name)]);
+  snap('a');
+  const act=f.write('click.json',{type:'web-click',selector:'#signal'});
+  const res=f.run(['play','action',...f.isolated,'--file',act,'--out',f.file('click'),'--state-diff','yes','--ignore','$clock']);
+  const changes=json(f.file('click','state-diff.json'));
+  assert.equal(changes.complete,true);
+  assert.equal(JSON.parse(res.stdout).stateDiff.changed,5);
+  assert.equal(changes.before.ignored,1);
+  assert.ok(changes.compared>3000);
+  assert.deepEqual(changes.changes.map(x=>x.path).sort(),['$clockwise','$kit.badge','$kit.flag','$kit.part[1499].level','$money']);
+  assert.equal(json(f.file('click','manifest.json')).businessOutcome,'not-inferred');
+  assert.equal(fs.existsSync(f.file('click','state-before.json')),false);
+  snap('b');
+  const compare=['diff',f.file('a','state.json'),f.file('b','state.json')];
+  f.run([...compare,'--out',f.file('all')]);
+  assert.equal(json(f.file('all','diff.json')).changed,6);
+  f.run([...compare,'--ignore','$clock','--out',f.file('picked')]);
+  const report=json(f.file('picked','diff.json'));
+  assert.equal(report.ignoredChanges,1);assert.deepEqual(report.changes,changes.changes);
+  assert.match(f.run([...compare,'--out',f.file('all')],1).stderr,/OUTPUT_EXISTS/);
+  const bad=json(f.file('a','state.json'));bad.rows.pop();
+  assert.match(f.run(['diff',f.write('bad.json',bad),f.file('b','state.json'),'--out',f.file('wrong')],1).stderr,/STATE_MISMATCH/);
+  assert.equal(fs.existsSync(f.file('wrong')),false);
+  assert.equal(await f.evaluate('numberOfClicks()'),1);
+});
+test('state gaps stay partial, explicitly narrowed paths work, per-step Journey stops after incomplete evidence',options,async t=>{
+  const f=await browser(t,html);
+  await f.evaluate(setup);
+  await f.evaluate(`(()=>{const v=SugarCube.State.variables;v.kit.loop=v.kit;v.privateToken='PRIVATE_TEST';return true})()`);
+  const r=f.run(['snapshot','--only','state',...f.target,'--out',f.file('partial')],2);
+  assert.equal(JSON.parse(r.stdout).complete,false);
+  const partial=json(f.file('partial','state.json'));
+  assert.ok(partial.gaps.some(g=>g.reason==='cycle'));
+  assert.doesNotMatch(JSON.stringify(partial),/privateToken|PRIVATE_TEST/);
+  const file=f.write('steps.json',{schemaVersion:1,steps:[{type:'web-click',selector:'#signal'},{type:'web-click',selector:'#signal'}]});
+  const base=['play','journey',...f.isolated,'--file',file,'--state-diff','yes'];
+  f.run([...base,'--out',f.file('stopped')],1);
+  assert.equal(await f.evaluate('numberOfClicks()'),1);
+  const stopped=json(f.file('stopped','manifest.json'));
+  assert.equal(stopped.status,'partial');assert.match(stopped.steps[0].outcome,/acknowledged/);
+  f.run([...base,'--paths','$money,$kit.part[1499].level','--out',f.file('verified')]);
+  assert.equal(await f.evaluate('numberOfClicks()'),3);
+  for(let i=0;i<2;i++)assert.equal(json(f.file('verified','step-'+i+'-state-diff.json')).changed,2);
+});
+test('missing state cannot dispatch a requested state-dependent action',options,async t=>{
+  const f=await browser(t,'<button id="plain" onclick="window.clicks++">Test</button><script>window.clicks=0</script>');
+  const r=f.run(['play','action',...f.isolated,'--file',f.write('a.json',{type:'web-click',selector:'#plain'}),
+    '--state-diff','yes','--out',f.file('absent')],1);
+  assert.match(r.stderr,/STATE_UNAVAILABLE/);
+  assert.equal(json(f.file('absent','manifest.json')).status,'not-dispatched');
+  assert.equal(await f.evaluate('clicks'),0);
+});

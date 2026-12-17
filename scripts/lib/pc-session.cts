@@ -1,9 +1,11 @@
+import state = require('./state-diff.cjs');
+import pagesApi = require('./bound-page.cjs');
 import type targetsType from './runtime-target.cjs';
 declare namespace pcSession {
  interface DiffSummary {file:'diff.json';status:'observed'|'unavailable';warnings:string[];changedVariables:number|null}
  interface OwnedRecord {format:'paisley-owned-chrome';version:1;profilePath:string;executable:string;resourceDigest:string;target:targetsType.Chrome&{document:targetsType.Document};[key:string]:unknown}
- interface Options {out?:string;file?:string;chrome?:string;mode?:string;port?:string;resources?:string;scope?:string;probe?:string;'host-file'?:string;'resume-from'?:string;'allow-resource-update'?:string;'test-environment'?:string;[key:string]:unknown}
- interface CaptureReport {schemaVersion:number;incidentId:string;capturedAt:string;status:'not-dispatched'|'dispatching-unknown'|'dispatch-acknowledged'|'observed'|'failed';identity:unknown;action:unknown;businessOutcome:'not-inferred';automaticReplay:false;remoteCancellationGuaranteed:false;probeSha256?:string;artifacts:{file:string;sha256:string}[];diff?:DiffSummary;privacy:string;failure?:{code:string;cause:string}}
+ interface Options {stateSelection?:state.Selection;out?:string;file?:string;chrome?:string;mode?:string;port?:string;resources?:string;scope?:string;probe?:string;'host-file'?:string;'resume-from'?:string;'allow-resource-update'?:string;'test-environment'?:string;[key:string]:unknown}
+ interface CaptureReport {schemaVersion:number;incidentId:string;capturedAt:string;status:'not-dispatched'|'dispatching-unknown'|'dispatch-acknowledged'|'observed'|'failed';identity:unknown;action:unknown;businessOutcome:'not-inferred';automaticReplay:false;remoteCancellationGuaranteed:false;probeSha256?:string;artifacts:{file:string;sha256:string}[];diff?:DiffSummary;stateDiff?:ReturnType<typeof state.summary>;privacy:string;failure?:{code:string;cause:string}}
 }
 'use strict';
 const fs:typeof import('node:fs')=require('node:fs'),path:typeof import('node:path')=require('node:path'),{createHash,randomUUID}:typeof import('node:crypto')=require('node:crypto');
@@ -96,6 +98,7 @@ async function capture(options:pcSession.Options,act=false){
   host=await new ChromeHost(r.target).open();
   if(probe)artifact('state-before.json',await host.evaluate(probe));
   if(act){
+   const baseline=options.stateSelection?await state.capture(host,pagesApi.digest(r.target),options.stateSelection):null;
    const before=await beforeAction(host);
    // Durable intent precedes dispatch. Process death here keeps uncertainty, never an instruction to retry.
    report.status='dispatching-unknown';checkpoint();
@@ -104,6 +107,11 @@ async function capture(options:pcSession.Options,act=false){
    const {summary,detail}=await afterAction(host,before);
    artifact(summary.file,detail);report.diff=summary;checkpoint();
    if(before.id)await host.send('Runtime.releaseObject',{objectId:before.id});
+   if(baseline){
+     const next=await state.capture(host,pagesApi.digest(r.target),baseline.selection);
+     const delta=state.compare(baseline,next);
+     artifact('state-diff.json',delta);report.stateDiff=state.summary(delta);checkpoint();
+   }
   }
   artifact('dom.json',await host.evaluate((require('./dom.cjs') as typeof import('./dom.cjs')).expression(scope)));
   artifact('css.json',await host.evaluate((require('./css.cjs') as typeof import('./css.cjs')).expression(scope)));

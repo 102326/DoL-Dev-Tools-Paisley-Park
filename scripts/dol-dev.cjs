@@ -1,9 +1,10 @@
-// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=d2d55d17cb3e9d9ac82a9b1b4a351d579baed10cec0eb6eb0bc7f165234d6a7d
+// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=d9b94fa067561bd631fc9ec589ac309c79dd9f4444d046379884b1b601d47146
 "use strict";
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID, createHash } = require('node:crypto');
 const { evidence } = require('./lib/evidence.cjs');
+const state = require("./lib/state-diff.cjs");
 const pages = require("./lib/bound-page.cjs");
 const pc = require("./lib/pc-session.cjs");
 const dom = require('./lib/dom.cjs');
@@ -29,6 +30,8 @@ const usage = {
     snapshot: `snapshot --target TARGET --only dom,css,storage,env [--scope SELECTOR] --out NEW_DIR
     Select one or more. Android also supports lifecycle. Scope defaults to body.
     For unassociated read-only CDP replace --target with --endpoint LOCAL_CDP --target-id ID.
+  snapshot --only state --target TARGET --out NEW_DIR [--paths '$money,$kit'] [--ignore '$clock,$kit.tick']
+    Local state.json. Use --show-strings yes only with explicit --paths. Android needs --target-id.
   snapshot --only page --target chrome:HOST_JSON --out NEW_DIR [--scope SELECTOR] [--probe ABS_REVIEWED_JS]
     Local debug view with DOM, CSS, screenshot and events.`,
     evidence: `evidence --target TARGET --out NEW_DIR [--profile standard|capture|performance|series|memory|layout|logcat|record|bugreport]
@@ -46,6 +49,7 @@ const usage = {
   evidence timeline --from EVIDENCE_OR_JOURNEY_DIR --out NEW_DIR
   evidence reference --from COMPLETE_DIR --out NEW_DIR [--label SLUG] [--snapshots dom-contract,css-contract,environment,storage]`,
     diff: `diff BEFORE AFTER --out NEW_DIR [--tolerance 8] [--region x,y,width,height]
+    Compare state.json from the same document. Optional --ignore '$clock,$kit.tick' filters subtrees.
     Match two snapshot JSON files, Evidence/Journey directories or PNGs (optional Python + Pillow).
     Check scope, incomplete fields and comparable counts. File changes alone do not prove a fix.`,
     audit: `audit --mode selector-health|accessibility|overlays|scroll|ownership|hitboxes --target TARGET --scope SELECTOR --out NEW_JSON
@@ -72,6 +76,8 @@ const usage = {
     project: 'project resume --receipt . [--format text]   (read-only). See project --help for build and verification.',
     play: `play observe --target TARGET --out NEW_DIR [--gameplay yes] [--shop yes]
   play action | journey --file REVIEWED_JSON --target TARGET --out NEW_DIR --test-environment yes [--plan]
+    Optional --state-diff yes [--paths '$money,$kit'] [--ignore '$clock'] [--show-strings yes]
+    Net state changes for bound web actions. Review coverage in state-diff.json or step-N-state-diff.json.
     Chrome single actions include diff.json. Optional --scope SELECTOR and --probe ABS_REVIEWED_JS.
     Android protected steps use --authorization-file SCOPE_JSON --store ORIGINAL_SQLITE. No automatic replay.
   play record --target TARGET --scope SELECTOR --milliseconds 1000 --out NEW_JSON
@@ -194,6 +200,11 @@ function errorMessage(value) {
     if (detail)
         return `[${detail.code} stage=${detail.stage}] ${detail.method ? 'method=' + detail.method + '; ' : ''}${detail.field ? 'field=' + detail.field + ': ' : ''}${detail.reason ? 'reason=' + detail.reason + '; ' : ''}${detail.hint}`;
     const known = {
+        STATE_PATH: ['state.selection', 'field=paths/ignore: choose distinct $variable, .field and [index] paths. Use quoted lists. Text values require --paths.'],
+        STATE_UNAVAILABLE: ['state.read', 'No readable SugarCube variable tree. Check the bound document and engine readiness before continuing. Inspect any existing action receipt first.'],
+        STATE_MISMATCH: ['state.compare', 'Use intact state.json files from the same document, engine and selection. Check missing capture or changed inputs. Do not replay an action.'],
+        STATE_INCOMPLETE: ['state.coverage', 'Review omitted paths, the observation limit and acknowledged actions. Narrow --paths. Do not replay.'],
+        STATE_TARGET: ['state.target', 'Use bound web actions with --target. Android also requires the precise --target-id.'],
         CAPSULE_GOAL: ['star.goal', 'field=goal: Use the original idle decision with debug authority, no pending effects and a live lease. Check play status and preserve the original Store. Do not combine --goal and --target.'],
         CAPSULE_PREFERENCES: ['star.preferences', 'field=prefs: Select distinct UI keys from theme,fontScale,fontSize,uiTheme,uiScale,colorScheme,highContrast,reducedMotion.'],
         CAPSULE_INPUT: ['star.input', 'field=capsule: Use an original local 8.1 capsule up to 2 MiB.'],
@@ -462,7 +473,7 @@ async function main(args = process.argv.slice(2)) {
     else if (command === 'snapshot' || (command === 'evidence' && !sub)) {
         const profiles = ['standard', 'capture', 'performance', 'series', 'memory', 'layout', 'logcat', 'record', 'bugreport'];
         const shared = [...targetFlags, '--out', '--scope'];
-        const options = parse(args, command === 'snapshot' ? [...shared, '--only', '--endpoint', '--probe'] : [
+        const options = parse(args, command === 'snapshot' ? [...shared, '--only', '--endpoint', '--probe', '--paths', '--ignore', '--show-strings'] : [
             ...shared, '--profile', '--include', '--window-ms', '--integration', '--integration-file', '--logcat-seconds', '--record-seconds',
             '--repro', '--full', '--sensitive', '--css', '--environment', '--timeline-ms', '--observer-instrumentation', '--inspectors',
             '--storage', '--layout', '--allow-helper', '--processes', '--lifecycle', '--web-performance', '--deep', '--seconds', '--samples', '--interval-ms', '--webview'
@@ -476,6 +487,17 @@ async function main(args = process.argv.slice(2)) {
             throw invalid();
         if (!options.host && !options.serial && options.endpoint === undefined || options.host === 'chrome' && options['target-id'] !== undefined)
             throw invalid('INVALID_TARGET');
+        if (command === 'snapshot' && options.only === 'state') {
+            if (options.probe !== undefined || options.scope !== undefined || options.endpoint !== undefined)
+                throw invalid('INVALID_TARGET');
+            const result = await state.snapshot(options, options.out, state.selection(options));
+            console.log(JSON.stringify(result));
+            if (!result.complete)
+                process.exitCode = 2;
+            return;
+        }
+        if (options.ignore !== undefined || options.paths !== undefined || options['show-strings'] !== undefined)
+            throw invalid();
         if (command === 'snapshot' && options.only === 'page') {
             if (options.host !== 'chrome' || options['target-id'] || options.endpoint)
                 throw invalid('INVALID_TARGET');
@@ -706,7 +728,7 @@ async function main(args = process.argv.slice(2)) {
             process.exitCode = 1;
     }
     else if (command === 'play' && (sub === 'action' || sub === 'journey')) {
-        const options = parse(args, ['--file', '--target', '--probe', '--scope', '--out', '--plan', '--authorization-file', '--store', '--test-environment', '--target-id', '--webview-socket']);
+        const options = parse(args, ['--file', '--target', '--probe', '--scope', '--out', '--plan', '--state-diff', '--paths', '--ignore', '--show-strings', '--authorization-file', '--store', '--test-environment', '--target-id', '--webview-socket']);
         if (options.host !== undefined && options.host !== 'chrome' || options.host === undefined && options['host-file'] !== undefined)
             throw Error('Invalid host options');
         if (!options.file || options['test-environment'] !== undefined && options['test-environment'] !== 'yes')
@@ -714,11 +736,17 @@ async function main(args = process.argv.slice(2)) {
         options.testEnvironment = options['test-environment'] === 'yes';
         options.targetId = options['target-id'];
         options.webviewSocket = options['webview-socket'];
+        if (options['state-diff'] === 'yes')
+            options.stateSelection = state.selection(options);
+        else if (['state-diff', 'paths', 'ignore', 'show-strings'].some(key => options[key] !== undefined))
+            throw invalid();
         if (options.host === 'chrome' && sub === 'action' && !options.plan) {
             if (options['authorization-file'] || options.store || options.targetId || options.webviewSocket)
                 throw invalid('INVALID_TARGET');
             const report = await pc.capture(options, true);
-            console.log(JSON.stringify({ status: report.status, businessOutcome: report.businessOutcome, automaticReplay: false, diff: report.diff }));
+            console.log(JSON.stringify({ status: report.status, businessOutcome: report.businessOutcome, automaticReplay: false, diff: report.diff, stateDiff: report.stateDiff }));
+            if (report.stateDiff && !report.stateDiff.complete)
+                process.exitCode = 2;
             return;
         }
         if (options.probe !== undefined || options.scope !== undefined)
@@ -789,7 +817,7 @@ async function main(args = process.argv.slice(2)) {
     }
     else if (command === 'diff') {
         const before = args.shift(), after = args.shift();
-        const options = parse(args, ['--out', '--tolerance', '--region']);
+        const options = parse(args, ['--out', '--tolerance', '--region', '--ignore']);
         if (!before || !after || !options.out || before.startsWith('--') || after.startsWith('--'))
             throw invalid();
         if (options.tolerance !== undefined && !/^(?:\d{1,2}|1\d\d|2[0-4]\d|25[0-5])$/.test(options.tolerance) ||
@@ -801,6 +829,18 @@ async function main(args = process.argv.slice(2)) {
         if (left.type !== right.type)
             throw invalid('DIFF_INPUT_MISMATCH');
         if (left.type !== 'png' && (options.tolerance !== undefined || options.region !== undefined))
+            throw invalid();
+        if (left.type === 'SugarCube state') {
+            const result = state.compare(left.value, right.value, options.ignore);
+            const local = require('./lib/local-evidence.cjs');
+            local.directory(options.out);
+            local.save(path.join(options.out, 'diff.json'), result);
+            console.log(JSON.stringify(state.summary(result)));
+            if (!result.complete)
+                process.exitCode = 2;
+            return;
+        }
+        if (options.ignore !== undefined)
             throw invalid();
         if (left.type === 'directory') {
             const result = require('./lib/evidence-tools.cjs').compare(before, after, options.out);
@@ -860,10 +900,14 @@ function identify(file) {
     }
     if (header.toString('hex') === '89504e470d0a1a0a')
         return { type: 'png' };
-    if (stat.size > 1024 * 1024)
+    if (stat.size > 8 * 1024 * 1024)
         throw invalid('DIFF_INPUT_MISMATCH');
     try {
         const value = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (value?.source === 'SugarCube state')
+            return { type: value.source, value };
+        if (stat.size > 1024 * 1024)
+            throw invalid('DIFF_INPUT_MISMATCH');
         const data = value?.data ?? value;
         if (data?.schemaVersion === 1 && ['DOM', 'CSS', 'storage', 'Android lifecycle', 'Environment', 'Chrome environment'].includes(data.source))
             return { type: data.source, value };

@@ -1,5 +1,8 @@
-// Generated from journey.cts by TypeScript 6.0.2; source-lf-sha256=6f81507963561e28879f34ccf7b28ace09d984924b59868a10ac64d6215fc38f
+// Generated from journey.cts by TypeScript 6.0.2; source-lf-sha256=28571c23163bc4ba29dc70aaf7749e4e9256ad5c2af553b84ce92284d16e4de8
 "use strict";
+const state = require("./state-diff.cjs");
+const pages = require("./bound-page.cjs");
+const local = require("./local-evidence.cjs");
 const { waitProbe } = require('./browser/journey-wait.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -77,6 +80,9 @@ async function run(options, loaded, overrides = {}) {
         || !options.out || options.targetId !== undefined && !/^[A-Za-z0-9._:-]{1,128}$/.test(options.targetId)
         || options.webviewSocket !== undefined && !/^(?:browser_)?webview_devtools_remote_[0-9]+$/.test(options.webviewSocket))
         throw Error('Explicit valid target/output required');
+    if (options.stateSelection && (options.host !== 'chrome' && !options.targetId || !plan.steps.some(s => s.type.startsWith('web-')) ||
+        plan.steps.some(s => !s.type.startsWith('web-') && s.type !== 'wait' && s.type !== 'checkpoint')))
+        throw local.fail('STATE_TARGET');
     if (!options.plan && options.testEnvironment !== true)
         throw Error('Execution requires explicit test environment');
     const output = path.resolve(options.out);
@@ -97,6 +103,8 @@ async function run(options, loaded, overrides = {}) {
             ...(s.capture.includes('timeline') ? { timelineMs: s.timelineMs, observerInstrumentation: s.observerInstrumentation === true } : {}) } : action.summary(s);
     if (options.plan) {
         report.steps = plan.steps.map(s => ({ ...summarize(s), status: 'planned', targetCheck: 'revalidated at execution; future selectors may not exist yet' }));
+        if (options.stateSelection)
+            report.stateDiff = 'web steps; selected state before dispatch and after acknowledgement';
         report.status = 'planned';
         report.captureEnd = new Date().toISOString();
         checkpoint();
@@ -213,12 +221,28 @@ async function run(options, loaded, overrides = {}) {
                     ctx.recordResource = (value) => { entry.artifacts ??= []; entry.artifacts.push(save('resource-' + index + '-' + entry.artifacts.length, 'native App data generation proof', value)); };
                     if (['launch', 'restart', 'data-reset'].includes(step.type))
                         await ctx.closeTransport();
-                    if (options.host === 'chrome') {
+                    async function observeState() {
+                        const client = await ctx.ensureWebview();
+                        return state.capture(client, pages.documentHash(ctx), options.stateSelection);
+                    }
+                    const baseline = options.stateSelection ? await observeState() : null;
+                    if (options.host === 'chrome' || baseline) {
                         entry.outcome = 'unknown; side effect may have occurred';
                         checkpoint();
                     }
                     await (overrides.executeAction || action.execute)(ctx, step);
-                    if (options.host === 'chrome')
+                    if (baseline) {
+                        entry.outcome = 'dispatch acknowledged; state verification pending';
+                        checkpoint();
+                        const delta = state.compare(baseline, await observeState());
+                        entry.stateDiff = state.summary(delta);
+                        entry.artifacts = [local.save(path.join(output, 'step-' + index + '-state-diff.json'), delta)];
+                        if (!delta.complete) {
+                            entry.outcome = 'dispatch acknowledged; state coverage partial';
+                            throw local.fail('STATE_INCOMPLETE');
+                        }
+                    }
+                    if (options.host === 'chrome' || baseline)
                         delete entry.outcome;
                 }
                 assertActive();
@@ -233,7 +257,9 @@ async function run(options, loaded, overrides = {}) {
                     entry.diagnostic = detail;
                 if (options.host === 'chrome' && !ctx.actionDispatched)
                     delete entry.outcome;
-                if (error?.notDispatched === true)
+                if (options.stateSelection && entry.outcome?.startsWith('dispatch acknowledged'))
+                    entry.outcome = 'dispatch acknowledged; inspect incomplete state evidence';
+                else if (error?.notDispatched === true)
                     entry.outcome = 'not dispatched; guard rejection acknowledged';
                 else if (ctx.actionDispatched)
                     entry.outcome = 'unknown; side effect may have occurred';

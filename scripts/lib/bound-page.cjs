@@ -1,10 +1,18 @@
-// Generated from bound-page.cts by TypeScript 6.0.2; source-lf-sha256=1c06e64c8ad34c1c3d74c444b4d54a517e4270c6da373744fe4bb79300eda75b
+// Generated from bound-page.cts by TypeScript 6.0.2; source-lf-sha256=d035cb6a2c8025a824d6b97b03888b0e6c0a629ea78133e6cd798f2f61908371
 "use strict";
 const execution = require("./execution-context.cjs");
 const transport = require("./cdp.cjs");
 const node_crypto_1 = require("node:crypto");
 const invalid = () => Object.assign(Error('Select one bound test page'), { code: 'INVALID_TARGET' });
 const digest = (value) => (0, node_crypto_1.createHash)('sha256').update(JSON.stringify(value)).digest('hex');
+function documentHash(ctx) {
+    const o = ctx.options;
+    if (o.host === 'chrome')
+        return digest(o.chromeRecord.target);
+    if (!ctx.boundDocument)
+        throw invalid();
+    return digest([o.serial, o.package, o.targetId, ctx.appPid, ctx.forwardRemote, ctx.boundDocument]);
+}
 // Use the same ownership and post-call binding checks as Action/Journey.
 // A digest is for matching records. It cannot substitute for a live check.
 async function use(raw, run, settings = {}) {
@@ -20,10 +28,8 @@ async function use(raw, run, settings = {}) {
     const ctx = execution.create(options, {}, settings);
     try {
         const client = await ctx.ensureWebview();
-        const identity = chrome ? ctx.options.chromeRecord.target :
-            [options.serial, options.package, options.targetId, ctx.appPid, ctx.forwardRemote, ctx.boundDocument];
         const page = {
-            context: ctx, host: chrome ? 'chrome' : 'android', documentHash: digest(identity),
+            context: ctx, host: chrome ? 'chrome' : 'android', documentHash: documentHash(ctx),
             assertBound: () => client.assertBound(), send: (m, p, s) => client.send(m, p, s), evaluate: e => client.evaluate(e)
         };
         return await run(page);
@@ -48,5 +54,5 @@ async function inspect(o, run, timeoutMs = 10000) {
         client.close();
     }
 }
-const pages = { use, inspect, digest };
+const pages = { use, inspect, digest, documentHash };
 module.exports = pages;

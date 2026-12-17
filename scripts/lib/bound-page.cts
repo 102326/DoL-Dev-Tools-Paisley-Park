@@ -14,6 +14,13 @@ declare namespace pages {
 const invalid=()=>Object.assign(Error('Select one bound test page'),{code:'INVALID_TARGET'});
 const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
+function documentHash(ctx:execution.Context){
+  const o=ctx.options;
+  if(o.host==='chrome')return digest(o.chromeRecord!.target);
+  if(!ctx.boundDocument)throw invalid();
+  return digest([o.serial,o.package,o.targetId,ctx.appPid,ctx.forwardRemote,ctx.boundDocument]);
+}
+
 // Use the same ownership and post-call binding checks as Action/Journey.
 // A digest is for matching records. It cannot substitute for a live check.
 async function use<T>(raw:pages.Options,run:(page:pages.Page)=>Promise<T>,settings:execution.Settings={}):Promise<T>{
@@ -29,10 +36,8 @@ async function use<T>(raw:pages.Options,run:(page:pages.Page)=>Promise<T>,settin
   const ctx=execution.create(options,{},settings);
   try{
     const client=await ctx.ensureWebview();
-    const identity=chrome ? ctx.options.chromeRecord!.target :
-      [options.serial,options.package,options.targetId,ctx.appPid,ctx.forwardRemote,ctx.boundDocument];
     const page:pages.Page={
-      context:ctx,host:chrome?'chrome':'android',documentHash:digest(identity),
+      context:ctx,host:chrome?'chrome':'android',documentHash:documentHash(ctx),
       assertBound:()=>client.assertBound(),send:(m,p,s)=>client.send(m,p,s),evaluate:e=>client.evaluate(e)
     };
     return await run(page);
@@ -50,5 +55,5 @@ async function inspect<T>(o:pages.Options,run:(c:Pick<transport.Client,'evaluate
   const client=await transport.connect(o.endpoint,timeoutMs,()=>{},o['target-id']);
   try{return await run(client)}finally{client.close()}
 }
-const pages={use,inspect,digest};
+const pages={use,inspect,digest,documentHash};
 export = pages;
