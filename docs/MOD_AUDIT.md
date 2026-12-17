@@ -2,6 +2,14 @@
 
 先确定正在调查的版本、制品、页面和触发条件。实时查询使用[独立的 Chrome](PC_RUNTIME.md) 或指定测试 WebView。Android 传 `--target android:SERIAL/PACKAGE --target-id PAGE_ID`，必要时加 `--webview-socket`。以下命令使用已有父目录和全新输出目录。退出 2 表示部分可查，1 表示输入、绑定或执行失败。退出 0 表示完成所选观察，仍需判断业务效果。
 
+## 先在本地试一遍
+
+按 [独立 Chrome](PC_RUNTIME.md) 的 `host start` 打开[信标图层样例](../examples/workshop/layers.html)，使用可见模式。此页自建两个图层，图片由页面本地生成。以下命令里的 `HOST_JSON` 填这个进程输出的绑定文件。
+
+1. 对 `#beacon` 做下方 `cascade` 检查。较早的 `.beacon` 带 `!important`，浏览器显示橙色。选中的样式节点自述 `coast-light`。在本机生成相同的标识摘要可用 `node -e "console.log(require('node:crypto').createHash('sha256').update('coast-light').digest('hex'))"`。比较 `ownerHash` 和下一步的 `modNameHash`。
+2. 对 `#chart` 做下方只读 `canvas` 检查。预期两个图层均为 `available`。运行临时跟踪命令，看到 `watching` 后点击一次 **Redraw**。应看到一次清除、两次绘图，图层候选分别为 0 和 1。
+3. 点击 **Try missing beacon**。样例向自己的回环主机请求一张故意缺失的图片。等提示变为 1 / 2，再用新目录只读采集。上层图片应不可用，HTTP 状态为 404。下层图片仍在。点击 **Redraw** 恢复。未启动本地服务时不启用缺图按钮。
+
 ## Passage、Widget 和替换规则
 
 只想检查一处看似失效的替换时，准备一个小文件 `checks.json`，按数组顺序列出要查的文本。可从已审的规则里摘出查找字段。

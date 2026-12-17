@@ -38,6 +38,8 @@ CLI screen/layout 提供画面/结构；ADB 输入、CDP DOM click、trusted tou
 
 ## 可运行的独立夹具
 
+另有两组不依赖游戏的样例。用[信标图层](MOD_AUDIT.md#先在本地试一遍)检查样式覆盖、绘制与缺图，用[连续冒烟](SMOKE.md)检查场景切换、计数和九宫格。
+
 仓库提供 [examples/workshop](../examples/workshop/verify.cjs)。它只复制自有 HTML/build/deploy 到调用者指定的新目录，使用已有 Chromium 浏览器和 localhost。无需 npm 依赖；不会修改任何真实 Mod 或 Android App。默认使用 Windows 已安装 Edge，可用进程环境 DOL_WORKSHOP_BROWSER 明确指定已有 Chromium 浏览器。
 
 ```powershell

@@ -103,3 +103,25 @@ test('a concurrent trace is refused, and canvas replacement is visible on the or
   assert.ok(result.gaps.includes('canvas-replaced'));
   assert.equal(result.cleanup,'restored');
 });
+test('bundled signal panel binds real image objects, identifies the earlier important rule and exposes a missing layer',options,async t=>{
+  const fs=require('node:fs'),{example}=require('./owned-chrome.cjs');
+  const f=await browser(t,fs.readFileSync(example('layers.html'),'utf8'));
+  assert.equal(await f.evaluate('window.panelReady.then(()=>true)'),true);
+  assert.equal(await f.evaluate('innerWidth<691||innerHeight<400||document.querySelector("footer").getBoundingClientRect().bottom<=innerHeight'),true);
+  f.run(args(f,'panel'));
+  const initial=json(f.file('panel','canvas.json'));
+  assert.deepEqual(initial.layers.map(l=>[l.z,l.image.status]),[[1,'available'],[2,'available']]);
+  f.run(['audit','--mode','cascade',...f.target,'--scope','#beacon','--property','color','--out',f.file('rule')]);
+  const rule=json(f.file('rule','cascade.json'));
+  assert.equal(rule.likelyDeclaration,0);assert.equal(rule.candidates[0].ownerHash,sha('coast-light'));
+  const trace=background(args(f,'observe',watch));await trace.ready();
+  await f.evaluate('document.querySelector("#redraw").click()');
+  const result=await trace.exit;assert.equal(result.code,0,result.errors);
+  const paint=json(f.file('observe','canvas.json'));
+  assert.deepEqual(paint.draws.filter(d=>d.method==='drawImage').map(d=>d.layerCandidates),[[0],[1]]);
+  assert.equal(await f.evaluate('document.querySelector("#missing").click(),window.assetReady.then(()=>true)'),true);
+  f.run(args(f,'lost'));
+  const missing=json(f.file('lost','canvas.json'));
+  assert.equal(missing.layers[1].image.httpStatus,404);assert.equal(missing.layers[1].image.status,'unavailable');
+  assert.equal(missing.layers[0].image.status,'available');
+});
