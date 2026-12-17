@@ -18,3 +18,17 @@ node scripts/dol-dev.cjs audit --mode viewport --file viewport.json --target chr
 正常结束/失败的 finally 在原 CDP session 上调用 clearDeviceMetricsOverride，并读取恢复后的视口与开始观测比较。命令确认、观测匹配和真实原设置恢复是不同证据。连接丢失、进程终止或竞争设置可能留下未知状态；不新建 session 重试恢复。初始 manifest 在改变前保存 cleanup unknown，恢复不明或观测不匹配最终为 partial。
 
 已在受控桌面浏览器完成三种宽度采集和恢复观测；这不是 DoL 实体设备矩阵验收。物理设备/版本矩阵使用 [ACTIONS](ACTIONS.md) 中的显式目标 matrix，每台设备单独核对。
+## 一张图检查九种布局
+
+`audit --mode contact-sheet` 固定三列布局和三行字号。手机竖屏为 390×844，平板横屏为 1180×820，桌面为 1440×900。每列从该视口实际根字号起算，依次采集 100%、120%、150%。观察某张截图能否同时看到关键操作，检查变窄时的遮挡和横向溢出。可以用 [中性面板](../examples/workshop/panel.html) 按[独立 Chrome 步骤](PC_RUNTIME.md)试跑。
+
+```sh
+node scripts/dol-dev.cjs audit --mode contact-sheet --plan --out sheet-plan
+node scripts/dol-dev.cjs audit --mode contact-sheet --target "chrome:$HOST_JSON" --test-environment yes --exclusive-metrics yes --out layout-check
+```
+
+计划模式离线可用。拼图复用 [PNG 比较](DIAGNOSTICS.md#dom-与视觉比较) 的可选 Python 3 与 Pillow 环境。需要指定解释器时设 `DOL_PYTHON`。先检查依赖，再调整视口。实际运行保存九份原尺寸截图、`manifest.json` 与 `contact-sheet.png`。拼图只读本地文件，逐格校验大小和摘要。截图和总图可能含私人信息。
+
+这里使用 CSS 布局视口和根字号，像素比固定为 1。固定像素字、不继承根字号的组件、真实系统字体缩放、移动端输入与设备性能都需独立核对。标注的横向多出像素来自根元素布局宽度。动态内容按先后采集，不会暂停动画或应用。
+
+只有实际尺寸和字号符合请求、九格采集成功、逐次样式清理及原始视口复核成功，才生成总图。网页锁定字号、导航、重建文档、清理冲突或采集中断时保留部分证据。检查最后一格和 `cleanup`。进程意外中断后，若原文档仍在且有本次残留样式，可用 [`inject --revert`](PREVIEW.md) 指定该格的 `*-style` 目录。不要用新页面替旧操作声明已恢复。Android 测试还需要准确的 `--target-id` 与设备端对 metrics 的实际支持。

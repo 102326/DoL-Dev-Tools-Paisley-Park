@@ -57,7 +57,7 @@ async function screenshot(page:Pick<pages.Page,'send'>,file:string){
   if(typeof r?.data!=='string'||r.data.length>12*1024*1024||!/^[A-Za-z0-9+/]+={0,2}$/.test(r.data))throw fail('SCREENSHOT_INVALID');
   const bytes=Buffer.from(r.data,'base64');
   const size=png(bytes);
-  return {...size,...write(file,bytes),requiresPrivacyReview:true};
+  return {...size,...write(file,bytes),requiresPrivacyReview:true as const};
 }
 
 const local={fail,sha,fresh,directory,write,save,read,text,json,png,screenshot};

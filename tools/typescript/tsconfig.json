@@ -109,6 +109,7 @@
     "./test/build.test.cts",
     "../../scripts/lib/bound-page.cts",
     "../../scripts/lib/local-evidence.cts",
-    "../../scripts/lib/preview.cts"
+    "../../scripts/lib/preview.cts",
+    "../../scripts/lib/contact-sheet.cts"
   ]
 }

@@ -30,6 +30,7 @@ node examples/workshop/verify.cjs artifacts/workshop-001
 | 检查环境、连接指定页面 | `doctor`、[`host start / pages / bind`](docs/PC_RUNTIME.md)、[Android 与 CDP](docs/DIAGNOSTICS.md) |
 | 查看控件、样式和遮挡 | `snapshot --only dom,css`、[`audit --mode hitboxes`](docs/INSPECTORS.md) |
 | 复查现场、对比两次采集 | `evidence --profile standard`、[`diff BEFORE AFTER --out NEW_DIR`](docs/EVIDENCE_TOOLS.md)。截图、日志和回执留本机，分享前逐项检查 |
+| 检查多种宽度和字号 | [`audit --mode contact-sheet`](docs/VIEWPORT.md#一张图检查九种布局) 把三种宽度和三档字号排进一张 PNG |
 | 预览样式或图片 | [`inject`](docs/PREVIEW.md) 保存修改前后的截图和离线拉帘页，`--revert` 撤销本次样式 |
 | 按界面线索查找代码 | [`source`](docs/GAME_SOURCE.md) 使用你选定的本地源码或已有的 Git 版本 |
 | 接手构建、部署与验证 | 在原回执目录用 [`project resume --receipt . --format text`](docs/DEV_RECEIPT.md)。核对当前源码、制品、实载和行为 |

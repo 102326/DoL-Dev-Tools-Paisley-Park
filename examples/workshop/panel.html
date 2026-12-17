@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coast survey · Local fixture</title>
+<style>
+*{box-sizing:border-box}
+html{font:16px/1.45 system-ui,sans-serif;background:#f6f5ee;color:#112f32}
+body{margin:0}
+header,main{width:min(90%,1120px);margin:auto}
+header,footer,nav{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap}
+header{padding:1.5rem 0;border-bottom:1px solid #b8c9c3;font-weight:680;letter-spacing:-.02em}
+header span{display:flex;align-items:center;gap:.65em}
+i{display:block;width:1em;height:1em;border:4px solid #208177;border-radius:50%}
+main{padding:clamp(26px,7vh,84px) 0;display:grid;grid-template-columns:1.09fr 1fr;align-items:center;gap:clamp(26px,6vw,96px)}
+svg{display:block;width:100%;max-height:62vh;object-fit:cover;border-radius:1.2rem;background:#165959}
+aside{display:flex;flex-wrap:wrap;justify-content:space-between;margin-top:.8rem;gap:.5rem;font-variant-numeric:tabular-nums}
+em,small,aside{font:600 .75rem/1.4 ui-monospace,monospace;letter-spacing:.07em;text-transform:uppercase;color:#356f69}
+h1{font-size:3rem;line-height:1.04;letter-spacing:-.05em;margin:.45em 0 .32em}
+p{color:#496360;max-width:33em;margin:0 0 2rem}
+footer{margin:2rem 0 1.3rem;padding:1rem 0;border-block:1px solid #b8c9c3}
+output{font-size:1.6rem;font-weight:600;font-variant-numeric:tabular-nums}
+button{font:inherit;font-weight:610;padding:.82rem 1.4rem;border-radius:.55rem;border:0;background:#124d49;color:white;cursor:pointer}
+button:focus-visible{outline:3px solid #ef7838;outline-offset:4px}
+button+button{background:#e0e9df;color:#124d49}
+@media(max-width:780px){header{padding:.95rem 0}main{grid-template-columns:1fr;gap:1.7rem}svg{height:25vh}h1{font-size:2.6rem}p{margin-bottom:1.3rem}footer{margin:1rem 0}nav{gap:.6rem}button{padding:.7rem 1rem}}
+</style>
+<header><span><i></i>Coast survey</span><small>Field notes &nbsp; / &nbsp; 04</small></header>
+<main>
+<div>
+<svg viewBox="0 0 520 490" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Mountains above a sheltered bay">
+<rect width="520" height="490" fill="#a9d1c3"/>
+<circle cx="343" cy="154" r="81" fill="#ffcf77"/>
+<path d="M0 190L123 123 211 184 262 161 374 220 520 149V307H0Z" fill="#76afa5"/>
+<path d="M0 149L94 176 212 242 360 218 438 227 520 206V490H0Z" fill="#438d85"/>
+<path d="M0 290L520 258V490H0Z" fill="#20736f"/>
+<path d="M0 196L197 269 347 282 142 304 87 337 0 349Z" fill="#124840"/>
+<path d="M520 331Q176 384 102 490H520Z" fill="#103c3a"/>
+<path d="M232 337l114-9M302 310l117-7M74 385l135-20M28 422l83-17" stroke="#99cfc2" stroke-width="4" stroke-linecap="round"/>
+<path d="M104 163l8-60h15l9 68M98 102l19-17 19 17Z" fill="#ffeed2"/>
+<path d="M112 103h15l2 12h-19Z" fill="#eb813e"/>
+</svg>
+<aside><span>Eastern shore</span><span>07:45 local</span></aside>
+</div>
+<section id="passages"><article class="passage" data-passage="Station">
+<em>Station 04</em><h1>Beacon Bay</h1>
+<p>Log the morning reading before moving to the next point along the coast.</p>
+<footer><b>Readings</b><output id="count">0</output></footer>
+<nav><button id="add">Log reading</button><button id="next">Next point</button></nav>
+</article></section>
+</main>
+<script>
+'use strict';
+let readings=0;
+document.querySelector('#add').onclick=()=>{document.querySelector('#count').textContent=String(++readings)};
+document.querySelector('#next').onclick=()=>{document.querySelector('h1').textContent='North Point';document.querySelector('em').textContent='Station 05'};
+</script>
+</html>

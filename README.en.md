@@ -23,6 +23,7 @@ To try a fix without game files, create a new parent directory and run `node exa
 | Check the environment or bind a specific page | `doctor` and [`host`](docs/PC_RUNTIME.md). Use `--target chrome:HOST_JSON` or `--target android:SERIAL/PACKAGE`. Rebind explicitly after navigation. |
 | Investigate a control | `snapshot --only dom,css` or `audit --mode hitboxes` |
 | Collect and compare | [`evidence`](docs/EVIDENCE_TOOLS.md) and `diff BEFORE AFTER --out NEW_DIR` |
+| Review three viewport sizes and three font scales | [`audit --mode contact-sheet`](docs/VIEWPORT.md) creates a local PNG with optional Python and Pillow. |
 | Preview reviewed CSS or a local image | [`inject`](docs/PREVIEW.md) produces a private comparison slider. Use `--revert` with the original preview directory. |
 | Find code or resume development | [`source`](docs/GAME_SOURCE.md) and [`project resume --receipt . --format text`](docs/DEV_RECEIPT.md) |
 | Explore, reproduce or resume a goal | `play observe`, `play action`, `play journey` and [`play status --goal DIR`](docs/GAMEPLAY.md) |

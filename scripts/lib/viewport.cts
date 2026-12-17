@@ -1,3 +1,4 @@
+import local = require('./local-evidence.cjs');
 import type cdp from './cdp.cjs';
 declare namespace viewportAPI {
  interface Profile {name:string;width:number;height:number;deviceScaleFactor:number;mobile:boolean}
@@ -5,12 +6,22 @@ declare namespace viewportAPI {
  interface Loaded {plan:unknown;sha256:string}
  interface Options {out:string;plan?:boolean;endpoint?:string;targetId?:unknown;testEnvironment?:boolean;exclusiveMetrics?:boolean}
  type Client=Pick<cdp.Client,'send'|'evaluate'|'close'>;
- interface Overrides {bound?:Pick<Client,'send'|'evaluate'>;connect?(endpoint:string,timeout:number,event:cdp.OnEvent,targetId:unknown):Promise<Client>}
+ interface FontSample {
+   percent:number;requestedRootPx:number;status:'pending'|'complete'|'failed';cleanup:'none'|'unknown'|'restored';
+   width?:number;height?:number;rootPx?:number;bodyPx?:number;overflowPx?:number;filename?:string;sha256?:string;
+ }
+ interface Sheet {
+   scales:readonly number[];
+   documentHash?:string;
+   sample(entry:Entry & {artifacts:Artifact[]},save:()=>void):Promise<void>;
+   compose(entries:Entry[]):Artifact;
+ }
+ interface Overrides {sheet?:Sheet;bound?:Pick<Client,'send'|'evaluate'>;connect?(endpoint:string,timeout:number,event:cdp.OnEvent,targetId:unknown):Promise<Client>}
  interface Viewport {width:number;height:number;devicePixelRatio:number}
  interface Artifact {filename:string;sha256:string;dimensions?:number[];requiresPrivacyReview?:true}
- interface Entry extends Profile {status:'failed'|'planned'|'complete';artifacts?:Artifact[];observedViewport?:Viewport;layoutWidthMatchesRequest?:boolean}
+ interface Entry extends Profile {samples?:FontSample[];status:'failed'|'planned'|'complete';artifacts?:Artifact[];observedViewport?:Viewport;layoutWidthMatchesRequest?:boolean}
  interface Cleanup {command?:string;status:'unknown'|'acknowledged';reason?:string;baseline?:string}
- interface Report {schemaVersion:number;incidentId:string;source:string;planSha256:string;captureStart:string;status:'failed'|'planned'|'complete'|'partial';scopeHash:string;profiles:Entry[];cleanup:Cleanup[];baseline:string;deviceEquivalence:string;appAssociation:string;automaticCompatibilityVerdict:string;captureEnd?:string;originalObservedViewport?:Viewport;afterClearObservedViewport?:Viewport;observedViewportRestored?:boolean;reason?:string}
+ interface Report {fontScales?:readonly number[];documentHash?:string;sheet?:Artifact;schemaVersion:number;incidentId:string;source:string;planSha256:string;captureStart:string;status:'failed'|'planned'|'complete'|'partial';scopeHash:string;profiles:Entry[];cleanup:Cleanup[];baseline:string;deviceEquivalence:string;appAssociation:string;automaticCompatibilityVerdict:string;captureEnd?:string;originalObservedViewport?:Viewport;afterClearObservedViewport?:Viewport;observedViewportRestored?:boolean;reason?:string}
 }
 const fs=require('node:fs'),path=require('node:path'),{createHash,randomUUID}=require('node:crypto');
 const {connect}:typeof import('./cdp.cjs')=require('./cdp.cjs'),dom:typeof import('./dom.cjs')=require('./dom.cjs'),css:typeof import('./css.cjs')=require('./css.cjs');
@@ -25,7 +36,13 @@ function read(file:string){if(fs.statSync(file).size>65536)throw Error('Viewport
 function viewport(raw:unknown):viewportAPI.Viewport{const v=raw as viewportAPI.Viewport|null|undefined;if(!v||[v.width,v.height,v.devicePixelRatio].some(n=>!Number.isFinite(n)||n<=0||n>16384))throw Error('Viewport unavailable');return {width:v.width,height:v.height,devicePixelRatio:v.devicePixelRatio}}
 async function run(options:viewportAPI.Options,loaded:viewportAPI.Loaded,overrides:viewportAPI.Overrides={}):Promise<viewportAPI.Report>{
  const plan=validate(loaded.plan);if(!options.out||typeof loaded.sha256!=='string'||!/^[a-f0-9]{64}$/.test(loaded.sha256)||!options.plan&&(!options.endpoint&&!overrides.bound||options.testEnvironment!==true||options.exclusiveMetrics!==true))throw Error('Explicit test target and exclusive neutral metrics required');
- const output=path.resolve(options.out);fs.mkdirSync(output);const report:viewportAPI.Report={schemaVersion:1,incidentId:randomUUID(),source:'CDP viewport matrix',planSha256:loaded.sha256,captureStart:new Date().toISOString(),status:'failed',scopeHash:hash(plan.scope),profiles:[],cleanup:[],baseline:'caller declares no existing device metrics override',deviceEquivalence:'not inferred; browser metrics only',appAssociation:overrides.bound?'bound document':'caller-selected endpoint; unverified',automaticCompatibilityVerdict:'not-inferred'};
+ const output=path.resolve(options.out);local.directory(output);const report:viewportAPI.Report={schemaVersion:1,incidentId:randomUUID(),source:'CDP viewport matrix',planSha256:loaded.sha256,captureStart:new Date().toISOString(),status:'failed',scopeHash:hash(plan.scope),profiles:[],cleanup:[],baseline:'caller declares no existing device metrics override',deviceEquivalence:'not inferred; browser metrics only',appAssociation:overrides.bound?'bound document':'caller-selected endpoint; unverified',automaticCompatibilityVerdict:'not-inferred'};
+ const sheet=overrides.sheet;
+ if(sheet){
+   report.fontScales=sheet.scales;
+   report.documentHash=sheet.documentHash;
+   report.planSha256=hash(JSON.stringify({viewport:loaded.sha256,fontScales:sheet.scales}));
+ }
  const save=()=>{fs.writeFileSync(path.join(output,'manifest.pending'),JSON.stringify(report,null,2),{flag:'wx'});fs.renameSync(path.join(output,'manifest.pending'),path.join(output,'manifest.json'))};save();
  const json=(name:string,source:string,data:unknown):viewportAPI.Artifact=>{const raw=JSON.stringify({schemaVersion:1,incidentId:report.incidentId,capturedAt:new Date().toISOString(),source,data:redact(data)},null,2);fs.writeFileSync(path.join(output,name),raw,{flag:'wx'});return {filename:name,sha256:hash(raw)}};
  if(options.plan){report.profiles=plan.profiles.map(c=>({...c,status:'planned'}));report.status='planned';report.captureEnd=new Date().toISOString();save();return report}
@@ -36,18 +53,45 @@ async function run(options:viewportAPI.Options,loaded:viewportAPI.Loaded,overrid
    const entry:viewportAPI.Entry & {artifacts:viewportAPI.Artifact[]}={...p,status:'failed',artifacts:[]};report.profiles.push(entry);dispatched=true;report.cleanup=[{command:'Emulation.clearDeviceMetricsOverride',status:'unknown',reason:'restore-not-yet-performed'}];save();
    const {name,...metrics}=p;await client.send('Emulation.setDeviceMetricsOverride',metrics);
    entry.observedViewport=viewport(await client.evaluate(probe));entry.layoutWidthMatchesRequest=entry.observedViewport.width===p.width;
-   entry.artifacts.push(json(name+'-dom.json','Viewport scoped DOM', {...dom.contract(await client.evaluate(dom.expression(plan.scope))),scopeHash:report.scopeHash}));
-   entry.artifacts.push(json(name+'-css.json','Viewport scoped CSS', {...css.contract(await client.evaluate(css.expression(plan.scope))),scopeHash:report.scopeHash}));
-   const image=await client.send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false,fromSurface:true}) as {data?:unknown};
-   if(typeof image.data!=='string'||image.data.length>12*1024*1024||!/^[A-Za-z0-9+/]*={0,2}$/.test(image.data))throw Error('Invalid screenshot');const png=Buffer.from(image.data,'base64');
-   if(png.length<24||!png.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))||png.length>8*1024*1024||!png.readUInt32BE(16)||!png.readUInt32BE(20)||png.readUInt32BE(16)*png.readUInt32BE(20)>8000000)throw Error('Invalid screenshot');
-   const filename=name+'.png';fs.writeFileSync(path.join(output,filename),png,{flag:'wx'});entry.artifacts.push({filename,sha256:hash(png),dimensions:[png.readUInt32BE(16),png.readUInt32BE(20)],requiresPrivacyReview:true});entry.status='complete';save();
+   if(sheet){
+     await sheet.sample(entry,save);
+   }else{
+     entry.artifacts.push(json(name+'-dom.json','Viewport scoped DOM', {...dom.contract(await client.evaluate(dom.expression(plan.scope))),scopeHash:report.scopeHash}));
+     entry.artifacts.push(json(name+'-css.json','Viewport scoped CSS', {...css.contract(await client.evaluate(css.expression(plan.scope))),scopeHash:report.scopeHash}));
+     const shot=await local.screenshot(client,path.join(output,name+'.png'));
+     entry.artifacts.push({...shot,dimensions:[shot.width,shot.height]});
+   }
+   entry.status='complete';save();
   }
   report.status='complete';
- }catch{report.reason=dispatched?'viewport-collection-failed; remote changes may have occurred':'viewport-session-unavailable';report.status=report.profiles.some(p=>p.status==='complete'||p.artifacts!.length)?'partial':'failed'}
- finally{
-  if(dispatched){try{await client!.send('Emulation.clearDeviceMetricsOverride');report.cleanup=[{command:'Emulation.clearDeviceMetricsOverride',status:'acknowledged',baseline:'declared neutral; original override was not read'}];report.afterClearObservedViewport=viewport(await client!.evaluate(probe));report.observedViewportRestored=JSON.stringify(report.afterClearObservedViewport)===JSON.stringify(report.originalObservedViewport);if(!report.observedViewportRestored&&report.status==='complete')report.status='partial'}catch{report.cleanup=[{command:'Emulation.clearDeviceMetricsOverride',status:'unknown',reason:'original-session-restore-or-observation-unconfirmed'}];if(report.status==='complete')report.status='partial'}}
-  try{client?.close()}catch{report.cleanup.push({status:'unknown',reason:'session-close-unconfirmed'});if(report.status==='complete')report.status='partial'}report.captureEnd=new Date().toISOString();save();
+ }catch(error){
+  const code=(error as {code?:string}|null)?.code;
+  report.reason=code&&['SHEET_SCALE','SHEET_VIEWPORT','SHEET_CLEANUP','PC_DOCUMENT_CHANGED','ANDROID_DOCUMENT_CHANGED'].includes(code)
+    ?code:dispatched?'viewport-collection-failed; remote changes may have occurred':'viewport-session-unavailable';
+  report.status=report.profiles.some(p=>p.status==='complete'||p.artifacts!.length)?'partial':'failed';
+ }finally{
+  if(dispatched){
+   try{
+    await client!.send('Emulation.clearDeviceMetricsOverride');
+    report.cleanup=[{command:'Emulation.clearDeviceMetricsOverride',status:'acknowledged',baseline:'declared neutral; original override was not read'}];
+    report.afterClearObservedViewport=viewport(await client!.evaluate(probe));
+    report.observedViewportRestored=JSON.stringify(report.afterClearObservedViewport)===JSON.stringify(report.originalObservedViewport);
+    if(!report.observedViewportRestored&&report.status==='complete')report.status='partial';
+   }catch{
+    report.cleanup=[{command:'Emulation.clearDeviceMetricsOverride',status:'unknown',reason:'original-session-restore-or-observation-unconfirmed'}];
+    if(report.status==='complete')report.status='partial';
+   }
+  }
+  try{client?.close()}catch{
+   report.cleanup.push({status:'unknown',reason:'session-close-unconfirmed'});
+   if(report.status==='complete')report.status='partial';
+  }
+  report.captureEnd=new Date().toISOString();
+  if(sheet&&report.status==='complete'){
+    try{report.sheet=sheet.compose(report.profiles)}
+    catch{report.status='partial';report.reason='SHEET_COMPOSE'}
+  }
+  save();
  }
  return report;
 }

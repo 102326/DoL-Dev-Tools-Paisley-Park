@@ -1,4 +1,4 @@
-// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=814dd807cdf7346c09e36038bffd4c48802b6296da921a5026cb2287093a380b
+// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=22eda8f37f1b2dcc5bccb6a0ff561eb7c7b99269b827ac7dbd732e7d6e585701
 "use strict";
 const fs = require('node:fs');
 const path = require('node:path');
@@ -52,6 +52,8 @@ const usage = {
   audit --mode overlay --input HITBOX_JSON --out NEW_SVG [--minimum-css-px 44]
   audit --mode leak --target TARGET --out NEW_JSON [--detached yes]
   audit --mode timeline --target TARGET --scope SELECTOR --milliseconds 1000 --out NEW_JSON [--observer-instrumentation yes]
+  audit --mode contact-sheet --target TARGET --out NEW_DIR --test-environment yes --exclusive-metrics yes [--plan]
+    Three CSS viewports at 100/120/150% root font. PNG assembly uses optional Python and Pillow (DOL_PYTHON).
   audit --mode viewport --file PLAN_JSON --target TARGET --out NEW_DIR --test-environment yes --exclusive-metrics yes [--plan]
     Standalone inspections also accept --endpoint LOCAL_CDP --target-id ID. No device equivalence.`,
     source: `source --root ABS_SOURCE --file QUERY_JSON --out NEW_JSON [--revision REVIEWED_REF]
@@ -179,6 +181,12 @@ function errorMessage(value) {
     const known = {
         TEST_ONLY: ['target.authority', 'Use an authorized isolated test target with --test-environment yes. Android requires an explicit --target-id.'],
         OUTPUT_PARENT: ['cli.output', 'Create a writable parent for the new --out path. Existing files are never replaced.'],
+        SHEET_SCALE: ['audit.font', 'The page did not hold the requested root font size. Review root styles and the partial manifest.'],
+        SHEET_VIEWPORT: ['audit.viewport', 'Observed viewport or screenshot dimensions differ from the request. Review the partial matrix.'],
+        SHEET_CLEANUP: ['audit.cleanup', 'Font cleanup or measurement is unconfirmed. Preserve the original document and inspect the affected cell.'],
+        SHEET_INCOMPLETE: ['audit.capture', 'Inspect the last cell and the metrics cleanup in manifest.json. An incomplete matrix is not a contact sheet.'],
+        SHEET_PILLOW: ['audit.prerequisites', 'Set DOL_PYTHON to an existing Python 3 with Pillow. No browser metrics were changed.'],
+        SHEET_COMPOSE: ['audit.compose', 'Local composition failed. Verify Pillow, available space and the nine original image hashes.'],
         PATCH_INPUT: ['inject.input', 'Use reviewed local UTF-8 CSS up to 128 KiB without imports, escapes or URLs. For assets use PNG/WebP up to 2 MiB. Supply --revert with the original directory alone.'],
         PATCH_DOCUMENT: ['inject.document', 'The preview belongs to a different document. Check the original host, target and generation.'],
         PATCH_OWNERSHIP: ['inject.ownership', 'The exact preview style could not be verified. Retain the original receipt and inspect the live document. No forced removal.'],
@@ -557,6 +565,14 @@ async function main(args = process.argv.slice(2)) {
         if (mode === 'overlay') {
             requireOnly(['input', 'minimum-css-px'], false);
             require('./lib/hitbox-overlay.cjs').write(options.input, options.out, options['minimum-css-px'] === undefined ? 44 : Number(options['minimum-css-px']));
+            return;
+        }
+        if (mode === 'contact-sheet') {
+            requireOnly(['test-environment', 'exclusive-metrics', 'plan']);
+            if (options.endpoint !== undefined)
+                throw invalid('INVALID_TARGET');
+            const report = await require('./lib/contact-sheet.cjs').run(options);
+            console.log(JSON.stringify({ status: report.status, sheet: report.sheet?.filename, profiles: report.profiles.length, scales: report.fontScales }));
             return;
         }
         if (mode === 'viewport') {

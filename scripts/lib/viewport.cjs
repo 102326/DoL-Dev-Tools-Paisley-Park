@@ -1,5 +1,6 @@
-// Generated from viewport.cts by TypeScript 6.0.2; source-lf-sha256=29cb9c260ada22d951268fe9c8d9d48c9767756bc47c71c0d7d9c2b2f73b4c27
+// Generated from viewport.cts by TypeScript 6.0.2; source-lf-sha256=ed25cd5bcbd96d607f0173f4d54976608b851f160508ca5a45efc0002f525268
 "use strict";
+const local = require("./local-evidence.cjs");
 const fs = require('node:fs'), path = require('node:path'), { createHash, randomUUID } = require('node:crypto');
 const { connect } = require('./cdp.cjs'), dom = require('./dom.cjs'), css = require('./css.cjs');
 const { redact } = require('./privacy.cjs');
@@ -25,8 +26,14 @@ async function run(options, loaded, overrides = {}) {
     if (!options.out || typeof loaded.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(loaded.sha256) || !options.plan && (!options.endpoint && !overrides.bound || options.testEnvironment !== true || options.exclusiveMetrics !== true))
         throw Error('Explicit test target and exclusive neutral metrics required');
     const output = path.resolve(options.out);
-    fs.mkdirSync(output);
+    local.directory(output);
     const report = { schemaVersion: 1, incidentId: randomUUID(), source: 'CDP viewport matrix', planSha256: loaded.sha256, captureStart: new Date().toISOString(), status: 'failed', scopeHash: hash(plan.scope), profiles: [], cleanup: [], baseline: 'caller declares no existing device metrics override', deviceEquivalence: 'not inferred; browser metrics only', appAssociation: overrides.bound ? 'bound document' : 'caller-selected endpoint; unverified', automaticCompatibilityVerdict: 'not-inferred' };
+    const sheet = overrides.sheet;
+    if (sheet) {
+        report.fontScales = sheet.scales;
+        report.documentHash = sheet.documentHash;
+        report.planSha256 = hash(JSON.stringify({ viewport: loaded.sha256, fontScales: sheet.scales }));
+    }
     const save = () => { fs.writeFileSync(path.join(output, 'manifest.pending'), JSON.stringify(report, null, 2), { flag: 'wx' }); fs.renameSync(path.join(output, 'manifest.pending'), path.join(output, 'manifest.json')); };
     save();
     const json = (name, source, data) => { const raw = JSON.stringify({ schemaVersion: 1, incidentId: report.incidentId, capturedAt: new Date().toISOString(), source, data: redact(data) }, null, 2); fs.writeFileSync(path.join(output, name), raw, { flag: 'wx' }); return { filename: name, sha256: hash(raw) }; };
@@ -53,24 +60,24 @@ async function run(options, loaded, overrides = {}) {
             await client.send('Emulation.setDeviceMetricsOverride', metrics);
             entry.observedViewport = viewport(await client.evaluate(probe));
             entry.layoutWidthMatchesRequest = entry.observedViewport.width === p.width;
-            entry.artifacts.push(json(name + '-dom.json', 'Viewport scoped DOM', { ...dom.contract(await client.evaluate(dom.expression(plan.scope))), scopeHash: report.scopeHash }));
-            entry.artifacts.push(json(name + '-css.json', 'Viewport scoped CSS', { ...css.contract(await client.evaluate(css.expression(plan.scope))), scopeHash: report.scopeHash }));
-            const image = await client.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false, fromSurface: true });
-            if (typeof image.data !== 'string' || image.data.length > 12 * 1024 * 1024 || !/^[A-Za-z0-9+/]*={0,2}$/.test(image.data))
-                throw Error('Invalid screenshot');
-            const png = Buffer.from(image.data, 'base64');
-            if (png.length < 24 || !png.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) || png.length > 8 * 1024 * 1024 || !png.readUInt32BE(16) || !png.readUInt32BE(20) || png.readUInt32BE(16) * png.readUInt32BE(20) > 8000000)
-                throw Error('Invalid screenshot');
-            const filename = name + '.png';
-            fs.writeFileSync(path.join(output, filename), png, { flag: 'wx' });
-            entry.artifacts.push({ filename, sha256: hash(png), dimensions: [png.readUInt32BE(16), png.readUInt32BE(20)], requiresPrivacyReview: true });
+            if (sheet) {
+                await sheet.sample(entry, save);
+            }
+            else {
+                entry.artifacts.push(json(name + '-dom.json', 'Viewport scoped DOM', { ...dom.contract(await client.evaluate(dom.expression(plan.scope))), scopeHash: report.scopeHash }));
+                entry.artifacts.push(json(name + '-css.json', 'Viewport scoped CSS', { ...css.contract(await client.evaluate(css.expression(plan.scope))), scopeHash: report.scopeHash }));
+                const shot = await local.screenshot(client, path.join(output, name + '.png'));
+                entry.artifacts.push({ ...shot, dimensions: [shot.width, shot.height] });
+            }
             entry.status = 'complete';
             save();
         }
         report.status = 'complete';
     }
-    catch {
-        report.reason = dispatched ? 'viewport-collection-failed; remote changes may have occurred' : 'viewport-session-unavailable';
+    catch (error) {
+        const code = error?.code;
+        report.reason = code && ['SHEET_SCALE', 'SHEET_VIEWPORT', 'SHEET_CLEANUP', 'PC_DOCUMENT_CHANGED', 'ANDROID_DOCUMENT_CHANGED'].includes(code)
+            ? code : dispatched ? 'viewport-collection-failed; remote changes may have occurred' : 'viewport-session-unavailable';
         report.status = report.profiles.some(p => p.status === 'complete' || p.artifacts.length) ? 'partial' : 'failed';
     }
     finally {
@@ -98,6 +105,15 @@ async function run(options, loaded, overrides = {}) {
                 report.status = 'partial';
         }
         report.captureEnd = new Date().toISOString();
+        if (sheet && report.status === 'complete') {
+            try {
+                report.sheet = sheet.compose(report.profiles);
+            }
+            catch {
+                report.status = 'partial';
+                report.reason = 'SHEET_COMPOSE';
+            }
+        }
         save();
     }
     return report;
