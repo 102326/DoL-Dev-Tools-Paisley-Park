@@ -73,6 +73,34 @@ node --experimental-sqlite --test --test-concurrency=2 'tests/*.test.cjs' 'exper
 if ($LASTEXITCODE -ne 0) { throw '运行回归' }
 ```
 
+## Windows 观察项 · 减少不必要的上下文读取
+
+2026-12-17 补充。供 M0 清理入口、M6 验收时参考。六项优先级不变，以下优化尚未实施。
+
+先核对宿主实际发现的 Skill 副本和它的 resolver 输出。[已安装的 Skill](SKILL_INSTALL.md) 不会随仓库自动更新。
+
+**先区分材料量与实际用量。** 在 Node 26.13.0 上分别取 [7.2](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/a8b1dfa235c6ece17d10ef4a3f47c5f658832449) 和本页裁剪前的 8.1，按 Git 中的 UTF-8/LF 计文件大小，实跑两版 `node scripts/dol-dev.cjs --help`。表内为字节数和 [tiktoken](https://github.com/openai/tiktoken) 0.11.0 的 `o200k_base` 对照计数，各文件单独计数后求和。未读取个人会话，也没有测到宿主实际计费或额度消耗。
+
+| 读取范围 | 7.2 字节 / 参考 token | 8.1 字节 / 参考 token |
+|---|---:|---:|
+| Skill 正文含头部 | 11,864 / 2,367 | 7,171 / 1,545 |
+| 默认帮助 | 8,046 / 1,905 | 559 / 157 |
+| Skill 加两篇诊断文档全文 | 51,150 / 12,125 | 47,185 / 11,511 |
+| Skill 加 Gameplay 全文 | 67,514 / 16,056 | 41,709 / 10,405 |
+
+后两行是全读情形。7.2 按任务分流，普通 CSS 问题对应 `INSPECTORS.md` 与 `DIAGNOSTICS.md`。持久任务和未决副作用的处理另查 `GAMEPLAY.md`。8.1 默认帮助已缩短，完整的 `--help all` 仍有 8,600 字节。实测 `play action --help` 与 `play --help` 输出相同，`star watch` 和 `host start` 也会打印整组帮助。优先试精确到小节的文档链接和子命令帮助，保留目标核对、未决操作、隐私与恢复条件。
+
+**如何理解节省比例。** 只计 Skill 加默认帮助，4,272 降到 1,702，降幅 60.2%。若仍全读两篇诊断文档，连同 Skill 只减少 5.1%。在 8.1 内单看 CSS 快照命令查找，保持 Skill 和 `snapshot --help` 不变，将两篇全文换成 `DIAGNOSTICS.md` 的「开发工作区：CSS / Environment / 目标选择」一节，输入材料从 11,716 降到 2,769。这只比较选取的文本，未验证两种读法能否独立完成相同任务。
+
+**中性实测发现的额外读取**
+
+- 7.2 独立 Chrome 用 `pc-start` 返回的绑定直接执行 `pc-observe` 成功。初次观察无需例行跑 doctor、列页和重绑。换页、旧文档或目标不明仍要重新核对。
+- 8.1 `evidence` 在中性页收到一条 error 级 Console 事件，终端未给计数。`console.json` 中遗漏为 0、未截断，实时与缓存重放无法区分。建议摘要直接列出收到的错误数、缺口和来源限制，勿回显正文。
+- 8.1 离线 `diff` 比较了 364 项，stdout 报告 2 项变化，仍需查看 `diff.json` 才知道是 `$readings` 和 `$items[74].weight`。这次 stdout 为 31 个参考 token，完整读入差分文件再加 395 个。将这两条中性变更作为 `sample` 追加到原摘要的离线样稿共 74 个。可试少量已脱敏路径、变更类别和剩余数量，保留覆盖标志。
+- 两版用不存在的工具路径模拟缺依赖，`doctor` 仅报告 partial，报告内才列出 adb 和 devices 两项必需检查不可用。摘要可列出缺失的必需检查，避免误诊为设备故障。
+
+建议在固定中性页面分别做一次布局排查、一次报错定位和一次变量差分，比较到达同一正确结论前的工具轮次、读取量、漏报和误判。宿主有用量统计时分开看总输入、缓存输入及输出，不能直接用文件大小推断整场节省比例。保留机器可读结构、退出码和完整本地证据。精简时先比较检索是否准确、能否少查一次文件，再决定 Skill 的大小。公开记录只留汇总，避免输出私人路径与变量值。
+
 ## 可复用的历史证据
 
 [裁剪前的完整交接记录](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/dff863b3acd23420f6b3488b45e3347669cccf46/docs/HANDOFF_8_1_WINDOWS.md)保留旧包、样例、测试命令及失败记录。原文中造景、回场、冒烟的复跑清单已退出本轮验收。
