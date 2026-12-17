@@ -4,6 +4,9 @@ const {run,json,example}=require('./owned-chrome.cjs');
 test('plain JSON plan is offline, constrained to scalar path edits and a single destination',t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'stage-plan-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   const file=path.join(dir,'input.json'),out=path.join(dir,'plan');
+  const help=run(['star','--help']).stdout;
+  const offline=help.split('\n').find(line=>line.includes('star stage --plan'));
+  assert.ok(offline&&!offline.includes('--target')&&!offline.includes('--test-environment'));
   const cmd=['star','stage','--file',file,'--out',out,'--plan'];
   for(const recipe of [
     {passage:''},{passage:'A',eval:'PRIVATE'},{passage:'A',set:[]},{passage:'A',set:{'$x[1]':{nested:'PRIVATE'}}},

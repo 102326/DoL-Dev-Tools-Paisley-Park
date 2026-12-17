@@ -71,7 +71,9 @@ const usage={
   source: `source --root ABS_SOURCE --file QUERY_JSON --out NEW_JSON [--revision REVIEWED_REF]
     Example QUERY_JSON: {"schemaVersion":1,"clues":[{"kind":"selector","value":"#passages"}]}
     Passage/widget/text/selector/event/symbol/path. Partial result exits 2. See schemas/source-find-query-v1.schema.json.`,
-  star: `star stage --file RECIPE_JSON --target TARGET --out NEW_DIR --test-environment yes [--plan]
+  star: `star stage --plan --file RECIPE_JSON --out NEW_DIR
+    Offline recipe check. Try examples/workshop/station.json without a browser.
+  star stage --file RECIPE_JSON --target TARGET --out NEW_DIR --test-environment yes
     {"set":{"$readings":41},"passage":"North","expect":{"$readings":41}}
     Existing scalar fields only. Add --verify-return yes to explicitly render once more. Optional --prefs theme.
   star freeze (--target TARGET | --goal DIR) --test-environment yes --out NEW_CAPSULE_JSON [--prefs theme,fontScale]

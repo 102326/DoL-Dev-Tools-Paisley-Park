@@ -1,4 +1,4 @@
-// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=da9f88028a19d4a33d8d99020e62d709d342886f3c12923a766482d89ad965a4
+// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=715af9497426351676b938cd571ebab032409b749fccbe943fb7e9cbada49658
 "use strict";
 const fs = require('node:fs');
 const path = require('node:path');
@@ -69,7 +69,9 @@ const usage = {
     source: `source --root ABS_SOURCE --file QUERY_JSON --out NEW_JSON [--revision REVIEWED_REF]
     Example QUERY_JSON: {"schemaVersion":1,"clues":[{"kind":"selector","value":"#passages"}]}
     Passage/widget/text/selector/event/symbol/path. Partial result exits 2. See schemas/source-find-query-v1.schema.json.`,
-    star: `star stage --file RECIPE_JSON --target TARGET --out NEW_DIR --test-environment yes [--plan]
+    star: `star stage --plan --file RECIPE_JSON --out NEW_DIR
+    Offline recipe check. Try examples/workshop/station.json without a browser.
+  star stage --file RECIPE_JSON --target TARGET --out NEW_DIR --test-environment yes
     {"set":{"$readings":41},"passage":"North","expect":{"$readings":41}}
     Existing scalar fields only. Add --verify-return yes to explicitly render once more. Optional --prefs theme.
   star freeze (--target TARGET | --goal DIR) --test-environment yes --out NEW_CAPSULE_JSON [--prefs theme,fontScale]
