@@ -18,6 +18,7 @@ node scripts/dol-dev.cjs audit --mode viewport --file viewport.json --target chr
 正常结束/失败的 finally 在原 CDP session 上调用 clearDeviceMetricsOverride，并读取恢复后的视口与开始观测比较。命令确认、观测匹配和真实原设置恢复是不同证据。连接丢失、进程终止或竞争设置可能留下未知状态；不新建 session 重试恢复。初始 manifest 在改变前保存 cleanup unknown，恢复不明或观测不匹配最终为 partial。
 
 已在受控桌面浏览器完成三种宽度采集和恢复观测；这不是 DoL 实体设备矩阵验收。物理设备/版本矩阵使用 [ACTIONS](ACTIONS.md) 中的显式目标 matrix，每台设备单独核对。
+
 ## 一张图检查九种布局
 
 `audit --mode contact-sheet` 固定三列布局和三行字号。手机竖屏为 390×844，平板横屏为 1180×820，桌面为 1440×900。每列从该视口实际根字号起算，依次采集 100%、120%、150%。观察某张截图能否同时看到关键操作，检查变窄时的遮挡和横向溢出。可以用 [中性面板](../examples/workshop/panel.html) 按[独立 Chrome 步骤](PC_RUNTIME.md)试跑。

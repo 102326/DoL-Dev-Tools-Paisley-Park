@@ -19,7 +19,7 @@ node "$skill/scripts/resolve.cjs"
 
 不要只改旧 resolver 的 tool-location.json 来升级。部分旧 resolver 不识别新的英文显示名；使用本版完整安装器生成 Skill、resolver 和位置记录，再确认解析版本为 8.1.0、root 为新包目录。若仍指向旧包，请先检查当前进程的 `DOL_DEV_TOOLS_HOME`，它优先于安装记录。Skill 标识保留，Windows 只使用 `DoL-Dev.cmd`，可跨平台调用 `node scripts/dol-dev.cjs`。
 
-Windows 也可用 `node scripts/dol-dev.cjs`；macOS/Linux 使用同一入口，但本轮没有新增这些平台的安装实测。宿主发现新 Skill 后再开始新任务；保留旧 Tools/Skill 可供选择回退。已有 Store 的数据兼容条件见本页后文，不能用降级写入试探恢复。
+macOS、Linux 和 Windows 的 Node 入口相同。请在实际使用的宿主中检查安装与发现结果。保留旧 Tools 和 Skill，便于按需回退。升级前核对本页末尾的执行记录说明，不能用降级写入试探兼容性。
 
 解析器核对绝对路径、包名、版本、真实CLI位置和基础文档；这是位置检查，不证明代码可信。先检查来源，再执行。安装成功只证明文件已写入；宿主何时重新扫描取决于实际 Agent 环境。按宿主支持的方法刷新或开启新会话，确认其可发现 Skill 并调用正确版本。当前回合显式读取或 resolver 成功不能冒充宿主自动发现验收。
 
@@ -60,15 +60,15 @@ node tools/typescript/build.cjs --check
 node tools/typescript/build.cjs --write-production
 ```
 
-开发检查使用锁定TypeScript6.0.2；`--check`不改写resolver或清理目录。当前完整Program检查98个Node文件（含3个开发工具）与独立17个DOM文件，CJS入口及导出保持兼容。生成使用协作构建锁、权限保留与多文件失败回滚；外部编辑不受原子CAS保护，不在生成时手改产物。生成失败保留现场，不把部分输出当成成功安装。旧实验命令仍转接正式构建。完整实验与跨平台边界见[Windows接续任务书](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/experiment/tusk-act4-7/docs/HANDOFF_TUSK_ACT4_7_WINDOWS.md)。这不是已发布6.1.0包的行为追认。
+开发检查使用锁定的 TypeScript 6.0.2。`--check` 分别核对 Node 和浏览器模块以及生成文件，不改写 resolver。以当前构建输出为准。源码生成使用协作锁、权限保留和多文件失败回滚。生成时不要同时编辑产物，外部编辑不受锁保护。生成失败应先保留现场，检查差异。
 
 ## 运行前提
 
-本预览工具包与维护源码最低 Node.js 26.0.0，Windows 本轮使用26.13.0；已发布6.1.0工具包保持原Node22.12.0要求，不能用新分支要求改写旧包验收。普通诊断、help/version、Skill 安装和 resolver 不需要 XState/SQLite。用独立 Chrome 观察选项或执行普通 Debug 操作也无需安装 XState。持久任务（GER）另需在实际 Tools 根目录执行 `npm ci --ignore-scripts --no-audit --no-fund`，安装锁定 XState 5.33.2。Node26提供内置SQLite；直接运行Gameplay CLI的现有示例仍使用 `node --experimental-sqlite scripts/dol-dev.cjs ...`，两个Windows launcher也保留该参数，不需修改系统配置。最低版本声明不是新的设备授权、Store迁移或自动环境安装。
+8.1 工具包与维护源码要求 Node.js 26.0.0 或更新版本。一般诊断、帮助、Skill 安装、resolver 和独立 Chrome 观察无需 XState。持久任务（GER）还需要在实际工具根目录运行 `npm ci --ignore-scripts --no-audit --no-fund` 安装锁定的 XState 5.33.2，并使用 Node 内置的 SQLite。Windows 唯一启动器 `DoL-Dev.cmd` 仍向 Node 传递 `--experimental-sqlite`。安装不会迁移执行记录。
 
 缺依赖拒绝不表示设备故障。只使用自有临时库做环境 smoke，不打开旧 Store 来测试是否加载成功。
 
-可选Python入口使用已选解释器，不覆盖系统Python。Doctor、Visual Diff、Perfetto辅助调用及CE定向验证支持当前进程的 `DOL_PYTHON`；需要时设为已有受支持解释器的绝对路径。未设置时各入口沿用原命令名（CE验证在非Windows为python3，其它入口为python）。系统/登录shell、GUI宿主及CLI子进程的PATH可能不同；虚拟环境或PATH选择需在实际进程核对，resolver成功只证明Tools位置。显式解释器失效应修正原配置，不把回退到另一版本当作修复。直接执行Python脚本时使用所选解释器；这些配置不是新的运行时管理器，也未提高Tools最低Node版本。
+PNG 对比和九宫格拼图可选用带 Pillow 的 Python 3。`diff` 的 PNG 模式、`audit --mode contact-sheet` 与 CE 定向验证默认在 Windows 调用 `python`，其他平台调用 `python3`。`doctor` 和 Perfetto 辅助调用默认使用 `python`。以上入口均优先使用当前进程设置的 `DOL_PYTHON`。建议设为已有解释器的绝对路径。终端和 Agent 宿主的 PATH 可能不同，请在实际调用进程确认。显式配置失效时请修正配置，工具不会安装依赖或切换到其他版本。
 
 ## 安装失败与重试
 
@@ -85,7 +85,7 @@ node tools/typescript/build.cjs --write-production
 
 撤销依据已记录的 inode 与预期字节，只处理检查时仍符合记录的本轮文件及空目录；检查发现身份或内容变化、资源归属不明确时保留残留，不递归删除未知目录。这些检查与 unlink/rmdir 不是同一原子操作，不能保证对其它进程在检查后持续替换或修改路径的原子保护。暂存目录创建成功但首次身份记录失败时，目录保留并返回 SKILL_INSTALL_INCOMPLETE，不在缺少归属依据时补做删除。父目录可能保留。安装完成但暂存清理无法确认时报告明确警告，不谎称临时资源已全部撤销。
 
-这不是整个目录事务或断电保证。进程在入口发布前退出时，可能留下隐藏暂存及没有 SKILL.md 的最终目录，下一次安装会拒绝覆盖；resolver 拒绝其不完整清单。入口发布后退出时，安装可能已经完整但命令没有返回成功，先独立核验，不盲目重装。Mac 已测写入/权限/竞争/实际子进程中断；[Windows 补验](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/381cc56392f4d66b42a196be858a37a518f94edc/docs/WINDOWS_5_1.md)已覆盖 NTFS 中文/空格路径、hard link、真实文件占用、竞争、失败及实际子进程中断，不外推其它文件系统。
+这不是整个目录事务或断电保证。进程在入口发布前退出时，可能留下隐藏暂存及没有 SKILL.md 的最终目录，下一次安装会拒绝覆盖；resolver 拒绝其不完整清单。入口发布后退出时，安装可能已经完整但命令没有返回成功，先独立核验，不盲目重装。5.1 在 Mac 已测写入、权限、竞争及实际子进程中断。同版的 [Windows 补验](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/381cc56392f4d66b42a196be858a37a518f94edc/docs/WINDOWS_5_1.md)已覆盖 NTFS 中文/空格路径、hard link、真实文件占用、竞争、失败及实际子进程中断，不外推其它文件系统。
 
 <a id="gold-experience-install"></a>
 
