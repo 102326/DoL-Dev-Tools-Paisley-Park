@@ -1,8 +1,8 @@
 # DoL Dev Tools — Gold Experience（黄金体验） — Android 关联进程内存
 
 ```powershell
-node scripts/dol-dev.cjs process-memory --serial DEVICE_SERIAL --package YOUR.APP.PACKAGE --out artifacts/processes-001
-node scripts/dol-dev.cjs evidence --serial DEVICE_SERIAL --package YOUR.APP.PACKAGE --out artifacts/facts-processes --processes yes
+node scripts/dol-dev.cjs evidence --profile memory --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/processes-001
+node scripts/dol-dev.cjs evidence --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/facts-processes --processes yes
 ```
 
 读取 ActivityManager 的公开 ProcessRecord/packageList，以完整 packageList 成员匹配选取当前 App 的关联进程。不凭进程名包含 WebView/Chromium、父进程或 isolated UID 猜归属，也不把 packageDependencies 当成所属 package。主进程 PID 在开始/结束重新核对，必须出现在准确所属记录中。
@@ -20,4 +20,4 @@ packageList 是系统报告的关联，不能证明这个进程一定承载选�
 
 从 5.0 主 Skill 迁入的任务专属执行提示；从对应任务路由按需阅读，不是普通 Debug 的额外前置流程。
 
-- Use `process-memory` only when per-process Android memory matters; exact ActivityManager packageList association does not establish CDP renderer ownership. See [PROCESS_MEMORY](PROCESS_MEMORY.md). For touch-size/overlap questions, `hitbox-overlay` shows measured rectangles and center samples, not complete event dispatch behavior.
+- Use `evidence --profile memory` only when per-process Android memory matters; exact ActivityManager packageList association does not establish CDP renderer ownership. See [PROCESS_MEMORY](PROCESS_MEMORY.md). For touch-size/overlap questions, `audit --mode overlay` shows measured rectangles and center samples, not complete event dispatch behavior.

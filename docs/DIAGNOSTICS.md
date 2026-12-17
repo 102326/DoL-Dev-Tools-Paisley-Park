@@ -1,9 +1,9 @@
 # DoL Dev Tools — Gold Experience — 诊断工作流
 
-8.0 沿用通用诊断/Schema 1、共享 [Gameplay Runtime](GAMEPLAY.md) 和 7.0 引入的 PC Chrome 入口，当前范围见[版本说明](CURRENT_STATUS.md)。[7.0 收口](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/381cc56392f4d66b42a196be858a37a518f94edc/docs/CLOSEOUT_7_0.md)与[5.0 收口](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/d85b7e275881b8c78ce66432b4e988511f748655/docs/CLOSEOUT_5_0.md)保留原版本证据。通用核心不要求 Soft & Wet 或 Gameplay 依赖；Integration 为可选增强，业务 Scene/Memory 不自动进入 Evidence/Support。历史记录不改写为本轮实测。
+8.1 沿用通用诊断/Schema 1、共享 [Gameplay Runtime](GAMEPLAY.md) 和 7.0 引入的 PC Chrome 入口，当前范围见[版本说明](CURRENT_STATUS.md)。[7.0 收口](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/381cc56392f4d66b42a196be858a37a518f94edc/docs/CLOSEOUT_7_0.md)与[5.0 收口](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/d85b7e275881b8c78ce66432b4e988511f748655/docs/CLOSEOUT_5_0.md)保留原版本证据。通用核心不要求 Soft & Wet 或 Gameplay 依赖；Integration 为可选增强，业务 Scene/Memory 不自动进入 Evidence/Support。历史记录不改写为本轮实测。
 历史首批说明见 [0.3.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cf405fdf132468a8ca9dbb8a3a2c7efbf8e874b1/docs/FIRST_BATCH.md)，长期约束见 [架构](ARCHITECTURE.md)。本文描述当前入口。
 
-仓库Skill可通过`install-skill --out NEW_DIRECTORY_NAMED_dol-dev-tools-paisley-park`独立安装；已有安装不覆盖，位置解析器指向同一份Tools。见[安装与搬迁](SKILL_INSTALL.md)。
+仓库Skill可通过`install --out NEW_DIRECTORY_NAMED_dol-dev-tools-paisley-park`独立安装；已有安装不覆盖，位置解析器指向同一份Tools。见[安装与搬迁](SKILL_INSTALL.md)。
 
 ## 快速入口
 
@@ -11,14 +11,14 @@
 node scripts/dol-dev.cjs --version
 node scripts/dol-dev.cjs --help
 node scripts/dol-dev.cjs doctor --out artifacts/doctor.json
-node scripts/dol-dev.cjs doctor --serial DEVICE_SERIAL --package YOUR.APP.PACKAGE --out artifacts/doctor-app.json
-node scripts/dol-dev.cjs capture --serial DEVICE_SERIAL --package YOUR.APP.PACKAGE --out artifacts/screen-001
-node scripts/dol-dev.cjs perf --serial DEVICE_SERIAL --package YOUR.APP.PACKAGE --out artifacts/perf-001
-node scripts/dol-dev.cjs logcat --serial DEVICE_SERIAL --package YOUR.APP.PACKAGE --out artifacts/log-001 --seconds 30
-node scripts/dol-dev.cjs record --serial DEVICE_SERIAL --package YOUR.APP.PACKAGE --out artifacts/video-001 --seconds 5
+node scripts/dol-dev.cjs doctor --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/doctor-app.json
+node scripts/dol-dev.cjs evidence --profile capture --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/screen-001
+node scripts/dol-dev.cjs evidence --profile performance --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/perf-001
+node scripts/dol-dev.cjs evidence --profile logcat --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/log-001 --seconds 30
+node scripts/dol-dev.cjs evidence --profile record --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/video-001 --seconds 5
 ```
 
-Windows 可用 `Paisley-Park.cmd` 替换 `node scripts/dol-dev.cjs`。先创建输出父目录；目标目录或 JSON 文件必须不存在。
+Windows 可用 `DoL-Dev.cmd` 替换 `node scripts/dol-dev.cjs`。先创建输出父目录；目标目录或 JSON 文件必须不存在。
 当前维护源码要求Node.js 26.0.0+；已发布6.1.0包保留原Node22.12+要求。ADB 不在 PATH 时设 `DOL_ADB`，其值是已有 adb 可执行文件；不自动安装或修改系统 PATH。
 Doctor的ADB `unavailable / ENOENT`优先检查已有SDK/platform-tools位置；仅当前进程设`$env:DOL_ADB = 'PATH_TO_EXISTING_PLATFORM_TOOLS/adb.exe'`，用`& $env:DOL_ADB version`核对后重新采集到新输出，不覆盖初次partial。不要把可选scrcpy缺失当作ADB缺失。
 其他可选工具环境变量为 `DOL_ANDROID_CLI / DOL_PYTHON / DOL_SCRCPY`。所有设备命令绑定显式 serial 和 package，不猜目标。
@@ -36,15 +36,15 @@ Doctor的`complete`只表示其必需检查满足；App进程与WebView socket�
 先确认当前 App 的 PID 和 WebView 调试 socket。已为该 socket 建立自己的本地转发时，把下面的 `PORT` 换成实际端口，查看目标清单。
 
 ```sh
-node scripts/dol-dev.cjs inspect --endpoint http://127.0.0.1:PORT --out artifacts/targets.json
+node scripts/dol-dev.cjs host inspect --endpoint http://127.0.0.1:PORT --out artifacts/targets.json
 ```
 
-核对清单里的页面 ID 和调试目标，再给 `evidence` 或 `perf-series --webview yes` 加上 `--target-id ID`。同一主进程存在多个 socket 时，用 `--webview-socket VERIFIED_PID_SOCKET` 指定已核对的名称。独立端口不能单独证明 App 身份。旧目标消失时，重新检查现场，保留未决动作。
+核对清单里的页面 ID 和调试目标，再给 `evidence` 或 `evidence --profile series --webview yes` 加上 `--target-id ID`。同一主进程存在多个 socket 时，用 `--webview-socket VERIFIED_PID_SOCKET` 指定已核对的名称。独立端口不能单独证明 App 身份。旧目标消失时，重新检查现场，保留未决动作。
 
 需要现有 CDP 转发时可给 Doctor `--endpoint http://127.0.0.1:PORT`；独立端点的 App 关联标为未验证，不自动创建转发来让检测通过。
 scrcpy 只检测，不启动；人工需要时自行选择设备运行 scrcpy，并用 Chrome 的 `chrome://inspect/#devices` 调查。工具不替代 DevTools。
 
-capture / perf / logcat / record 复用同一 Manifest 和失败策略，但只请求相关采集，不顺带运行整个 Evidence。
+`evidence --profile` 可单选 capture、performance、logcat 或 record，只运行请求的采集。
 它们不启动或重启 App、不点按、不安装游戏、不访问存档；App 已安装但未运行时信息如实记录，不自动启动。
 Screenshot / Record 是当前屏幕，可能包含系统栏、用户资料或其他 App；`complete` 不保证它是目标页面。分享前检查隐私。
 
@@ -67,11 +67,11 @@ CLI会区分采集状态与内容覆盖：DOM截断在manifest步骤coverage与d
 可选`GameVersion`来源只在安全名称列表确认存在后查询。缺列表、列表无效或对象未列出时该来源为null/unknown，不靠试查缺失对象来取得版本；已列出对象的真实查询仍执行，既有异常与日志不被屏蔽。unknown本身不证明游戏或Loader故障；该取舍可能使旧Loader少一个可用来源，且列表与查询不是原子快照，不能保证并发卸载时绝无日志，也不外推到所有Loader版本。
 
 ```powershell
-node scripts/dol-dev.cjs evidence --serial DEVICE_SERIAL --package YOUR.APP.PACKAGE --out artifacts/evidence-001 --scope '#passages' --logcat-seconds 30
-node scripts/dol-dev.cjs evidence --serial DEVICE_SERIAL --package YOUR.APP.PACKAGE --out artifacts/evidence-002 --scope '#customOverlay' --integration soft-and-wet --record-seconds 5 --repro repro.json
-node scripts/dol-dev.cjs evidence --serial DEVICE_SERIAL --package YOUR.APP.PACKAGE --out artifacts/evidence-external --scope '#passages' --integration-file integrations/examples/dom-summary.cjs
-node scripts/dol-dev.cjs support --from artifacts/evidence-001 --out artifacts/support-001
-node scripts/dol-dev.cjs support --from artifacts/evidence-001 --out artifacts/support-with-image --include-screenshot yes
+node scripts/dol-dev.cjs evidence --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/evidence-001 --scope '#passages' --logcat-seconds 30
+node scripts/dol-dev.cjs evidence --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/evidence-002 --scope '#customOverlay' --integration soft-and-wet --record-seconds 5 --repro repro.json
+node scripts/dol-dev.cjs evidence --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/evidence-external --scope '#passages' --integration-file integrations/examples/dom-summary.cjs
+node scripts/dol-dev.cjs evidence share --from artifacts/evidence-001 --out artifacts/support-001
+node scripts/dol-dev.cjs evidence share --from artifacts/evidence-001 --out artifacts/support-with-image --include-screenshot yes
 ```
 
 复现文件是用户明确选择的 JSON，字段 summary / expected / actual / note 为文本，steps 为最多 20 条文本数组，每段最多保留 256 字符。示例：
@@ -102,7 +102,7 @@ Logcat 只读取已验证 App PID 的最后最多 300 条，按设备 epoch 过�
 Console 也省略正文，异常可保留内置异常类型、行列和 script URL 散列；Network 只留经处理摘要，不保存请求 / 响应正文、headers 或私有 URL。
 
 gfxinfo/meminfo 不 reset，不做泄漏诊断。非零 Flags 的帧样本首版不推断其语义，报告排除数量；没有可解析时长样本时 median / p95 为 null，不伪造零。
-App汇总帧数属于累计Android指标，不代表当前复现区间或整个游戏速度。`process-memory`可补准确packageList关联进程，但不能证明某个page的renderer归属。
+App汇总帧数属于累计Android指标，不代表当前复现区间或整个游戏速度。`evidence --profile memory`可补准确packageList关联进程，但不能证明某个page的renderer归属。
 
 Recording 限 1..30 秒、4 Mbps，先创建独立 `/data/local/tmp/dol-dev-UUID` 目录，输出后只清理自己创建的文件和空目录。
 设备文件清理失败会报告警告并使包为 partial；不执行递归删除，也不触碰第三方文件。
@@ -113,8 +113,8 @@ Recording 限 1..30 秒、4 Mbps，先创建独立 `/data/local/tmp/dol-dev-UUID
 DOM Snapshot / Diff：
 
 ```powershell
-node scripts/dol-dev.cjs dom-snapshot --endpoint http://127.0.0.1:PORT --scope '#passages' --out artifacts/dom-001.json
-node scripts/dol-dev.cjs dom-diff --before artifacts/dom-001.json --after artifacts/dom-002.json --out artifacts/dom-diff.json
+node scripts/dol-dev.cjs snapshot --only dom --endpoint http://127.0.0.1:PORT --target-id ID --scope '#passages' --out artifacts/dom-001
+node scripts/dol-dev.cjs diff artifacts/dom-001/dom-contract.json artifacts/dom-002/dom-contract.json --out artifacts/dom-diff
 ```
 
 独立 endpoint 的 App 关联未验证；调用者先核对对应 socket / 页面。基础只描述结构与 data 属性名，不读取 HTML、正文、input 值或 data 值；范围与截断明确记录。
@@ -122,7 +122,7 @@ Diff 使用结构地址，插入节点可能导致地址移动，不能证明节
 兼容契约先区分原生、第三方和UI自有节点及明确允许的例外；由目标项目定义identity、handler、父子/兄弟关系的稳定要求。UI自有组件重建或约定的有限移动不自动构成失败。精确对象/事件断言留在项目测试或审阅后的直接探针中，不扩大通用Snapshot字段。
 
 ```powershell
-node scripts/dol-dev.cjs visual-diff --golden golden.png --current current.png --out artifacts/visual-001 --tolerance 8
+node scripts/dol-dev.cjs diff golden.png current.png --out artifacts/visual-001 --tolerance 8
 ```
 
 Visual Diff 是可选 Python + Pillow 能力。`DOL_PYTHON` 可指向已有环境；缺依赖明确报错，其他命令不受影响，不自动安装。
@@ -133,9 +133,9 @@ tolerance 为 0..255，任一 RGB 通道差值超过它才计为变化像素。�
 ## 重型入口：显式选择敏感采集
 
 ```powershell
-node scripts/dol-dev.cjs perf --deep --serial DEVICE_SERIAL --package YOUR.APP.PACKAGE --out artifacts/trace-001 --seconds 10 --sensitive yes
-node scripts/dol-dev.cjs bugreport --serial DEVICE_SERIAL --package YOUR.APP.PACKAGE --out artifacts/bug-001 --sensitive yes
-node scripts/dol-dev.cjs evidence --full --serial DEVICE_SERIAL --package YOUR.APP.PACKAGE --out artifacts/full-001 --scope '#passages' --sensitive yes
+node scripts/dol-dev.cjs evidence --profile performance --deep --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/trace-001 --seconds 10 --sensitive yes
+node scripts/dol-dev.cjs evidence --profile bugreport --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/bug-001 --sensitive yes
+node scripts/dol-dev.cjs evidence --full --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/full-001 --scope '#passages' --sensitive yes
 ```
 
 这些内容不能通过普通结构化 redaction 变成适合公开分享的文件；必须显式 `--sensitive yes`，否则采集前拒绝，不作为常规 smoke。
@@ -173,29 +173,29 @@ Skill 面向整个 DoL Mod 生态，路由实际工具，不复制实现。Live 
 下面是1.2的增补入口，现场证明与条件边界见[能力覆盖](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cf405fdf132468a8ca9dbb8a3a2c7efbf8e874b1/docs/CAPABILITY_COVERAGE.md)。
 
 ```powershell
-node scripts/dol-dev.cjs evidence --serial DEVICE_SERIAL --package YOUR.APP.PACKAGE --out artifacts/facts-001 --scope '#passages' --css yes --environment yes
-node scripts/dol-dev.cjs environment --serial DEVICE_SERIAL --package YOUR.APP.PACKAGE --out artifacts/environment-001
-node scripts/dol-dev.cjs inspect --endpoint http://127.0.0.1:PORT --out artifacts/targets.json
-node scripts/dol-dev.cjs css-snapshot --endpoint http://127.0.0.1:PORT --scope '#passages' --out artifacts/css.json
-node scripts/dol-dev.cjs css-diff --before BEFORE_JSON --after AFTER_JSON --out artifacts/css-diff.json
-node scripts/dol-dev.cjs environment-diff --before BEFORE_JSON --after AFTER_JSON --out artifacts/environment-diff.json
+node scripts/dol-dev.cjs evidence --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/facts-001 --scope '#passages' --css yes --environment yes
+node scripts/dol-dev.cjs snapshot --only env --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/environment-001
+node scripts/dol-dev.cjs host inspect --endpoint http://127.0.0.1:PORT --out artifacts/targets.json
+node scripts/dol-dev.cjs snapshot --only css --endpoint http://127.0.0.1:PORT --target-id ID --scope '#passages' --out artifacts/css
+node scripts/dol-dev.cjs diff BEFORE_JSON AFTER_JSON --out artifacts/css-diff
+node scripts/dol-dev.cjs diff BEFORE_JSON AFTER_JSON --out artifacts/environment-diff
 ```
 
 CSS 最多 200 节点/深度8，只读样式白名单与矩形，URL 值整体省略，长值/节点截断如实标记；结构地址不是稳定节点身份。Environment 使用公开 loader 元信息，最多300项；reportedIndex 是报告顺序，enabled/loadOrder 未知时为 null，不能当作全部导入/禁用库存或实际执行顺序。
 
 版本来源：versions.json / manifest.gameVersion 继续只读 GameVersion Mod；Environment.runtime.gameVersion 保持既有 StartConfig 优先读取。两者新增 gameVersionSources.startConfig / gameVersionMod，分别保存受限版本字符串或 null；CLI 同时显示来源，Support / Issue Report 与 Environment Diff 保留允许的来源元信息。某来源无值不表示其它来源不可读，不用 wrapper 版本补成游戏版本，也不猜无值原因。较旧制品没有来源字段时按 unknown 处理；来源元信息由缺失变为有值不证明游戏升级。现场采样是顺序观察，来源冲突须保留并按实际问题复核。
 
-默认 CDP 仍要求唯一标准 DoL 标题；可用 inspect 的 ID 通过 --target-id 显式选择 page，缺失/歧义不自动回退到另一页。ADB 转发支持当前唯一 PID 的标准/browser WebView socket；多候选时须 --webview-socket 指定当前 PID 的已核对名称。独立 endpoint 入口不自动证明 App 关联。
+默认 CDP 仍要求唯一标准 DoL 标题；可用 `host inspect` 的 ID 通过 --target-id 显式选择 page，缺失/歧义不自动回退到另一页。ADB 转发支持当前唯一 PID 的标准/browser WebView socket；多候选时须 --webview-socket 指定当前 PID 的已核对名称。独立 endpoint 入口不自动证明 App 关联。
 
 Action/Journey 当前开发入口与边界见 [ACTIONS](ACTIONS.md)。Inspect/Doctor/Evidence 仍保持观察语义，操作属于独立命令。
 
-`journey-record`记录短时WebView trusted元信息并输出待审阅候选；`matrix`按明确设备/App执行有限Journey用例；`network-scenario`用于声明中性网络原状态且无竞争设置客户端的测试目标；`animation-frames`离线使用已有ffmpeg/ffprobe。用法及证明范围见[ACTIONS](ACTIONS.md)、[NETWORK](NETWORK.md)、[ANIMATION](ANIMATION.md)。
+`play record` 记录短时可信事件元数据，输出待审核候选。`play matrix` 在明确设备和 App 上执行有限的 Journey 用例。见 [操作与复现](ACTIONS.md)。
 
-`viewport-matrix` 用声明无原 override 的测试 page 做有限宽度采集，见 [VIEWPORT](VIEWPORT.md)；`native-layout`/`evidence --layout yes` 显式选择现有 Android CLI helper，见 [NATIVE_LAYOUT](NATIVE_LAYOUT.md)。`leak-probe` 的数值与可选 detached 能力、清理未知的限制见 [PERFORMANCE](PERFORMANCE.md)。`evidence-timeline` 离线对齐有有效时钟锚的证据，不隐藏源端截断、缺失锚或无法投影的时间源，见 [EVIDENCE_TOOLS](EVIDENCE_TOOLS.md)。
+`audit --mode viewport` 用声明无原 override 的测试 page 做有限宽度采集，见 [VIEWPORT](VIEWPORT.md)；`evidence --profile layout`/`evidence --layout yes` 显式选择现有 Android CLI helper，见 [NATIVE_LAYOUT](NATIVE_LAYOUT.md)。`audit --mode leak` 的数值与可选 detached 能力、清理未知的限制见 [PERFORMANCE](PERFORMANCE.md)。`evidence timeline` 离线对齐有有效时钟锚的证据，不隐藏源端截断、缺失锚或无法投影的时间源，见 [EVIDENCE_TOOLS](EVIDENCE_TOOLS.md)。
 
-`process-memory`/`evidence --processes yes` 使用 Android 公开 packageList 关联与逐PID内存，不猜 JS renderer，见 [PROCESS_MEMORY](PROCESS_MEMORY.md)。`hitbox-overlay` 把新的 Hitboxes JSON 投影为无正文 SVG，见 [INSPECTORS](INSPECTORS.md)。目标项目自身 Build→Deploy→Verify 流程和独立可运行夹具见 [WORKSHOP](WORKSHOP.md)。
+`evidence --profile memory`/`evidence --processes yes` 使用 Android 公开 packageList 关联与逐PID内存，不猜 JS renderer，见 [PROCESS_MEMORY](PROCESS_MEMORY.md)。`audit --mode overlay` 把新的 Hitboxes JSON 投影为无正文 SVG，见 [INSPECTORS](INSPECTORS.md)。目标项目自身 Build→Deploy→Verify 流程和独立可运行夹具见 [WORKSHOP](WORKSHOP.md)。
 
-1.2发布后开发源码提供 `app-lifecycle`、`app-lifecycle-diff`、`evidence --lifecycle yes` 和 Journey 原生checkpoint；仅采当前user/UID绑定的系统退出元信息，见 [APP_LIFECYCLE](APP_LIFECYCLE.md)。观察与重启动作分开，不访问Mod内部对象、栈正文或存档。
+1.2发布后开发源码提供 `snapshot --only lifecycle`、`diff`、`evidence --lifecycle yes` 和 Journey 原生checkpoint；仅采当前user/UID绑定的系统退出元信息，见 [APP_LIFECYCLE](APP_LIFECYCLE.md)。观察与重启动作分开，不访问Mod内部对象、栈正文或存档。
 
 ## 独立 Android CLI 与兼容入口
 
@@ -207,10 +207,10 @@ Windows可通过 `winget install --id Google.AndroidCLI --exact --source winget`
 $env:DOL_ANDROID_CLI = "$env:LOCALAPPDATA/Microsoft/WinGet/Packages/Google.AndroidCLI_Microsoft.Winget.Source_8wekyb3d8bbwe/android.exe"
 $env:DOL_ANDROID_SDK = 'PATH_TO_EXISTING_SDK'
 New-Item -ItemType Directory -Path artifacts -Force
-node scripts/android-inspect.cjs DEVICE_SERIAL artifacts/session-001
+node scripts/dol-dev.cjs host android --serial DEVICE_SERIAL --allow-helper yes --out artifacts/session-001
 ```
 
-Windows也可执行 `Inspect-Android.cmd DEVICE_SERIAL artifacts/session-001`；双击无参数只显示用法，不自动选择设备。目标目录必须尚不存在，父目录需先创建。输出原图、标注图、完整布局JSON及命令状态/耗时报告；失败时保留已采资料，不覆盖旧报告，不偷偷重试或换设备。所有CLI调用加`--no-metrics`，单命令超时30秒。`complete=true`只说明制品结构可读取，不能证明屏幕已解锁、画面正确或测试通过；必须查看截图与目标控件。
+Windows 可用 `DoL-Dev.cmd host android --serial DEVICE_SERIAL --allow-helper yes --out artifacts/session-001`。目标目录必须尚不存在，父目录需先创建。输出原图、标注图、完整布局JSON及命令状态/耗时报告；失败时保留已采资料，不覆盖旧报告，不偷偷重试或换设备。所有CLI调用加`--no-metrics`，单命令超时30秒。`complete=true`只说明制品结构可读取，不能证明屏幕已解锁、画面正确或测试通过；必须查看截图与目标控件。
 
 `layout`首次可能安装Google独立的`com.android.cli.interact.instrumentation`辅助APK。需用户允许USB安装，它不替换游戏。若手机拒绝，报告失败并使用已有ADB/CDP回退，不关闭系统保护或反复安装。采集器不点按、不启动/重启应用、不安装游戏APK、不操作存档。
 
@@ -271,19 +271,19 @@ Doctor `complete` does not mean the App is running or its WebView is inspectable
 
 | Mode | Cheapest useful path | Escalation |
 | --- | --- | --- |
-| quick-inspect | Existing evidence or `doctor`; `capture` and manually inspect its current screen; scoped `dom-snapshot` / CDP if needed | `evidence` when independent sources are necessary |
-| compatibility-diagnose | Scoped DOM contracts of affected versions → `dom-diff` → optional integration in `evidence` | Compare structure with Runtime/Adapter interpretation; missing integration does not prevent generic diagnosis |
-| visual-diagnose | Capture affected screen → `visual-diff` with a comparable Golden → DOM/CSS investigation | Check viewport, fonts, platform, game state and optional visual tier before attributing differences to a regression |
-| performance-diagnose | `perf` for gfxinfo/meminfo → Chrome Performance if needed | A concrete unresolved scheduling/rendering question can justify Perfetto, separately scoped |
+| quick-inspect | Existing evidence or `doctor`; `evidence --profile capture` and manually inspect its current screen; scoped `snapshot --only dom` / CDP if needed | `evidence` when independent sources are necessary |
+| compatibility-diagnose | Scoped DOM contracts of affected versions → `diff` → optional integration in `evidence` | Compare structure with Runtime/Adapter interpretation; missing integration does not prevent generic diagnosis |
+| visual-diagnose | Capture affected screen → `diff` with a comparable Golden → DOM/CSS investigation | Check viewport, fonts, platform, game state and optional visual tier before attributing differences to a regression |
+| performance-diagnose | `evidence --profile performance` for gfxinfo/meminfo → Chrome Performance if needed | A concrete unresolved scheduling/rendering question can justify Perfetto, separately scoped |
 | full-evidence | `evidence` with an explicit DOM scope, short `--logcat-seconds`, optional integration and user reproduction note | Add short `--record-seconds` if motion matters; `--full --sensitive yes` requests system trace and bugreport only for a concrete unresolved problem |
-| reproduce | Reviewed JSON `action` / `journey`, static `--plan`, then execution on the identified test environment | Stop after uncertain actions; keep checkpoints and cleanup evidence; see [ACTIONS](ACTIONS.md) |
-| structure-and-events | CSS snapshot/diff, `dom-inspect`, short `timeline` or storage metadata only as needed | See [INSPECTORS](INSPECTORS.md); incomplete data cannot prove deletion, pixel occlusion or ownership; Observer instrumentation is explicitly opt-in |
-| evidence-review | Offline `evidence-compare` / `issue-report`, caller-selected `known-good` snapshots | See [EVIDENCE_TOOLS](EVIDENCE_TOOLS.md); report generation does not authorize an upload, and reference selection does not prove business correctness |
-| controlled-experiment | Reviewed `matrix` or `network-scenario --plan`, scoped `journey-record` candidates | See [NETWORK](NETWORK.md) and [ACTIONS](ACTIONS.md); network requires an explicitly neutral baseline and no competing settings owner; candidate input stays unresolved |
-| viewport-and-native | Reviewed `viewport-matrix --plan` or explicitly selected `native-layout` | See [VIEWPORT](VIEWPORT.md) and [NATIVE_LAYOUT](NATIVE_LAYOUT.md); metrics require no original override and exclusive ownership; native layout may run/install the existing CLI helper |
+| reproduce | Reviewed JSON `play action` / `play journey`, static `--plan`, then execution on the identified test environment | Stop after uncertain actions; keep checkpoints and cleanup evidence; see [ACTIONS](ACTIONS.md) |
+| structure-and-events | CSS snapshot/diff, `audit`, short `audit --mode timeline` or storage metadata only as needed | See [INSPECTORS](INSPECTORS.md); incomplete data cannot prove deletion, pixel occlusion or ownership; Observer instrumentation is explicitly opt-in |
+| evidence-review | Offline `diff` / `evidence report`, caller-selected `evidence reference` snapshots | See [EVIDENCE_TOOLS](EVIDENCE_TOOLS.md); report generation does not authorize an upload, and reference selection does not prove business correctness |
+| controlled-experiment | Review `play matrix --plan` or scoped `play record` candidates. | [Actions](ACTIONS.md) covers target ownership and cleanup. |
+| viewport-and-native | Reviewed `audit --mode viewport --plan` or explicitly selected `evidence --profile layout` | See [VIEWPORT](VIEWPORT.md) and [NATIVE_LAYOUT](NATIVE_LAYOUT.md); metrics require no original override and exclusive ownership; native layout may run/install the existing CLI helper |
 | development-loop | Observe implicated source → scoped fix → target-owned build/deploy → same-scene verification | See [WORKSHOP](WORKSHOP.md); retain source/artifact hashes, actual loading proof and before/after evidence; browser fixture proof is not Android deployment |
 
-Perfetto (`perf --deep`) needs a reviewed official recorder selected through DOL_PERFETTO_RECORDER, supported Android, and explicit sensitive capture selection; do not download it automatically. `bugreport` also requires explicit sensitive selection and may leave an Android system copy. Development action/journey commands use reviewed local JSON, --plan and explicit --test-environment yes; see [ACTIONS](ACTIONS.md). Audit real target semantics, stop after failed/uncertain actions, never automatically retry a dispatched action. Never treat this skill as permission to install tools or touch private app data. The private Backup command is separate from Evidence/Support and requires the user's corresponding task scope.
+Perfetto (`evidence --profile performance --deep`) needs a reviewed official recorder selected through DOL_PERFETTO_RECORDER, supported Android, and explicit sensitive capture selection; do not download it automatically. `evidence --profile bugreport` also requires explicit sensitive selection and may leave an Android system copy. Development action/journey commands use reviewed local JSON, --plan and explicit --test-environment yes; see [ACTIONS](ACTIONS.md). Audit real target semantics, stop after failed/uncertain actions, never automatically retry a dispatched action. Never treat this skill as permission to install tools or touch private app data. The private Backup command is separate from Evidence/Support and requires the user's corresponding task scope.
 
 
 - Live Site First: for a runtime issue, inspect the current device screen, actual WebView via CDP and Android/App via ADB as needed before guessing from source. Android CLI shows annotated device screen/layout; Chrome Inspect/CDP is the core bridge connecting agents to the live WebView, with scoped DOM/CSS, Console/exception and Network metadata, Storage/Performance observations and optional integrations; ADB exposes Android/App system state. Chrome DevTools also supports interactive investigation. Choose the smallest necessary sources and respect collector privacy limits.

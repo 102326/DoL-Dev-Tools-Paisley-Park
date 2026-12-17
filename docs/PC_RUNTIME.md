@@ -1,13 +1,13 @@
 # PC 本地测试入口
 
-Gold Experience 8.0 沿用 7.0 引入的独立 Chrome。调试时用 `pc-observe` 看现场，用 `pc-action` 查看[单步变化](#动作与结果)。需要反复复现时用 Action/Journey。持久预算、受保护业务动作和原回执恢复由共享 GER 处理，不能把普通点击补记成 GER 派发。
+Gold Experience 8.1 沿用 7.0 引入的独立 Chrome。调试时用 `snapshot --only page` 看现场，用 `play action` 查看[单步变化](#动作与结果)。需要反复复现时用 Action/Journey。持久预算、受保护业务动作和原回执恢复由共享 GER 处理，不能把普通点击补记成 GER 派发。
 
 ## 启动与资源
 
 使用 Node 26+、已安装的 Google Chrome、经审查且获准使用的 HTML。选择必需资源，不托管整个目录。以下环境变量分别替换成当前机器的绝对路径，输出父目录须已存在：
 
 ```sh
-node scripts/dol-dev.cjs pc-start --file "$HTML" --resources "$RESOURCES" --chrome "$CHROME" --port 18767 --mode visible --out "$NEW_INSTANCE"
+node scripts/dol-dev.cjs host start --file "$HTML" --resources "$RESOURCES" --chrome "$CHROME" --port 18767 --mode visible --out "$NEW_INSTANCE"
 ```
 
 `--mode headless` 用于自动验证。`--resources` 可省略（只提供 HTML），清单格式如下；资源 file 是本机绝对路径，示例路径需替换：
@@ -33,7 +33,7 @@ Chrome 启动器在 CDP 关闭抛错时仍尝试停止自己创建的浏览器�
 
 `PC_DOCUMENT_CHANGED` 保留原错误码。首次绑定在原就绪期限内未完成时，可以附带有限 `reason`：`initial-empty-document`、`initial-url-mismatch`、`initial-context-unavailable` 或 `initial-loader-unavailable`。它们只说明观测到的未就绪状态，不推断 Node、HTTP、GPU 或设备根因。已经建立的文档绑定失效仍沿原语义拒绝，不被归类为初始等待。
 
-`pc-start` 在 HTTP 服务建立后、Chrome launch 拒绝时，会尽力在实例目录独占创建 `startup-failure.json`。记录只含固定诊断与 HTTP 计数，无路径、页面 URL、请求头、正文或原始异常；不能写入或已有同名文件时不覆盖、不替换原启动异常，也不跳过原有 HTTP 清理。其他直接绑定入口不保证产生这个文件。
+`host start` 在 HTTP 服务建立后、Chrome launch 拒绝时，会尽力在实例目录独占创建 `startup-failure.json`。记录只含固定诊断与 HTTP 计数，无路径、页面 URL、请求头、正文或原始异常；不能写入或已有同名文件时不覆盖、不替换原启动异常，也不跳过原有 HTTP 清理。其他直接绑定入口不保证产生这个文件。
 
 HTTP 字段是关闭服务前的快照：`connections`、`requests`、规范首页 GET 的 `mainGetRequests`、`mainResponsesFinished`、`mainResponsesClosedEarly`。各计数到65535饱和，`truncated`说明丢失精确总数。HEAD、错误 Host 和其他资源不计入首页GET；Node默认 HTTP 解析错误处理不变。
 
@@ -44,9 +44,9 @@ F07历史两次空文档的物理原因仍未定位。受控扣住首页可重�
 ## 选页和新文档
 
 ```sh
-node scripts/dol-dev.cjs pc-pages --host-file "$HOST_JSON"
-node scripts/dol-dev.cjs pc-bind --host-file "$HOST_JSON" --target-id "$EXACT_TARGET_ID" --url "$EXACT_URL" --out "$NEW_HOST_JSON"
-node scripts/dol-dev.cjs pc-observe --host-file "$NEW_HOST_JSON" --scope main --out "$NEW_EVIDENCE"
+node scripts/dol-dev.cjs host pages --target "chrome:$HOST_JSON"
+node scripts/dol-dev.cjs host bind --target "chrome:$HOST_JSON" --target-id "$EXACT_TARGET_ID" --url "$EXACT_URL" --out "$NEW_HOST_JSON"
+node scripts/dol-dev.cjs snapshot --only page --target "chrome:$NEW_HOST_JSON" --scope main --out "$NEW_EVIDENCE"
 ```
 
 只列出 owned 浏览器的候选页面，不按标题或 URL 猜选。绑定必须明确 target ID 和完整 URL，且属于原 HTTP origin；输出必须不存在。多页同 URL 仍须明确 ID。刷新、hash/history 变化和导航使旧合同失效，必须重新观察并显式绑定。绑定核对进程、browser ID、Profile、target、origin、frame/loader/uniqueContextId；执行前后核对文档，页面表达式内再次核对完整 URL。断开不会取消已排队工作；原文档仍在时可显式重新连接，换文档则创建新合同。关闭原目标后不会采用替代标签。
@@ -54,22 +54,22 @@ node scripts/dol-dev.cjs pc-observe --host-file "$NEW_HOST_JSON" --scope main --
 ## 动作与结果
 
 ```sh
-node scripts/dol-dev.cjs pc-action --host-file "$NEW_HOST_JSON" --file "$REVIEWED_ACTION_JSON" --out "$NEW_ACTION_EVIDENCE" --test-environment yes
+node scripts/dol-dev.cjs play action --target "chrome:$NEW_HOST_JSON" --file "$REVIEWED_ACTION_JSON" --out "$NEW_ACTION_EVIDENCE" --test-environment yes
 ```
 
 Action 格式复用 `web-click`、`web-focus`、`web-input`，例如 `{"type":"web-click","selector":"#purchase"}`。不支持 Android 原生动作。按目标串行调用，避免与 CUA、手动操作或另一个进程同时派发。普通 Debug 没有跨进程业务锁或去重；重复调用可以重复点击。需要预算和未决效果仲裁时使用下述 GER，不用本命令替代。
 
-`pc-action` 在同一文档内对比派发前和收到回执后的现场。无需写探针，命令会返回简报，详情保存在本次目录的 `diff.json`。
+`play action` 在同一文档内对比派发前和收到回执后的现场。无需写探针，命令会返回简报，详情保存在本次目录的 `diff.json`。
 
 - `scene` 对照 SugarCube 的 Passage 和页面上的场景标记。`focus` 记录实际焦点及原节点是否断开。例如 `a#dynamic-3` 变成 `body` 时，先查重绘后键盘还能否继续操作。
 - `macroErrors` 比较可见的 `.error` 节点，最多检查前 128 个。另记这一步收到的控制台错误和异常次数。相同位置的重复错误仍计数，优先提示本连接新出现的位置、无法定位的错误和新增错误节点。窗口内出现的错误可能来自后台任务或缓存。
 - `variables` 比较顶层变量，最多检查 4096 个键，列出前 48 项变化。数字、布尔值和空值保留前后值，字符串只记类型，跳过访问器和疑似敏感字段。对象换引用单独计数，不追踪内部改动。`available: false` 表示没读到，`truncated: true` 表示记录不全。变量名和数值按私有数据处理。
 
-这份对比只反映即时变化。如果动作会延迟结算，等预期条件出现后用 `pc-observe` 或已审的 `--probe` 复查。不要因为当下没看到变化就再点一次。
+这份对比只反映即时变化。如果动作会延迟结算，等预期条件出现后用 `snapshot --only page` 或已审的 `--probe` 复查。不要因为当下没看到变化就再点一次。
 
 观察与动作均保存有界 DOM/CSS、截图、连接期间 Console/Network 元数据和文档身份。事件只覆盖本连接窗口，不保证捕获启动前错误。默认不读取正文或输入值；截图、URL 和可选状态探针仍可能包含私人内容。
 
-多步复现使用现有 `journey --file REVIEWED_JSON --host chrome --host-file ABS_HOST_JSON --out NEW_DIR --test-environment yes`，单步也可使用 `action` 的同一入口。计划格式与等待合同见 [ACTIONS](ACTIONS.md)。Chrome 支持 screenshot、dom、css、console、network、storage、environment、web-performance 八类检查点；其它请求明确记为 unsupported，并停止后续步骤。共享截止预算适用，超时不重放动作。派发前在 manifest 写保守 Unknown，正常 ACK 后更新；进程中断不代表取消或零副作用，没有断电 fsync 或业务去重保证。
+多步复现使用现有 `play journey --file REVIEWED_JSON --target chrome:ABS_HOST_JSON --out NEW_DIR --test-environment yes`，单步也可使用 `play action` 的同一入口。计划格式与等待合同见 [ACTIONS](ACTIONS.md)。Chrome 支持 screenshot、dom、css、console、network、storage、environment、web-performance 八类检查点；其它请求明确记为 unsupported，并停止后续步骤。共享截止预算适用，超时不重放动作。派发前在 manifest 写保守 Unknown，正常 ACK 后更新；进程中断不代表取消或零副作用，没有断电 fsync 或业务去重保证。
 
 可选 `--probe ABS_REVIEWED_JS` 读取获审的页面表达式，例如测试页的 `window.neutralWorkshop.read()`。表达式在页面执行，工具不证明它只读，不是权限沙箱。其摘要与执行前后结果留本地供独立核对；不要把源码中的预期值当现场结果。
 
@@ -84,11 +84,11 @@ Windows PowerShell 同样调用 `node scripts/dol-dev.cjs ...`，变量用 `$HTM
 ## 共享 GER 与标准 Evidence
 
 ```sh
-node scripts/dol-dev.cjs game-goal-start --host chrome --host-file "$HOST_JSON" --file "$REVIEWED_GOAL" --store "$SHARED_SQLITE" --out "$NEW_GOAL" --test-environment yes
-node scripts/dol-dev.cjs game-session --goal "$NEW_GOAL" --operation request --test-environment yes
-node scripts/dol-dev.cjs game-session --goal "$NEW_GOAL" --operation propose --file "$REVIEWED_CURRENT_PROPOSAL" --test-environment yes
-node scripts/dol-dev.cjs game-session --goal "$NEW_GOAL" --operation dispatch --test-environment yes
-node scripts/dol-dev.cjs evidence --host chrome --host-file "$HOST_JSON" --out "$NEW_EVIDENCE" --scope main --css yes --storage yes --environment yes --web-performance yes
+node scripts/dol-dev.cjs play start --target "chrome:$HOST_JSON" --file "$REVIEWED_GOAL" --store "$SHARED_SQLITE" --out "$NEW_GOAL" --test-environment yes
+node scripts/dol-dev.cjs play request --goal "$NEW_GOAL" --test-environment yes
+node scripts/dol-dev.cjs play propose --goal "$NEW_GOAL" --file "$REVIEWED_CURRENT_PROPOSAL" --test-environment yes
+node scripts/dol-dev.cjs play dispatch --goal "$NEW_GOAL" --test-environment yes
+node scripts/dol-dev.cjs evidence --target "chrome:$HOST_JSON" --out "$NEW_EVIDENCE" --scope main --css yes --storage yes --environment yes --web-performance yes
 ```
 
 GER 依赖根目录锁定的 XState/Node SQLite，沿用 [GAMEPLAY](GAMEPLAY.md) 的完整 Decision、预算、fencing、Memory、Effect Ledger 与原终态规则。Session 存储最初的 target/document；后续 request/resume/reconcile 不重新读取 host-file，不自动接受新文档。刷新、hash、导航、重启或更换标签后旧 Session 安全拒绝，旧 pending 保留。新 Session 仍共享整个 Profile 的 targetKey；换标签、origin、浏览器实例或绑定不能解除同 Store 中的未决效果，换 Store 也不是隔离证明。

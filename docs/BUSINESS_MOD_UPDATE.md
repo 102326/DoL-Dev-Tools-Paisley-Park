@@ -16,7 +16,7 @@ node examples/android-native/verify-business-mod.cjs DEVICE_SERIAL COMPLETED_NAT
 
 ## 已完成验收
 
-2026-10-06 business-run-1 complete / exit0。2.0.3→2.1.0→App restart 三阶段的来源、版本、运行时版本、JS/CSS SHA与实际制品一致，设置打开/关闭成功。三份 CSS Evidence 含191/193/193节点，均无截断；9份Manifest/Envelope/CSS payload经标准Draft 2020-12与RFC3339验证，incident/SHA匹配。真实 `evidence-compare` 与 `issue-report` 均 complete。只读 native Integration 经实际 Worker 返回 available。
+2026-10-06 business-run-1 complete / exit0。2.0.3→2.1.0→App restart 三阶段的来源、版本、运行时版本、JS/CSS SHA与实际制品一致，设置打开/关闭成功。三份 CSS Evidence 含191/193/193节点，均无截断；9份Manifest/Envelope/CSS payload经标准Draft 2020-12与RFC3339验证，incident/SHA匹配。真实 `diff` 与 `evidence report` 均 complete。只读 native Integration 经实际 Worker 返回 available。
 
 `npm test` 91 passed、0 failed、0 skipped，包含收据对象/注入/路径穿越在创建输出和ADB前拒绝的检查。独立源码审查完成；没有重跑已完成的业务部署。测试副本中的 2.1.0 安装、自有sentinel与本地证据保留；原 App/其 Mod 清单、存档、云数据及 UI 源码未由此配方操作。截图、Console、原始日志和游戏文字没有采集。
 

@@ -179,7 +179,7 @@ test('Chrome records uncertainty before an action can dispatch',async t=>{
 test('CLI Chrome plan accepts the owned host and rejects mixed Android options',async t=>{
  const f=chromeFixture(t),plan=path.join(f.root,'action.json');fs.writeFileSync(plan,JSON.stringify({type:'web-click',selector:'#a'}));
  const run=require('node:child_process').spawnSync,cli=path.resolve(__dirname,'../scripts/dol-dev.cjs');
- const args=[cli,'action','--file',plan,'--host','chrome','--host-file',f.file,'--out',path.join(f.root,'plan'),'--plan'];
+ const args=[cli,'play','action','--file',plan,'--target','chrome:'+f.file,'--out',path.join(f.root,'plan'),'--plan'];
  const result=run(process.execPath,args,{encoding:'utf8'});assert.equal(result.status,0,result.stderr);assert.equal(JSON.parse(fs.readFileSync(path.join(f.root,'plan/manifest.json'))).status,'planned');
  const mixed=run(process.execPath,[...args,'--serial','device'],{encoding:'utf8'});assert.notEqual(mixed.status,0);
 });

@@ -240,7 +240,7 @@ test('CLI distinguishes a missing baseline check, an unchanged match and file-on
   const run = (id, before, after, code) => {
     const out = path.join(base, id);
     const result = require('node:child_process').spawnSync(process.execPath, [path.resolve(__dirname, '../scripts/dol-dev.cjs'),
-      'evidence-compare', '--before', before, '--after', after, '--out', out], { encoding: 'utf8', windowsHide: true });
+      'diff', before, after, '--out', out], { encoding: 'utf8', windowsHide: true });
     assert.equal(result.status, code, result.stdout + result.stderr);
     const report = JSON.parse(fs.readFileSync(path.join(out, 'compare.json')));
     assert.equal(report.automaticTestVerdict, 'not-inferred');
@@ -270,7 +270,7 @@ test('CLI distinguishes a missing baseline check, an unchanged match and file-on
   assert.deepEqual(only.report.comparisons, []);
   const missingOut = path.join(base,'unused');
   const missing = require('node:child_process').spawnSync(process.execPath,[path.resolve(__dirname,'../scripts/dol-dev.cjs'),
-    'known-good','--from',other,'--out',missingOut,'--snapshots','dom-contract,css-contract,environment'],{encoding:'utf8',windowsHide:true});
+    'evidence','reference','--from',other,'--out',missingOut,'--snapshots','dom-contract,css-contract,environment'],{encoding:'utf8',windowsHide:true});
   assert.equal(missing.status,1);
   assert.match(missing.stderr,/REFERENCE_SNAPSHOT_MISSING.*--scope SELECTOR --css yes --environment yes/);
   assert.ok(!fs.existsSync(missingOut));

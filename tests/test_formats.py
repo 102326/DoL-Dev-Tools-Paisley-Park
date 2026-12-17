@@ -30,6 +30,8 @@ class PublicFormats(unittest.TestCase):
                      "profile": "lifecycle", "status": "complete", "privacy": {}, "integrations": [], "steps": [],
                      "captureStart": envelope["capturedAt"], "captureEnd": envelope["capturedAt"]}
         validator.validate(lifecycle)
+        lifecycle["profile"] = "snapshot"
+        validator.validate(lifecycle)
         lifecycle["profile"] = "invented-profile"
         self.assertFalse(validator.is_valid(lifecycle), "unknown profiles remain invalid")
 

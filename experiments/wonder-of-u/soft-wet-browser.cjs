@@ -23,9 +23,9 @@ async function main() {
     return file(name);
   };
   const run = (entry, args) => exec(process.execPath, [entry, ...args], { timeout: 30000, maxBuffer: 1024 * 1024, windowsHide: true });
-  const receipt = async (op, name, ...args) => JSON.parse((await run(cli, ['dev-receipt', op, '--receipt', file(name), ...args])).stdout);
+  const receipt = async (op, name, ...args) => JSON.parse((await run(cli, ['project', op, '--receipt', file(name), ...args])).stdout);
   const query = write('query.json', { schemaVersion: 1, clues: [{ kind: 'text', value: 'function acrylicParameters' }] });
-  await run(cli, ['source-find', '--root', root, '--file', query, '--out', file('location.json')]);
+  await run(cli, ['source', '--root', root, '--file', query, '--out', file('location.json')]);
   const location = JSON.parse(fs.readFileSync(file('location.json'), 'utf8'));
   assert(location.data.candidates.some(x => x.file === source || x.path === source));
   const build = mode => receipt('build', mode, '--recipe', write(mode + '.recipe.json', {
@@ -57,7 +57,7 @@ async function main() {
   async function checkBehavior(host, mode, filter) {
     const evidence = file(mode + '-action');
     const expectation = write(mode + '-expected.json', { count: 1, filter });
-    await run(cli, ['pc-action', '--host-file', host, '--file', click, '--out', evidence, '--scope', 'main', '--probe', probe, '--test-environment', 'yes']);
+    await run(cli, ['play', 'action', '--target', 'chrome:' + host, '--file', click, '--out', evidence, '--scope', 'main', '--probe', probe, '--test-environment', 'yes']);
     const status = await receipt('check-behavior', mode, '--host', host, '--evidence', evidence, '--probe', probe, '--expect', expectation);
     assert.equal(status.behavior, 'passed');
     result.variants[mode] = { filter, deployment: status.deployment, loadedScript: status.load, behavior: status.behavior, archiveSha256: status.artifactSha256 };
@@ -82,7 +82,7 @@ async function main() {
     await transport.send('Page.reload', { ignoreCache: true });
     await waitFixture(previous.document.loaderId);
     const fresh = file('binding-static.json');
-    await run(cli, ['pc-bind', '--host-file', initial, '--target-id', previous.targetId, '--url', server.url, '--out', fresh]);
+    await run(cli, ['host', 'bind', '--target', 'chrome:' + initial, '--target-id', previous.targetId, '--url', server.url, '--out', fresh]);
     await receipt('deploy-ack', 'static', '--host', fresh);
     await receipt('check-load', 'static', '--host', fresh, '--script-path', '/release.js');
     await checkBehavior(fresh, 'static', 'none');

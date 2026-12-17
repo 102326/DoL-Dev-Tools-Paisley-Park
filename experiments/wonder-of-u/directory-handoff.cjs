@@ -20,7 +20,7 @@ const write = (name, value) => {
   return slot;
 };
 const run = (...args) => JSON.parse(execFileSync(process.execPath, [cli, ...args], { encoding: 'utf8', timeout: 125000 }));
-const operation = (op, ...args) => run('dev-receipt', op, '--receipt', receipt, ...args);
+const operation = (op, ...args) => run('project', op, '--receipt', receipt, ...args);
 async function main() {
   fs.mkdirSync(out, { mode: 0o700 });
   const template = require(path.join(previous, pair ? 'ui50.recipe.json' : 'second.recipe.json'));

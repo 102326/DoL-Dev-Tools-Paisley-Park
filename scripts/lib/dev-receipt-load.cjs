@@ -31,7 +31,7 @@ function hostRecord(file) {
   try {
     const value = record(file);
     return { target: value.target, ...targetIdentity(value.target) };
-  } catch { throw failure('HOST_RECORD_INVALID', 'host', 'Select an owned Chrome pc-start or pc-bind record.'); }
+  } catch { throw failure('HOST_RECORD_INVALID', 'host', 'Select an owned Chrome host start or host bind record.'); }
 }
 
 function scriptObserver(url) {

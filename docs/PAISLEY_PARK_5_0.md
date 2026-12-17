@@ -6,7 +6,7 @@
 
 ## 第一次使用
 
-先按 [README 快速开始](../README.md#快速开始) 核对 Tools 版本和连接条件。普通观察用现有 Doctor、capture、DOM/CSS 或 Evidence；需要持久目标及未决副作用恢复时才用 GER。源码与构建仍由目标项目的工具负责。
+先按 [README 快速开始](../README.md#快速开始) 核对 Tools 版本和连接条件。普通观察用现有 Doctor、`evidence --profile capture`、DOM/CSS 或 Evidence；需要持久目标及未决副作用恢复时才用 GER。源码与构建仍由目标项目的工具负责。
 
 ## A：选定 UI 组件与源码关联
 

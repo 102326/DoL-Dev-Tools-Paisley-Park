@@ -12,7 +12,7 @@
 | 查 PID、socket、forward、Logcat 或系统状态 | 现有 ADB 入口 | 明确设备与资源所有权，不重启全局 ADB server 来让检查通过。 |
 | 需要实时镜像窗口 | `android device hub --device DEVICE_SERIAL` | 可交互窗口；只在需要人工查看时打开，不把默认自动选设备用于无人值守任务。 |
 | 有卡顿、内存或启动问题 | 官方 android-profiler Skill、`android profiler`、已有 Perfetto 工作流 | 先确认问题与采集成本；systemtrace 的 prepare 也可能改变设备/应用状态。读帮助不等于录制成功。 |
-| 查固定版本游戏源码 | `source-find` 与项目源码 | 保留固定 revision 和输入来源；不拿另一版本代替缺失的本地游戏。 |
+| 查固定版本游戏源码 | `source` 与项目源码 | 保留固定 revision 和输入来源；不拿另一版本代替缺失的本地游戏。 |
 | 有持久业务副作用或需要恢复 | 现有 GER coordinator | 官方 input 的 ACK 不结清 GER Effect，不能用底层工具绕过未决业务动作。 |
 
 较旧 CLI 没有 input/profiler/hub 时，按实际帮助选择已支持的 ADB/CDP 路径；不要仅为一次诊断自动更新环境。官方 Skill 的旧示例与当前 CLI 不一致时，以当前可执行文件的帮助核对语法，同时保留 Skill 的设备、数据和观察规则。

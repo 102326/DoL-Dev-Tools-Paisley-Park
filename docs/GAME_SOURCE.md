@@ -24,7 +24,7 @@
 
 不得因浏览网页遇到403或缺分支，就把第三方镜像静默替换成官方输入；说明访问限制，再选择已有授权源码或其它正常公开入口。不自动登录或绕过网络策略。
 
-`source-find` 只查询已有本地内容，不负责获取缺失的 Git 对象。它清除外部 `GIT_*` 覆盖后，在自身 Git 子进程内禁止 lazy fetch 并使用空的传输协议白名单；仓库允许某个协议也不会授权查询自行抓取。部分克隆中未获取的合格源码仍可能显示为 unreadable / partial，无法读取必要 revision 元数据时会拒绝，不借联网把结果补成完整。需要更多源码时，另按已授权范围明确获取，再重新查询。
+`source` 只查询已有本地内容，不负责获取缺失的 Git 对象。它清除外部 `GIT_*` 覆盖后，在自身 Git 子进程内禁止 lazy fetch 并使用空的传输协议白名单；仓库允许某个协议也不会授权查询自行抓取。部分克隆中未获取的合格源码仍可能显示为 unreadable / partial，无法读取必要 revision 元数据时会拒绝，不借联网把结果补成完整。需要更多源码时，另按已授权范围明确获取，再重新查询。
 
 当前固定 revision 入口的 `--root` 必须是仓库根目录，revision 通过 `--revision` 提供，不写入 query JSON。按区域选择子目录时使用工作树查询，并记录其干净 HEAD；这提供逐文件候选，不等同于固定 Git 对象快照。
 
@@ -45,11 +45,11 @@ rg -n --fixed-strings -g '*.js' -g '*.twee' -g '*.ts' -- "REVIEWED_SYMBOL" "REVI
 
 ## 有界候选工具与接续
 
-先核对已解析CLI的 `--help` 是否列出 `source-find`；旧发行包没有该入口时继续使用上述 `rg`，不为普通源码调查强制升级工具。本开发分支提供：
+先核对已解析CLI的 `--help` 是否列出 `source`；旧发行包没有该入口时继续使用上述 `rg`，不为普通源码调查强制升级工具。本开发分支提供：
 
 ```sh
-node RESOLVED_CLI source-find --root REVIEWED_ABSOLUTE_SOURCE --file QUERY_JSON --out NEW_JSON
-node RESOLVED_CLI source-find --root REVIEWED_REPOSITORY_ROOT --revision REVIEWED_COMMIT --file QUERY_JSON --out OTHER_NEW_JSON
+node RESOLVED_CLI source --root REVIEWED_ABSOLUTE_SOURCE --file QUERY_JSON --out NEW_JSON
+node RESOLVED_CLI source --root REVIEWED_REPOSITORY_ROOT --revision REVIEWED_COMMIT --file QUERY_JSON --out OTHER_NEW_JSON
 ```
 
 查询文件遵守 [Schema](../schemas/source-find-query-v1.schema.json)，只含 `schemaVersion`、`clues` 和可选 `limits`；root/revision由CLI明确提供，不在JSON中重复或覆盖。例如用工具本身的源码练习：

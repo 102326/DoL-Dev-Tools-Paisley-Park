@@ -1,0 +1,54 @@
+import execution = require('./execution-context.cjs');
+import transport = require('./cdp.cjs');
+import {createHash} from 'node:crypto';
+
+declare namespace pages {
+  interface Options extends execution.Options {endpoint?:string; 'target-id'?:string; 'webview-socket'?:string; 'test-environment'?:string}
+  interface Page extends execution.BoundClient {
+    readonly documentHash:string;
+    readonly host:'chrome'|'android';
+    readonly context:execution.Context;
+  }
+}
+
+const invalid=()=>Object.assign(Error('Select one bound test page'),{code:'INVALID_TARGET'});
+const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+// Use the same ownership and post-call binding checks as Action/Journey.
+// A digest is for matching records. It cannot substitute for a live check.
+async function use<T>(raw:pages.Options,run:(page:pages.Page)=>Promise<T>,settings:execution.Settings={}):Promise<T>{
+  const options={...raw,targetId:raw['target-id'],webviewSocket:raw['webview-socket']};
+  const chrome=options.host==='chrome';
+  if(options.endpoint!==undefined || !chrome&&(
+    !/^[\w.:-]{1,128}$/.test(options.serial||'') ||
+    !/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/.test(options.package||'') ||
+    options.targetId!==undefined&&!/^[A-Za-z0-9._:-]{1,128}$/.test(options.targetId) ||
+    options.webviewSocket!==undefined&&!/^(?:browser_)?webview_devtools_remote_[0-9]+$/.test(options.webviewSocket)
+  ))throw invalid();
+  if((settings.allowMetrics||raw['test-environment']==='yes')&&!chrome&&!options.targetId)throw invalid();
+  const ctx=execution.create(options,{},settings);
+  try{
+    const client=await ctx.ensureWebview();
+    const identity=chrome ? ctx.options.chromeRecord!.target :
+      [options.serial,options.package,options.targetId,ctx.appPid,ctx.forwardRemote,ctx.boundDocument];
+    const page:pages.Page={
+      context:ctx,host:chrome?'chrome':'android',documentHash:digest(identity),
+      assertBound:()=>client.assertBound(),send:(m,p,s)=>client.send(m,p,s),evaluate:e=>client.evaluate(e)
+    };
+    return await run(page);
+  }finally{
+    if((await ctx.finish()).some(item=>item.status==='failed'))
+      throw Object.assign(Error('Transport cleanup unconfirmed'),{code:'PAGE_CLEANUP_UNKNOWN'});
+  }
+}
+
+// Unassociated local endpoints are restricted to diagnostic probes. Explicit
+// page selection prevents an accidental fallback to another tab by title.
+async function inspect<T>(o:pages.Options,run:(c:Pick<transport.Client,'evaluate'|'send'>)=>Promise<T>,timeoutMs=10000){
+  if(o.endpoint===undefined)return use(o,run,{connectTimeoutMs:timeoutMs});
+  if(!o['target-id']||o['webview-socket']||o.host||o.serial||o.package)throw invalid();
+  const client=await transport.connect(o.endpoint,timeoutMs,()=>{},o['target-id']);
+  try{return await run(client)}finally{client.close()}
+}
+const pages={use,inspect,digest};
+export = pages;

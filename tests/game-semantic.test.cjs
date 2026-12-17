@@ -187,7 +187,7 @@ test('uncertain forward allocation never claims successful cleanup',async t=>{
 test('observation rejects endpoint overrides and execution options',async t=>{
   const f=fixture(t),{main}=require('../scripts/dol-dev.cjs');
   for (const option of ['--endpoint','--plan','--test-environment'])
-    await assert.rejects(main(['game-observe',option,'yes','--out',f.options.out]),/Unknown/);
+    await assert.rejects(main(['play','observe',option,'yes','--out',f.options.out]),/Unknown/);
   assert.equal(fs.existsSync(f.options.out),false);
 });
 
@@ -208,7 +208,7 @@ test('explicit gameplay observation reads bounded private choices from a novel s
   assert.equal(scanned.gameplay.choices.length, 0); assert.equal(scanned.gameplay.scannedControls, 512);
   assert.equal(scanned.gameplay.choicesTruncated, true); // An empty truncated projection is not absence.
   const invalid = fixture(t); const { main } = require('../scripts/dol-dev.cjs');
-  await assert.rejects(main(['game-observe', '--gameplay', 'no']), /Invalid gameplay/);
+  await assert.rejects(main(['play','observe', '--gameplay', 'no']), /Invalid gameplay/);
   assert.equal(fs.existsSync(invalid.options.out), false);
 });
 

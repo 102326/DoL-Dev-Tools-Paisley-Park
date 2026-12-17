@@ -35,10 +35,10 @@ function sell({host,root,out,recipeSha256},metric,night,before) {
         intents:['experiment'],dataDomain:'chrome-origin-storage'}},
     budget:{timeoutMs:90000,maxActions:2,maxObservations:6,maxReplans:3,maxSpend:0}};
   const goal=path.join(dir,'goal');
-  const session=(op,value)=>run(op,'game-session','--goal',goal,'--operation',op,
+  const session=(op,value)=>run(op,'play',op,'--goal',goal,
     ...(value?['--file',write(op+'-input',value)]:[]));
-  const first=run('initial','game-goal-start','--file',write('request',request),'--store',path.join(out,'ger.sqlite'),
-    '--host','chrome','--host-file',host.hostFile,'--out',goal);
+  const first=run('initial','play','start','--file',write('request',request),'--store',path.join(out,'ger.sqlite'),
+    '--target','chrome:'+host.hostFile,'--out',goal);
   const brief={location:'雨夜咖啡店',actor:'阿梨',recipeSha256,priorities:[metric],maxActions:1,allowRestore:false};
   const advice=suggest(brief,first,first);
   write('advice',{brief,advice});

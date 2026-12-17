@@ -32,7 +32,7 @@ console.log(JSON.stringify({inputs:['entry.js']}));`);
   fs.writeFileSync(recipe, JSON.stringify({ schemaVersion: 1, root, driver, args: [python, artifact], artifact, inputs: ['entry.js'],
     python, scriptMember: 'release.js', transformation: 'utf8' }));
   const run = (op, ...args) => {
-    const result = spawnSync(process.execPath, [cli, 'dev-receipt', op, '--receipt', receipt, ...args], { encoding: 'utf8' });
+    const result = spawnSync(process.execPath, [cli, 'project', op, '--receipt', receipt, ...args], { encoding: 'utf8' });
     return { code: result.status, data: result.stdout.trim() ? JSON.parse(result.stdout) : null, error: result.stderr };
   };
   fs.writeFileSync(file, 'first dirty');
@@ -104,7 +104,7 @@ console.log(JSON.stringify({inputs:['entry.js']}));`);
     }
     return {status:'matched',comparableTextSha256:hash};
   };`);
-  const controlled=(args,extra={})=>spawnSync(process.execPath,['-r',shim,cli,'dev-receipt',...args],
+  const controlled=(args,extra={})=>spawnSync(process.execPath,['-r',shim,cli,'project',...args],
     {env:{...process.env,...extra},encoding:'utf8',windowsHide:true});
   await t.test('archive replacement during observation stops dispatch and cannot pass verification', () => {
     const race=controlled(['deploy-begin','--receipt',receipt,'--recipe',recipe,'--host',binding,'--script-path','/release.js'],
@@ -202,7 +202,7 @@ test('directory-only handoff explains failed builds and blocks every continuatio
   fs.writeFileSync(recipe, JSON.stringify({ schemaVersion: 1, root, driver, args: [], artifact: path.join(dir, 'out.zip'),
     inputs: ['broken.cjs'], transformation: 'utf8', scriptMember: 'main.js', scriptPath: '/main.js', python: 'python3' }));
   const receipt = path.join(dir, 'receipt');
-  const cliCall = (command, ...args) => spawnSync(process.execPath, [cli, 'dev-receipt', command, '--receipt', receipt, ...args], { encoding: 'utf8' });
+  const cliCall = (command, ...args) => spawnSync(process.execPath, [cli, 'project', command, '--receipt', receipt, ...args], { encoding: 'utf8' });
   assert.equal(cliCall('build', '--recipe', recipe).status, 1);
   const before = fs.readdirSync(receipt);
   const recovery = cliCall('resume');

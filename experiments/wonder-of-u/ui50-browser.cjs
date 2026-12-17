@@ -27,7 +27,7 @@ async function main() {
   };
   const run = args => exec(process.execPath, [cli, ...args], { timeout: 120000, maxBuffer: 1024 * 1024, windowsHide: true });
   const cmd = async args => JSON.parse((await run(args)).stdout);
-  const receipt = (operation, ...args) => cmd(['dev-receipt', operation, '--receipt', file('pair'), ...args]);
+  const receipt = (operation, ...args) => cmd(['project', operation, '--receipt', file('pair'), ...args]);
   const zip = names.map(file);
   const roles = ['host', 'ui'];
   const recipe = write('ui50.recipe.json', { schemaVersion: 2, root, driver, python,
@@ -102,12 +102,12 @@ async function main() {
     await driverCdp.send('Page.reload', { ignoreCache: true });
     await ready(original.document.loaderId);
     const rebind = file('binding-after.json');
-    await run(['pc-bind', '--host-file', browser.hostFile, '--target-id', original.targetId, '--url', server.url, '--out', rebind]);
+    await run(['host', 'bind', '--target', 'chrome:' + browser.hostFile, '--target-id', original.targetId, '--url', server.url, '--out', rebind]);
     await receipt('deploy-ack', '--host', rebind);
     await receipt('check-load', '--host', rebind);
     const click = (name, selector, probe) => {
       const action = write(name + '.action.json', { type: 'web-click', selector });
-      return cmd(['pc-action', '--host-file', rebind, '--out', file(name + '-evidence'), '--file', action,
+      return cmd(['play', 'action', '--target', 'chrome:' + rebind, '--out', file(name + '-evidence'), '--file', action,
         '--scope', 'body', ...(probe ? ['--probe', probe] : []), '--test-environment', 'yes']);
     };
     await click('open', '#dol-midnight-sidebar-button');

@@ -5,9 +5,9 @@ const path=require('node:path');
 const os=require('node:os');
 const {spawnSync}=require('node:child_process');
 const cli=path.resolve(__dirname,'../scripts/dol-dev.cjs');
-test('source-find accepts the selector query shown by its own help', t=>{
+test('source accepts the selector query shown by its own help', t=>{
   const f=fixture(t);
-  const help=spawnSync(process.execPath,[cli,'source-find','--help'],{encoding:'utf8'});
+  const help=spawnSync(process.execPath,[cli,'source','--help'],{encoding:'utf8'});
   assert.equal(help.status,0);
   const example=JSON.parse(help.stdout.match(/Example QUERY_JSON: (.+)/)[1]);
   fs.writeFileSync(f.file,JSON.stringify(example));
@@ -22,7 +22,7 @@ function fixture(t) {
   const root=path.join(dir,'source'),file=path.join(dir,'query.json'),out=path.join(dir,'result.json');
   fs.mkdirSync(root);fs.writeFileSync(path.join(root,'rooms.twee'),':: PracticeRoom\nA paper umbrella.\n');
   fs.writeFileSync(file,JSON.stringify({schemaVersion:1,clues:[{kind:'passage',value:'PracticeRoom'}]}));
-  const args=['source-find','--root',root,'--file',file,'--out',out];
+  const args=['source','--root',root,'--file',file,'--out',out];
   const run=(flags=[],prefix=[])=>spawnSync(process.execPath,[...prefix,cli,...args,...flags],{encoding:'utf8',timeout:10000});
   const shim=body=>{const name=path.join(dir,'shim.cjs');fs.writeFileSync(name,body);return ['-r',name]};
   return {dir,root,file,out,args,run,shim};

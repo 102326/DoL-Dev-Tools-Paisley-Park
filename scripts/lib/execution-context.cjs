@@ -1,4 +1,4 @@
-// Generated from execution-context.cts by TypeScript 6.0.2; source-lf-sha256=2e65e8cc71018537c79f476b4feb5ea016141d9b4db604ebbba83ebb092b30d4
+// Generated from execution-context.cts by TypeScript 6.0.2; source-lf-sha256=a09f7bca013c46ac68b98f553855595e51759f69a79c3decdc43abc0b7e58351
 "use strict";
 const collectors = require('./collectors.cjs');
 const { connect } = require('./cdp.cjs');
@@ -198,6 +198,7 @@ function create(options, overrides = {}, settings = {}) {
                 };
                 ctx.client = bound;
                 await bound.assertBound();
+                ctx.boundDocument = binding;
                 if (capture) {
                     ctx.channels = { Runtime: 'available' };
                     try {
@@ -268,7 +269,12 @@ function create(options, overrides = {}, settings = {}) {
                 throw Object.assign(Error('Chrome transport closed; no automatic reconnect'), { code: 'PC_DOCUMENT_CHANGED' });
             opened = true;
             ctx.cdpCaptureStart = new Date().toISOString();
-            const chrome = overrides.chromeHostFactory ? overrides.chromeHostFactory(options.chromeRecord.target) : new (require('./chrome-host.cjs').ChromeHost)(options.chromeRecord.target, { assertActive, timeoutMs: Math.max(1, Math.min(5000, deadline - Date.now())) });
+            const chrome = overrides.chromeHostFactory ? overrides.chromeHostFactory(options.chromeRecord.target) : new (require('./chrome-host.cjs').ChromeHost)(options.chromeRecord.target, {
+                assertActive, allowMetrics: settings.allowMetrics,
+                timeoutMs: Math.max(1, Math.min(5000, deadline - Date.now())),
+                // Timed recorder/timeline probes can legitimately outlive a normal command.
+                operationTimeoutMs: Math.max(1, Math.min(settings.connectTimeoutMs ?? 5000, deadline - Date.now()))
+            });
             client = chrome;
             try {
                 await chrome.open();

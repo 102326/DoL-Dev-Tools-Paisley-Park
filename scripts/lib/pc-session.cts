@@ -28,7 +28,7 @@ async function bind(file:string|undefined,targetId:string,url:string,out:string)
  const r=record(file),wanted=new URL(url);
  if(!targetId||typeof out!=='string'||!path.isAbsolute(out)||wanted.origin!==r.target.origin||wanted.username||wanted.password)throw invalid();
  const candidates=(await pages(file)).filter(p=>p.targetId===targetId&&p.url===wanted.href);
- if(candidates.length!==1)throw Object.assign(Error('Select an exact live target ID and URL from pc-pages'),{code:'PC_TARGET_UNAVAILABLE'});
+ if(candidates.length!==1)throw Object.assign(Error('Select an exact live target ID and URL from host pages'),{code:'PC_TARGET_UNAVAILABLE'});
  const fresh:targetsType.Chrome={...r.target,targetId};delete fresh.document;
  const h=await new ChromeHost(fresh).open();
  try{if(h.binding!.url!==wanted.href)throw invalid();const next={...r,target:{...fresh,document:h.binding!}};save(out,next);return next}finally{h.close()}

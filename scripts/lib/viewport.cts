@@ -5,7 +5,7 @@ declare namespace viewportAPI {
  interface Loaded {plan:unknown;sha256:string}
  interface Options {out:string;plan?:boolean;endpoint?:string;targetId?:unknown;testEnvironment?:boolean;exclusiveMetrics?:boolean}
  type Client=Pick<cdp.Client,'send'|'evaluate'|'close'>;
- interface Overrides {connect?(endpoint:string,timeout:number,event:cdp.OnEvent,targetId:unknown):Promise<Client>}
+ interface Overrides {bound?:Pick<Client,'send'|'evaluate'>;connect?(endpoint:string,timeout:number,event:cdp.OnEvent,targetId:unknown):Promise<Client>}
  interface Viewport {width:number;height:number;devicePixelRatio:number}
  interface Artifact {filename:string;sha256:string;dimensions?:number[];requiresPrivacyReview?:true}
  interface Entry extends Profile {status:'failed'|'planned'|'complete';artifacts?:Artifact[];observedViewport?:Viewport;layoutWidthMatchesRequest?:boolean}
@@ -24,14 +24,14 @@ function validate(raw:unknown):viewportAPI.Plan{
 function read(file:string){if(fs.statSync(file).size>65536)throw Error('Viewport plan too large');const raw=fs.readFileSync(file);return {plan:validate(JSON.parse(raw.toString())),sha256:hash(raw)}}
 function viewport(raw:unknown):viewportAPI.Viewport{const v=raw as viewportAPI.Viewport|null|undefined;if(!v||[v.width,v.height,v.devicePixelRatio].some(n=>!Number.isFinite(n)||n<=0||n>16384))throw Error('Viewport unavailable');return {width:v.width,height:v.height,devicePixelRatio:v.devicePixelRatio}}
 async function run(options:viewportAPI.Options,loaded:viewportAPI.Loaded,overrides:viewportAPI.Overrides={}):Promise<viewportAPI.Report>{
- const plan=validate(loaded.plan);if(!options.out||typeof loaded.sha256!=='string'||!/^[a-f0-9]{64}$/.test(loaded.sha256)||!options.plan&&(!options.endpoint||options.testEnvironment!==true||options.exclusiveMetrics!==true))throw Error('Explicit test target and exclusive neutral metrics required');
- const output=path.resolve(options.out);fs.mkdirSync(output);const report:viewportAPI.Report={schemaVersion:1,incidentId:randomUUID(),source:'CDP viewport matrix',planSha256:loaded.sha256,captureStart:new Date().toISOString(),status:'failed',scopeHash:hash(plan.scope),profiles:[],cleanup:[],baseline:'caller declares no existing device metrics override',deviceEquivalence:'not inferred; browser metrics only',appAssociation:'caller-selected endpoint; unverified',automaticCompatibilityVerdict:'not-inferred'};
+ const plan=validate(loaded.plan);if(!options.out||typeof loaded.sha256!=='string'||!/^[a-f0-9]{64}$/.test(loaded.sha256)||!options.plan&&(!options.endpoint&&!overrides.bound||options.testEnvironment!==true||options.exclusiveMetrics!==true))throw Error('Explicit test target and exclusive neutral metrics required');
+ const output=path.resolve(options.out);fs.mkdirSync(output);const report:viewportAPI.Report={schemaVersion:1,incidentId:randomUUID(),source:'CDP viewport matrix',planSha256:loaded.sha256,captureStart:new Date().toISOString(),status:'failed',scopeHash:hash(plan.scope),profiles:[],cleanup:[],baseline:'caller declares no existing device metrics override',deviceEquivalence:'not inferred; browser metrics only',appAssociation:overrides.bound?'bound document':'caller-selected endpoint; unverified',automaticCompatibilityVerdict:'not-inferred'};
  const save=()=>{fs.writeFileSync(path.join(output,'manifest.pending'),JSON.stringify(report,null,2),{flag:'wx'});fs.renameSync(path.join(output,'manifest.pending'),path.join(output,'manifest.json'))};save();
  const json=(name:string,source:string,data:unknown):viewportAPI.Artifact=>{const raw=JSON.stringify({schemaVersion:1,incidentId:report.incidentId,capturedAt:new Date().toISOString(),source,data:redact(data)},null,2);fs.writeFileSync(path.join(output,name),raw,{flag:'wx'});return {filename:name,sha256:hash(raw)}};
  if(options.plan){report.profiles=plan.profiles.map(c=>({...c,status:'planned'}));report.status='planned';report.captureEnd=new Date().toISOString();save();return report}
  let client:viewportAPI.Client|undefined,dispatched=false;const probe='({width:innerWidth,height:innerHeight,devicePixelRatio})';
  try{
-  client=await (overrides.connect||connect)(options.endpoint!,1500,()=>{},options.targetId||null);report.originalObservedViewport=viewport(await client.evaluate(probe));save();
+  client=overrides.bound?{send:overrides.bound.send.bind(overrides.bound),evaluate:overrides.bound.evaluate.bind(overrides.bound),close(){}}:await (overrides.connect||connect)(options.endpoint!,1500,()=>{},options.targetId||null);report.originalObservedViewport=viewport(await client.evaluate(probe));save();
   for(const p of plan.profiles){
    const entry:viewportAPI.Entry & {artifacts:viewportAPI.Artifact[]}={...p,status:'failed',artifacts:[]};report.profiles.push(entry);dispatched=true;report.cleanup=[{command:'Emulation.clearDeviceMetricsOverride',status:'unknown',reason:'restore-not-yet-performed'}];save();
    const {name,...metrics}=p;await client.send('Emulation.setDeviceMetricsOverride',metrics);

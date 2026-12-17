@@ -10,7 +10,7 @@
 
 ## 2. 实际基线与盘点
 
-本节是开工前只读盘点快照；后续实现与验证记录见[迁移进度](../../../experiments/tusk-act4-7/typescript/PROGRESS.md)。
+本节是开工前只读盘点快照；后续实现与验证记录见[迁移进度](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/a016978f39a47d7c6bc11f6f70ab537c8cad9022/experiments/tusk-act4-7/typescript/PROGRESS.md)。
 
 | 对象 | 已核对事实 |
 | --- | --- |
@@ -32,7 +32,7 @@
 - 8个JS分布于`probes/`4、示例2、实验2。仅按扩展名无法覆盖浏览器代码：运行集合中有32个文件被函数源码插值搜索命中，需逐一确认浏览器/Node边界。这是静态命中清单，不是完整数据流证明。
 - Python涉及图像比较、ADB备份、例子构建及测试/归档验证；Kotlin涉及JVM实验3文件和Android Activity探针1文件。保持各自职责，暂不替换。
 
-最近一轮功能证据为526项Node测试中525通过、1项Windows跳过；源码和最低Node26独立包各有10项中性Chrome Integration验收。其固定身份见[原报告](../../../experiments/tusk-act4-7/integration/REPORT.md)。本轮未重跑，不能把这些记录当成未来TS迁移已通过。
+最近一轮功能证据为526项Node测试中525通过、1项Windows跳过；源码和最低Node26独立包各有10项中性Chrome Integration验收。其固定身份见[原报告](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/a016978f39a47d7c6bc11f6f70ab537c8cad9022/experiments/tusk-act4-7/integration/REPORT.md)。本轮未重跑，不能把这些记录当成未来TS迁移已通过。
 
 ## 3. 推荐的源码、构建和发布边界
 

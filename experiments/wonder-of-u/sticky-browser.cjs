@@ -32,7 +32,7 @@ async function main() {
   const write = (name, value) => { fs.writeFileSync(file(name), typeof value === 'string' ? value : JSON.stringify(value), { flag: 'wx', mode: 0o600 }); return file(name); };
   const run = (entry, args) => exec(process.execPath, [entry, ...args], { timeout: 30000, maxBuffer: 1024 * 1024, windowsHide: true });
   const command = async (entry, args) => JSON.parse((await run(entry, args)).stdout);
-  const receipt = (op, name, ...args) => command(cli, ['dev-receipt', op, '--receipt', file(name), ...args]);
+  const receipt = (op, name, ...args) => command(cli, ['project', op, '--receipt', file(name), ...args]);
   const expectError = async (code, name, op, ...args) => {
     await assert.rejects(receipt(op, name, ...args), error => {
       const result = JSON.parse(error.stderr);
@@ -40,7 +40,7 @@ async function main() {
     });
   };
   const query = write('query.json', { schemaVersion: 1, clues: [{ kind: 'text', value: "action('close', '收起'" }] });
-  await run(cli, ['source-find', '--root', root, '--file', query, '--out', file('location.json')]);
+  await run(cli, ['source', '--root', root, '--file', query, '--out', file('location.json')]);
   const locate = JSON.parse(fs.readFileSync(file('location.json'), 'utf8'));
   assert(locate.data.candidates.some(x => x.file === component || x.path === component));
   const inputs = ['package.json', 'package-lock.json', ...fs.readdirSync(path.join(root, 'experiments/native-contract'))
@@ -66,8 +66,8 @@ async function main() {
   const focus = write('focus.json', { type: 'web-focus', selector: '#sf-startup-diagnostics [data-action=close]' });
   const close = write('close.json', { type: 'web-click', selector: '#sf-startup-diagnostics [data-action=close]' });
   const behavior = async (host, name) => {
-    await command(cli, ['pc-action', '--host-file', host, '--file', focus, '--out', file(`${name}-focus`), '--test-environment', 'yes']);
-    await command(cli, ['pc-action', '--host-file', host, '--file', close, '--out', file(name), '--scope', '#sf-startup-diagnostics', '--probe', probe, '--test-environment', 'yes']);
+    await command(cli, ['play', 'action', '--target', 'chrome:' + host, '--file', focus, '--out', file(`${name}-focus`), '--test-environment', 'yes']);
+    await command(cli, ['play', 'action', '--target', 'chrome:' + host, '--file', close, '--out', file(name), '--scope', '#sf-startup-diagnostics', '--probe', probe, '--test-environment', 'yes']);
     return JSON.parse(fs.readFileSync(path.join(file(name), 'state-after.json'), 'utf8'));
   };
   const results = { schemaVersion: 1, fixture: 'Sticky Fingers startup diagnostic focus after collapse', sourceCommit: (await exec('git', ['rev-parse', 'HEAD'], { cwd: root })).stdout.trim() };
@@ -125,7 +125,7 @@ async function main() {
     }
     assert(target, 'Expected a new owned document');
     const freshHost = file('binding-after.json');
-    await run(cli, ['pc-bind', '--host-file', oldHost, '--target-id', browser.record.target.targetId, '--url', server.url, '--out', freshHost]);
+    await run(cli, ['host', 'bind', '--target', 'chrome:' + oldHost, '--target-id', browser.record.target.targetId, '--url', server.url, '--out', freshHost]);
     const resume = await receipt('status', 'candidate');
     assert.equal(resume.next, 'observe-original-target');
     if (liveMode) {
@@ -138,7 +138,7 @@ async function main() {
         context: liveMode === 'receipt' ? { ...context, receipt: resume } : context,
         operations: {
           observe: async () => {
-            const observed = await command(cli, ['pc-observe', '--host-file', freshHost, '--out', file('live-observe'),
+            const observed = await command(cli, ['snapshot', '--only', 'page', '--target', 'chrome:' + freshHost, '--out', file('live-observe'),
               '--scope', '#sf-startup-diagnostics', '--probe', probe]);
             const manifest = JSON.parse(fs.readFileSync(path.join(file('live-observe'), 'manifest.json'), 'utf8'));
             assert.equal(manifest.status, 'observed');
@@ -249,7 +249,7 @@ async function main() {
       const refresh = write('refresh-action.json', { type: 'web-click', selector: '#sf-startup-diagnostics [data-action=refresh]' });
       const refreshProbe = write('refresh.probe.js', `({ announced: document.querySelector('#sf-startup-status').textContent.endsWith(' 已刷新。') })`);
       const refreshExpected = write('refresh.expected.json', { announced: true });
-      const invocation = (operation, dir, ...args) => ['node', cli, 'dev-receipt', operation, '--receipt', dir, ...args].map(v => JSON.stringify(v)).join(' ');
+      const invocation = (operation, dir, ...args) => ['node', cli, 'project', operation, '--receipt', dir, ...args].map(v => JSON.stringify(v)).join(' ');
       const secondHost = file('binding-second.json');
       const handoff = await liveHandoff({
         codex, dir: file('round-two-operator'), mode: 'two-rounds', writableOut: out,
@@ -291,7 +291,7 @@ async function main() {
               await new Promise(resolve => setTimeout(resolve, 30));
             }
             assert(ready);
-            await run(cli, ['pc-bind', '--host-file', freshHost, '--target-id', browser.record.target.targetId, '--url', server.url, '--out', secondHost]);
+            await run(cli, ['host', 'bind', '--target', 'chrome:' + freshHost, '--target-id', browser.record.target.targetId, '--url', server.url, '--out', secondHost]);
             await receipt('deploy-ack', 'second', '--host', secondHost);
             return { boundNewDocument: true, dispatchCount: 1 };
           },
@@ -301,7 +301,7 @@ async function main() {
             return { load: verified.load };
           },
           'check-behavior': async () => {
-            await command(cli, ['pc-action', '--host-file', secondHost, '--file', refresh, '--out', file('refresh-action-sample'),
+            await command(cli, ['play', 'action', '--target', 'chrome:' + secondHost, '--file', refresh, '--out', file('refresh-action-sample'),
               '--scope', '#sf-startup-diagnostics', '--probe', refreshProbe, '--test-environment', 'yes']);
             const final = await receipt('check-behavior', 'second', '--host', secondHost, '--evidence', file('refresh-action-sample'),
               '--probe', refreshProbe, '--expect', refreshExpected);

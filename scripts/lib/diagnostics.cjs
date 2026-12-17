@@ -1,4 +1,4 @@
-// Generated from diagnostics.cts by TypeScript 6.0.2; source-lf-sha256=4906c27cac17ec2386b7d8111dac84f8b1119e28c817405de4e72e14a7e4e97c
+// Generated from diagnostics.cts by TypeScript 6.0.2; source-lf-sha256=a334d548fec17dc6fe97465d47530fda2ea4fc7ef504eb42dd981c06164c2926
 "use strict";
 // Public diagnostic metadata is finite; page messages, input and paths never pass through.
 const methods = new Set(['Runtime.evaluate', 'Runtime.callFunctionOn', 'Runtime.getProperties', 'Runtime.enable',
@@ -9,7 +9,7 @@ const fields = ['action', 'type', 'selector', 'value', 'x', 'y', 'degrees'];
 const initialDocumentReasons = new Set(['initial-empty-document', 'initial-url-mismatch', 'initial-context-unavailable', 'initial-loader-unavailable']);
 const entries = {
     PC_DOCUMENT_CHANGED: ['pc.document', 'The original document binding is invalid. Preserve pending effects; a fresh binding is for new work, not settlement or automatic replay.'],
-    PC_TARGET_UNAVAILABLE: ['pc.target', 'The exact owned page is unavailable. Inspect pc-pages; no replacement page was adopted.'],
+    PC_TARGET_UNAVAILABLE: ['pc.target', 'The exact owned page is unavailable. Inspect host pages; no replacement page was adopted.'],
     PC_BROWSER_METADATA_INVALID: ['pc.browser', 'The original browser identity response is malformed. Inspect the owned endpoint; this does not prove a device fault or process change. No other browser was adopted.'],
     PC_BROWSER_UNAVAILABLE: ['pc.browser', 'The original owned browser is unavailable. Inspect its local instance records; no other browser was adopted.'],
     PC_BROWSER_IDENTITY_CHANGED: ['pc.browser', 'The live browser, endpoint or Profile differs from the original record. Preserve original execution evidence; do not retarget.'],
@@ -77,7 +77,7 @@ function describe(error) {
     }
     else if (code === 'PC_DOCUMENT_CHANGED' && initialReason) {
         stage = 'pc.document';
-        hint = 'The requested initial document binding is not ready on the selected target; no binding was created. For pc-start, inspect startup-failure.json when available, together with the owned HTTP/Chrome records. The cause is unknown; no alternate target or automatic action retry was attempted. Preserve any historical pending effects.';
+        hint = 'The requested initial document binding is not ready on the selected target; no binding was created. For host start, inspect startup-failure.json when available, together with the owned HTTP/Chrome records. The cause is unknown; no alternate target or automatic action retry was attempted. Preserve any historical pending effects.';
     }
     else if (knownCode(code))
         [stage, hint] = entries[code];

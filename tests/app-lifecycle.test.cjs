@@ -49,8 +49,8 @@ test('lifecycle profile and Journey checkpoint need no CDP, screenshot or mutati
  const run=await journey.run({...options,out:path.join(root,'journey'),testEnvironment:true},plan,{adb:f.adb});assert.equal(run.status,'complete');
  assert.equal(f.calls.some(a=>a[0]==='forward'||a.includes('screencap')||a.includes('input')||a.includes('force-stop')),false);
  const {main}=require('../scripts/dol-dev.cjs'),before=path.join(root,'evidence/app-lifecycle.json'),out=path.join(root,'diff.json');
- await main(['app-lifecycle-diff','--before',before,'--after',before,'--out',out]);assert.equal(JSON.parse(fs.readFileSync(out)).data.incomplete,false);
- await assert.rejects(main(['app-lifecycle-diff','--before',before,'--after',before,'--out',out]),{code:'EEXIST'});
+ await main(['diff',before,before,'--out',out]);assert.equal(JSON.parse(fs.readFileSync(path.join(out,'diff.json'))).data.incomplete,false);
+ await assert.rejects(main(['diff',before,before,'--out',out]),{code:'OUTPUT_EXISTS'});
  const injected=path.join(root,'injected.json'),safe=path.join(root,'safe.json');const body=JSON.parse(fs.readFileSync(before));body.incidentId={note:'PRIVATE_BODY'};fs.writeFileSync(injected,JSON.stringify(body));
- await main(['app-lifecycle-diff','--before',injected,'--after',before,'--out',safe]);const safeBody=fs.readFileSync(safe,'utf8');assert.equal(safeBody.includes('PRIVATE_BODY'),false);assert.equal(JSON.parse(safeBody).data.inputIncidents[0],null);
+ await main(['diff',injected,before,'--out',safe]);const safeBody=fs.readFileSync(path.join(safe,'diff.json'),'utf8');assert.equal(safeBody.includes('PRIVATE_BODY'),false);assert.equal(JSON.parse(safeBody).data.inputIncidents[0],null);
 });

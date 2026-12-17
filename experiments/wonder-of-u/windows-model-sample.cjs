@@ -20,7 +20,7 @@ async function setupArm(dir, root, driver, port) {
   fs.mkdirSync(dir);
   const f = name => path.join(dir, name);
   const receipt = f('receipt'), zip = f('candidate.zip');
-  const op = (verb, ...rest) => JSON.parse(run(process.execPath, [cli, 'dev-receipt', verb, '--receipt', receipt, ...rest], dir));
+  const op = (verb, ...rest) => JSON.parse(run(process.execPath, [cli, 'project', verb, '--receipt', receipt, ...rest], dir));
   write(f('recipe.json'), { schemaVersion: 1, root, driver, inputs: ['entry.js'], args: [python, zip], python,
     artifact: zip, scriptMember: 'release.js', scriptPath: '/release.js', transformation: 'utf8' });
   const build = op('build', '--recipe', f('recipe.json'));

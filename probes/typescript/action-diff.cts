@@ -1,4 +1,4 @@
-// Held only as a remote function in the bound document until pc-action finishes.
+// Held only as a remote function in the bound document until play action finishes.
 // No page globals, hooks, storage writes or raw before-state export.
 function begin() {
   type Game = {SugarCube?:{State?:{passage?:unknown;variables?:unknown}}};

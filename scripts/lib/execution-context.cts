@@ -11,7 +11,7 @@ interface ChromeReader extends execution.BoundClient {open():Promise<unknown>;cl
 declare namespace execution {
  interface Options extends collectionTypes.Options {host?:unknown;package?:string;targetId?:unknown;gameplay?:boolean;chromeRecord?:{target:targets.Chrome};[key:string]:unknown}
  interface CommandSettings {timeout?:number;signal?:AbortSignal;[key:string]:unknown}
- interface Settings {timeoutMs?:number;started?:number;captureEvents?:boolean;connectTimeoutMs?:number}
+ interface Settings {timeoutMs?:number;allowMetrics?:boolean;started?:number;captureEvents?:boolean;connectTimeoutMs?:number}
  interface Adb {(...args:string[]):Promise<Buffer>;execute?:(args:string[],settings?:CommandSettings)=>Promise<Buffer>}
  interface BoundClient {assertBound():Promise<void>;evaluate(expression:string):Promise<unknown>;send(method:string,params?:Record<string,unknown>,settings?:unknown):Promise<unknown>}
  interface CleanupResult {status:'completed'|'failed';resource?:string;reason?:string}
@@ -162,6 +162,7 @@ function create(options:execution.Options, overrides:execution.Overrides = {}, s
         };
         ctx.client = bound;
         await bound.assertBound();
+        ctx.boundDocument=binding;
         if (capture) {
           ctx.channels = { Runtime: 'available' };
           try { await bound.send('Network.enable'); ctx.channels.Network = 'available'; }
@@ -201,7 +202,12 @@ function create(options:execution.Options, overrides:execution.Overrides = {}, s
       if (opened) throw Object.assign(Error('Chrome transport closed; no automatic reconnect'),{code:'PC_DOCUMENT_CHANGED'});
       opened = true;
       ctx.cdpCaptureStart = new Date().toISOString();
-      const chrome = overrides.chromeHostFactory ? overrides.chromeHostFactory(options.chromeRecord!.target) : new (require('./chrome-host.cjs') as typeof import('./chrome-host.cjs')).ChromeHost(options.chromeRecord!.target,{assertActive,timeoutMs:Math.max(1,Math.min(5000,deadline-Date.now()))});
+      const chrome = overrides.chromeHostFactory ? overrides.chromeHostFactory(options.chromeRecord!.target) : new (require('./chrome-host.cjs') as typeof import('./chrome-host.cjs')).ChromeHost(options.chromeRecord!.target,{
+        assertActive,allowMetrics:settings.allowMetrics,
+        timeoutMs:Math.max(1,Math.min(5000,deadline-Date.now())),
+        // Timed recorder/timeline probes can legitimately outlive a normal command.
+        operationTimeoutMs:Math.max(1,Math.min(settings.connectTimeoutMs??5000,deadline-Date.now()))
+      });
       client=chrome;
       try {
         await chrome.open(); assertActive();

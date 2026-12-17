@@ -1,10 +1,11 @@
-// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=513b99873638a8b776cf8e19ef7b3f625cd9cf3f20637d0c919aae0a7db1b958
+// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=1676f8ea485707bbf6a1120dea02867fba2739931bcc7eeedc418a71d9f567af
 "use strict";
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID, createHash } = require('node:crypto');
 const { evidence } = require('./lib/evidence.cjs');
-const { evaluate } = require('./adb-evaluate.cjs');
+const pages = require("./lib/bound-page.cjs");
+const pc = require("./lib/pc-session.cjs");
 const dom = require('./lib/dom.cjs');
 const css = require('./lib/css.cjs');
 const environment = require('./lib/environment.cjs');
@@ -13,97 +14,103 @@ const inspectors = require('./lib/inspectors.cjs');
 const { redact } = require('./lib/privacy.cjs');
 const { doctor } = require('./lib/doctor.cjs');
 const { support } = require('./lib/support.cjs');
-const { version, displayName, releaseName } = require('../package.json');
-const help = `${displayName} ${version}${releaseName ? ' — ' + releaseName : ''} (local development and diagnostics)
-  --version
-  pc-start --file ABS_HTML --chrome ABS_CHROME --port PORT --mode visible|headless --out NEW_DIR [--resources ABS_MANIFEST] [--resume-from ABS_OLD_HOST_JSON] [--allow-resource-update yes]
-    Selected files only; loopback HTTP and owned Chrome. Keep this process running; Ctrl+C closes only its resources. Profiles are retained.
-  pc-pages --host-file ABS_HOST_JSON
-  pc-bind --host-file ABS_HOST_JSON --target-id ID --url EXACT_URL --out NEW_HOST_JSON
-    Select an explicit page/new document in the same owned browser and origin; old effects are never settled.
-  pc-observe --host-file ABS_HOST_JSON --out NEW_DIR [--scope SELECTOR] [--probe ABS_REVIEWED_JS]
-  pc-action --host-file ABS_HOST_JSON --file ABS_ACTION_JSON --out NEW_DIR --test-environment yes [--scope SELECTOR] [--probe ABS_REVIEWED_JS]
-    Debug Web Action plus local diff.json (scene, focus, errors, top-level variable changes).
-    No business Outcome inference, durable GER or automatic replay. See docs/PC_RUNTIME.md.
-  game-goal-start --file REVIEWED_GOAL_JSON --serial SERIAL --package PACKAGE --out NEW_DIR --test-environment yes
-    Chrome: --host chrome --host-file ABS_HOST_JSON [--store ABS_SQLITE]; Session keeps the original document, never adopts a new binding.
-    Native Gameplay Goals: reach-passage, native-state conditions, or native-knowledge membership with optional return Passage; clothing Goals belong to a domain provider.
-  game-goal-step --goal GOAL_DIR --test-environment yes [--file REVIEWED_ACTION_JSON --intent navigation|dialogue|combat|buy|sell|equip|unequip|sleep|menu|settings|load-save|experiment|save|delete-save]
-    Gameplay: reviewed native navigation/activity/combat selection; dol-shop browse/return/buy-one, native simple-head or optional sw-wardrobe. Host Agent supplies Decisions. No file: observe/check original Goal state.
-    Unknown results stay pending until a reviewed terminal Outcome reader verifies closure and original effects.
-    --store ABSOLUTE_SQLITE selects an isolated Store at start; normal use shares the local target ledger. --resume yes renews the binding at step.
-  game-session --goal GOAL_DIR --operation request|propose|dispatch|resume|reconcile|checkpoint|cancel|status [--file PROPOSAL_OR_CHECKPOINT_JSON] [--test-environment yes]
-    Local status: game-session --goal GOAL_DIR --operation status [--format text|json]
-    Development checkpoints: goal-satisfied, scene-passage or operation-occurred (settled project Recipe only). See docs/GAMEPLAY.md.
-  game-observe --serial SERIAL --package PACKAGE --out NEW_DIR [--target-id ID] [--gameplay yes] [--shop yes]
-    Chrome: --host chrome --host-file ABS_HOST_JSON --out NEW_DIR [--gameplay yes]
-    Private view includes bounded scene text and choice labels, never save bodies or input values.
-    Check region and centerHit. An observationOnly entry does not enable an automated Gameplay action.
-  evidence --serial SERIAL --package PACKAGE --out NEW_DIR [--scope SELECTOR] [--window-ms 1000] [--integration soft-and-wet]
-    Example: evidence --serial SERIAL --package PACKAGE --out evidence-001 --scope "#passages" --css yes
-    Chrome: --host chrome --host-file ABS_HOST_JSON; omit serial/package. Optional --web-performance yes.
-    Optional: --logcat-seconds 30 --record-seconds 10 --repro NOTE_JSON --integration-file REVIEWED_LOCAL.cjs
-    Optional: --css yes --environment yes --target-id ID --webview-socket VERIFIED_PID_SOCKET
-    Optional: --timeline-ms 1000 --scope SELECTOR [--observer-instrumentation yes]
-    Optional: --inspectors selector-health,accessibility,overlays,scroll,ownership,hitboxes --storage yes
-  action | journey --file REVIEWED_JSON --serial SERIAL --package PACKAGE --out NEW_DIR --test-environment yes
-    Chrome: --host chrome --host-file ABS_HOST_JSON --out NEW_DIR --test-environment yes
-    --plan creates a static plan only; --target-id and --webview-socket are optional Android target overrides
-    Optional: --authorization-file HOST_GRANTED_SCOPE_JSON --store ORIGINAL_SHARED_SQLITE
-    data-reset clears scoped App data and records native generation proof; no Store/TargetKey substitution.
-  dev-receipt resume --receipt DIR  (read-only local development handoff)
-  dev-receipt --help
-    Research branch development handoff: build, status, verify-source, verify-current and document-bound load/behavior checks.
-    See docs/DEV_RECEIPT.md. Use an explicit reviewed local recipe and an owned Chrome target.
-  source-find --root REVIEWED_ABSOLUTE_SOURCE --file QUERY_JSON --out NEW_JSON [--revision REVIEWED_REF]
-    Read-only source candidates: Passage/widget/text/selector/event/symbol/path; no device or Goal.
+const { version, displayName } = require('../package.json');
+const usage = {
+    doctor: 'doctor --out NEW_JSON [--target android:SERIAL/PACKAGE] [--endpoint LOCAL_CDP]',
+    install: `install --out NEW_SKILL_DIRECTORY_NAMED_dol-dev-tools-paisley-park
+  Check with node .agents/skills/dol-dev-tools-paisley-park/scripts/resolve.cjs --diagnose --skill ABS_SKILL_DIR`,
+    host: `host start --file ABS_HTML --chrome ABS_CHROME --port PORT --mode visible|headless --out NEW_DIR
+    [--resources ABS_MANIFEST] [--resume-from ABS_OLD_HOST_JSON] [--allow-resource-update yes]
+    Keep running. Ctrl+C stops the owned browser and server. Profile retained.
+  host pages --target chrome:HOST_JSON
+  host bind --target chrome:HOST_JSON --target-id ID --url EXACT_URL --out NEW_HOST_JSON
+  host inspect --endpoint LOCAL_CDP --out NEW_JSON
+  host android --serial SERIAL --out NEW_DIR --allow-helper yes   (Android CLI capture and layout)`,
+    snapshot: `snapshot --target TARGET --only dom,css,storage,env [--scope SELECTOR] --out NEW_DIR
+    Select one or more. Android also supports lifecycle. Scope defaults to body.
+    For unassociated read-only CDP replace --target with --endpoint LOCAL_CDP --target-id ID.
+  snapshot --only page --target chrome:HOST_JSON --out NEW_DIR [--scope SELECTOR] [--probe ABS_REVIEWED_JS]
+    Local debug view with DOM, CSS, screenshot and events.`,
+    evidence: `evidence --target TARGET --out NEW_DIR [--profile standard|capture|performance|series|memory|layout|logcat|record|bugreport]
+    [--include dom,css,storage,env,processes,lifecycle,layout,web-performance] [--scope SELECTOR] [--window-ms 1000]
+    [--css yes] [--storage yes] [--environment yes] [--inspectors selector-health,accessibility,overlays,scroll,ownership,hitboxes]
+    [--timeline-ms N] [--observer-instrumentation yes] [--web-performance yes] [--repro NOTE_JSON]
+    [--logcat-seconds N] [--record-seconds N] [--integration soft-and-wet] [--integration-file REVIEWED.cjs]
+  evidence --profile series --target ANDROID --out NEW_DIR [--samples 3] [--interval-ms 1000] [--webview yes]
+  evidence --profile logcat --target ANDROID --out NEW_DIR [--seconds N]
+  evidence --profile record --target ANDROID --out NEW_DIR [--seconds N]
+  evidence --profile performance --deep --target ANDROID --seconds 10 --out NEW_DIR --sensitive yes
+    --full and bugreport also require --sensitive yes. Native layout requires --allow-helper yes.
+  evidence share --from EVIDENCE_DIR --out NEW_DIR [--include-screenshot yes]
+  evidence report --from EVIDENCE_OR_SUPPORT_DIR --out NEW_DIR
+  evidence timeline --from EVIDENCE_OR_JOURNEY_DIR --out NEW_DIR
+  evidence reference --from COMPLETE_DIR --out NEW_DIR [--label SLUG] [--snapshots dom-contract,css-contract,environment,storage]`,
+    diff: `diff BEFORE AFTER --out NEW_DIR [--tolerance 8] [--region x,y,width,height]
+    Match two snapshot JSON files, Evidence/Journey directories or PNGs (optional Python + Pillow).
+    Check scope, incomplete fields and comparable counts. File changes alone do not prove a fix.`,
+    audit: `audit --mode selector-health|accessibility|overlays|scroll|ownership|hitboxes --target TARGET --scope SELECTOR --out NEW_JSON
+  audit --mode overlay --input HITBOX_JSON --out NEW_SVG [--minimum-css-px 44]
+  audit --mode leak --target TARGET --out NEW_JSON [--detached yes]
+  audit --mode timeline --target TARGET --scope SELECTOR --milliseconds 1000 --out NEW_JSON [--observer-instrumentation yes]
+  audit --mode viewport --file PLAN_JSON --target TARGET --out NEW_DIR --test-environment yes --exclusive-metrics yes [--plan]
+    Standalone inspections also accept --endpoint LOCAL_CDP --target-id ID. No device equivalence.`,
+    source: `source --root ABS_SOURCE --file QUERY_JSON --out NEW_JSON [--revision REVIEWED_REF]
     Example QUERY_JSON: {"schemaVersion":1,"clues":[{"kind":"selector","value":"#passages"}]}
-    Query schema: schemas/source-find-query-v1.schema.json. Partial results are written with exit code 2.
-  inspect --endpoint LOCAL_HTTP_CDP --out NEW_JSON
-  environment --serial SERIAL --package PACKAGE --out NEW_DIR [--target-id ID]
-  capture --serial SERIAL --package PACKAGE --out NEW_DIR
-  perf --serial SERIAL --package PACKAGE --out NEW_DIR
-  logcat --serial SERIAL --package PACKAGE --out NEW_DIR [--seconds N]
-  record --serial SERIAL --package PACKAGE --out NEW_DIR [--seconds N]
-  perf --deep --serial SERIAL --package PACKAGE --out NEW_DIR --seconds 10 --sensitive yes
-  perf-series --serial SERIAL --package PACKAGE --out NEW_DIR --samples 3 --interval-ms 1000 [--webview yes]
-    With --webview yes: [--target-id ID] [--webview-socket VERIFIED_PID_SOCKET]. Select a verified page for nonstandard titles.
-  bugreport --serial SERIAL --package PACKAGE --out NEW_DIR --sensitive yes
-  native-layout --serial SERIAL --package PACKAGE --out NEW_DIR --allow-helper yes
-  process-memory --serial SERIAL --package PACKAGE --out NEW_DIR
-  app-lifecycle --serial SERIAL --package PACKAGE --out NEW_DIR
-  app-lifecycle-diff --before SNAPSHOT_JSON --after SNAPSHOT_JSON --out NEW_JSON
-  evidence --full --serial SERIAL --package PACKAGE --out NEW_DIR --sensitive yes [other evidence options]
-  doctor --out NEW_JSON [--serial SERIAL --package PACKAGE] [--endpoint LOCAL_CDP_URL]
-  support --from EVIDENCE_DIR --out NEW_DIR [--include-screenshot yes]
-  evidence-compare --before EVIDENCE_DIR --after EVIDENCE_DIR --out NEW_DIR
-    Check the comparable count and compare.json. Missing reference checks produce partial; file changes alone do not verify behavior.
-  issue-report --from EVIDENCE_OR_SUPPORT_DIR --out NEW_DIR
-  evidence-timeline --from EVIDENCE_OR_JOURNEY_DIR --out NEW_DIR
-  known-good --from COMPLETE_EVIDENCE_DIR --out NEW_DIR [--label SLUG] [--snapshots dom-contract,css-contract,environment,storage]
-    Select only snapshots you captured. For CSS use evidence --scope SELECTOR --css yes; for environment add --environment yes.
-  visual-diff --golden PNG --current PNG --out NEW_DIR [--tolerance 8] [--region x,y,width,height]
-  dom-snapshot --endpoint http://127.0.0.1:PORT --scope SELECTOR --out NEW_JSON
-  dom-diff --before JSON --after JSON --out NEW_JSON
-  css-snapshot --endpoint LOCAL_HTTP_CDP --scope SELECTOR --out NEW_JSON [--target-id ID]
-  css-diff | environment-diff --before JSON --after JSON --out NEW_JSON
-  timeline --endpoint LOCAL_HTTP_CDP --scope SELECTOR --milliseconds 1000 --out NEW_JSON [--observer-instrumentation yes]
-  dom-inspect --mode selector-health|accessibility|overlays|scroll|ownership|hitboxes --endpoint LOCAL_HTTP_CDP --scope SELECTOR --out NEW_JSON
-  storage-snapshot --endpoint LOCAL_HTTP_CDP --out NEW_JSON
-  storage-diff --before JSON --after JSON --out NEW_JSON
-  journey-record --endpoint LOCAL_HTTP_CDP --scope SELECTOR --milliseconds 1000 --out NEW_JSON
-  matrix --file REVIEWED_JSON --out NEW_DIR --test-environment yes [--plan]
-  animation-frames --input LOCAL_MP4_OR_WEBM --out NEW_DIR [--interval-ms 250] [--max-frames 30]
-  network-scenario --file REVIEWED_JSON --endpoint LOCAL_CDP --out NEW_DIR --test-environment yes --exclusive-network yes [--plan]
-  leak-probe --endpoint LOCAL_CDP --out NEW_JSON [--detached yes] [--target-id ID]
-  viewport-matrix --file REVIEWED_JSON --endpoint LOCAL_CDP --out NEW_DIR --test-environment yes --exclusive-metrics yes [--plan]
-  hitbox-overlay --input HITBOX_JSON --out NEW_SVG [--minimum-css-px 44]
-  install-skill --out NEW_SKILL_DIRECTORY_NAMED_dol-dev-tools-paisley-park
-    Check an existing installation from this checkout: node .agents/skills/dol-dev-tools-paisley-park/scripts/resolve.cjs --diagnose --skill ABSOLUTE_INSTALLED_SKILL_DIR
-Evidence creates and removes a temporary ADB forward for the explicit app process.
-Default evidence collectors do not install APKs, perform business actions, read save bodies or repair the environment. Native layout requires explicit --allow-helper yes and may run/install the existing Android CLI helper. Action/Journey are separate explicit operations. Parent directory must exist.
-Integration files execute reviewed local code with Node permissions; worker isolation is not a security sandbox.
-Screenshot is private; review before sharing. Console text and network bodies/paths are omitted.`;
+    Passage/widget/text/selector/event/symbol/path. Partial result exits 2. See schemas/source-find-query-v1.schema.json.`,
+    project: 'project resume --receipt . [--format text]   (read-only). See project --help for build and verification.',
+    play: `play observe --target TARGET --out NEW_DIR [--gameplay yes] [--shop yes]
+  play action | journey --file REVIEWED_JSON --target TARGET --out NEW_DIR --test-environment yes [--plan]
+    Chrome single actions include diff.json. Optional --scope SELECTOR and --probe ABS_REVIEWED_JS.
+    Android protected steps use --authorization-file SCOPE_JSON --store ORIGINAL_SQLITE. No automatic replay.
+  play record --target TARGET --scope SELECTOR --milliseconds 1000 --out NEW_JSON
+  play matrix --file REVIEWED_JSON --out NEW_DIR --test-environment yes [--plan]
+  play start --file GOAL_JSON --target TARGET --out NEW_DIR --test-environment yes [--store ABS_SQLITE]
+  play step --goal DIR --test-environment yes [--file ACTION_JSON --intent INTENT] [--resume yes]
+  play status --goal DIR [--format text|json]
+  play request|propose|dispatch|resume|reconcile|checkpoint|cancel --goal DIR --test-environment yes
+    propose and checkpoint require --file JSON. Preserve original Store, target, budgets and unknown effects.`,
+};
+const targetHelp = `TARGET = chrome:HOST_JSON or android:SERIAL/PACKAGE [--target-id ID] [--webview-socket VERIFIED_PID_SOCKET]
+Use authorized isolated targets. Keep screenshots, page state and logs private. Inspect before sharing.`;
+const summary = `${displayName} ${version}
+  环境与连接  doctor  install  host
+  观察与质检  snapshot  evidence  diff  audit
+  源码与接手  source  project
+  试玩与恢复  play
+
+<command> --help  ·  --help all  ·  --version  ·  README.md  ·  README.en.md
+${targetHelp}
+核对原任务的未决动作请用 play status --goal DIR`;
+const invalid = (code = 'INVALID_CLI_ARGUMENTS') => Object.assign(Error('Invalid command input'), { code });
+const sessions = ['request', 'propose', 'dispatch', 'resume', 'reconcile', 'checkpoint', 'cancel', 'status'];
+const targetFlags = ['--target', '--target-id', '--webview-socket'];
+function selectTarget(options) {
+    if (options.target === undefined)
+        return;
+    if (['host', 'host-file', 'serial', 'package', 'endpoint'].some(k => options[k] !== undefined))
+        throw invalid('INVALID_TARGET');
+    const value = options.target;
+    const android = /^android:([\w.:-]{1,128})\/([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+)$/.exec(value);
+    if (android) {
+        options.serial = android[1];
+        options.package = android[2];
+    }
+    else if (value.startsWith('chrome:') && value.slice(7).trim() && !options['webview-socket']) {
+        options.host = 'chrome';
+        options['host-file'] = path.resolve(value.slice(7));
+    }
+    else
+        throw invalid('INVALID_TARGET');
+    delete options.target;
+}
+function selectList(input, allowed) {
+    if (typeof input !== 'string')
+        throw invalid('INVALID_SELECTION');
+    const list = input.split(',');
+    if (new Set(list).size !== list.length || list.some(k => !allowed.includes(k)))
+        throw invalid('INVALID_SELECTION');
+    return list;
+}
 function parse(args, allowed) {
     const options = Object.create(null);
     while (args.length) {
@@ -116,8 +123,11 @@ function parse(args, allowed) {
         }
         if (!allowed.includes(flag) || Object.hasOwn(options, flag.slice(2)) || !args.length)
             throw Object.assign(new Error('Unknown, duplicate or incomplete option'), { code: 'INVALID_CLI_ARGUMENTS' });
+        if (args[0].startsWith('--'))
+            throw invalid();
         options[flag.slice(2)] = args.shift();
     }
+    selectTarget(options);
     return options;
 }
 function sessionSummary(s) {
@@ -144,13 +154,6 @@ function sessionSummary(s) {
         lines.push(`另有旧资源代次未决 ${s.historicalPendingEffects.length} 项，保留原记录。`);
     return lines.join('\n');
 }
-function commandHelp(command) {
-    const blocks = help.split(/\n(?=  \S|\S)/).filter(block => block.startsWith('  ') && block.trimStart().split(' --')[0].split(' | ').includes(command));
-    if (!blocks.length)
-        return false;
-    console.log(blocks.join('\n'));
-    return true;
-}
 function snapshotHint(steps) {
     const flags = [];
     if (steps.includes('css-contract') || steps.includes('dom-contract'))
@@ -169,16 +172,20 @@ function errorMessage(value) {
     if (detail)
         return `[${detail.code} stage=${detail.stage}] ${detail.method ? 'method=' + detail.method + '; ' : ''}${detail.field ? 'field=' + detail.field + ': ' : ''}${detail.reason ? 'reason=' + detail.reason + '; ' : ''}${detail.hint}`;
     const known = {
+        INVALID_TARGET: ['cli.target', 'Choose one --target chrome:HOST_JSON or android:SERIAL/PACKAGE. A standalone --endpoint requires --target-id.'],
+        INVALID_SELECTION: ['cli.select', 'Check --only, --include, --mode or --profile in the command help. Do not combine overlapping selections.'],
+        DIFF_INPUT_MISMATCH: ['diff.identify', 'Use two matching snapshot contracts, two PNGs or two evidence directories.'],
+        PAGE_CLEANUP_UNKNOWN: ['target.cleanup', 'Check the original transport and artifacts. Do not repeat an uncertain action.'],
         OUTPUT_EXISTS: ['cli.output', 'Output already exists. Choose a new --out path. Existing evidence was preserved.'],
         REFERENCE_SNAPSHOT_MISSING: ['known-good.validate', 'Check --snapshots against the source or collect the missing snapshots in a new directory.'],
         PC_INPUT_INVALID: ['pc.validate', 'Review explicit absolute inputs, owned host file and command help. Private input omitted.'],
         PC_RESOURCES_INVALID: ['pc.resources', 'Select reviewed HTML and a bounded explicit resource manifest; see docs/PC_RUNTIME.md.'],
         PC_LAUNCH_INVALID: ['pc.launch', 'Use an installed absolute Chrome executable, visible/headless mode and the owned HTTP instance.'],
         PC_LAUNCH_FAILED: ['pc.launch', 'Owned Chrome startup did not complete. Inspect this instance local logs; do not use a personal profile.'],
-        PC_TARGET_UNAVAILABLE: ['pc.target', 'Read pc-pages, select exact target ID and URL, then pc-bind. No replacement page was adopted.'],
+        PC_TARGET_UNAVAILABLE: ['pc.target', 'Read host pages, select exact target ID and URL, then host bind. No replacement page was adopted.'],
         PC_BROWSER_UNAVAILABLE: ['pc.browser', 'The original owned browser is unavailable. Inspect its instance records; no other browser will be adopted.'],
         PC_BROWSER_IDENTITY_CHANGED: ['pc.browser', 'Live browser, debug endpoint or Profile identity differs from the owned record. Preserve records and select the original instance.'],
-        PC_DOCUMENT_CHANGED: ['pc.document', 'Old document binding is invalid. Observe current pages and explicitly pc-bind a new document; preserve original uncertain actions.'],
+        PC_DOCUMENT_CHANGED: ['pc.document', 'Old document binding is invalid. Observe current pages and explicitly host bind a new document; preserve original uncertain actions.'],
         PC_RESUME_IDENTITY_CHANGED: ['pc.resume', 'Keep the same origin and resource inventory; reviewed source edits can use --allow-resource-update yes with --resume-from. Preserve the old Profile and confirm the actually loaded version.'],
         PC_PROFILE_IN_USE: ['pc.resume', 'The previous owned browser or endpoint may still be running. Close it before resuming; no profile was taken over.'],
         PC_STOP_UNCONFIRMED: ['pc.cleanup', 'Browser termination was not confirmed. Retain its Profile and local records; inspect this instance before reusing it.'],
@@ -189,8 +196,8 @@ function errorMessage(value) {
         PLAYTEST_START_MISMATCH: ['game-session.propose', 'No comparable starting state. Check the original choice, Recipe and current scene before comparing routes.'],
         INVALID_CLI_ARGUMENTS: ['cli.parse', 'Unknown, duplicate or incomplete option; use --help. Supplied arguments omitted.'],
         UNSUPPORTED_CHECKPOINT_NAME: ['journey.validate', 'field=name: Action/Journey checkpoints do not accept name. See docs/ACTIONS.md.'],
-        CLI_OPTION_NOT_APPLICABLE: ['cli.validate', 'field=seconds: omit --seconds for this command. Use logcat, record or perf --deep for supported timed collection; see --help.'],
-        CLI_WEB_PERFORMANCE_HOST: ['cli.validate', '--web-performance requires a Chrome host. For Android, omit it from evidence and use perf-series --webview yes for WebView metrics.'],
+        CLI_OPTION_NOT_APPLICABLE: ['cli.validate', 'field=seconds: omit --seconds for this command. Use evidence --profile logcat, record or performance --deep for supported timed collection; see --help.'],
+        CLI_WEB_PERFORMANCE_HOST: ['cli.validate', '--web-performance requires a Chrome host. For Android, omit it from evidence and use evidence --profile series --webview yes for WebView metrics.'],
         SKILL_TARGET_EXISTS: ['install.preflight', 'field=out: Existing target preserved. Select a target path that does not exist and is named dol-dev-tools-paisley-park; see docs/SKILL_INSTALL.md.'],
         INVALID_SKILL_TARGET: ['install.preflight', 'field=out: Select a target path that does not exist and is named dol-dev-tools-paisley-park; see docs/SKILL_INSTALL.md.'],
         SKILL_SOURCE_INCOMPLETE: ['install.preflight', 'Required Skill source files are missing, unreadable or invalid. Recheck the complete toolkit from its verified package; no installation was published.'],
@@ -214,36 +221,50 @@ function write(out, source, data) {
 async function main(args = process.argv.slice(2)) {
     const command = args.shift();
     if (!command || command === '--help') {
-        if (args.length === 1 && args[0] === 'all') {
-            console.log(help);
+        if (args.length === 0) {
+            console.log(summary);
             return;
         }
-        if (args.length)
-            throw Object.assign(Error('Invalid help'), { code: 'INVALID_CLI_ARGUMENTS' });
-        console.log(`${help.split('\n', 1)[0]}
-  查看用法    Help          <command> --help  ·  --help all  ·  --version
-  安装与自检  Setup         install-skill  doctor
-  查看现场    Inspect       inspect  capture  environment  dom-inspect  timeline
-  本地浏览器  PC Chrome     pc-start  pc-pages  pc-bind  pc-observe  pc-action
-  隔离试玩    Playtest      game-observe  action  journey
-  持久任务    Sessions      game-goal-start  game-goal-step  game-session
-  接续与源码  Development   dev-receipt  source-find
-  收集与比较  Evidence      evidence  evidence-compare  visual-diff  support
-  性能与日志  Performance   perf  perf-series  logcat  record
-
-入门指南 README.md  ·  English quick start: README.en.md
-先观察目标，再操作。隔离试玩可直接使用 Debug。核对未决动作请查看原任务。
-Inspect the target first. For pending actions, check the original session:
-  game-session --goal GOAL_DIR --operation status`);
-        return;
+        if (args.length === 1 && args[0] === 'all') {
+            console.log([summary, ...Object.values(usage)].join('\n\n'));
+            return;
+        }
+        throw invalid();
     }
-    if (args.length === 1 && args[0] === '--help' && command !== 'dev-receipt' && commandHelp(command))
-        return;
     if (command === '--version' && !args.length) {
         console.log(version);
         return;
     }
-    if (command === 'pc-start') {
+    if (!Object.hasOwn(usage, command))
+        throw invalid();
+    if (command === 'project') {
+        const receipt = require('./lib/dev-receipt.cjs');
+        await receipt.run(args);
+        return;
+    }
+    const sub = ['host', 'play', 'evidence'].includes(command) && args.length && !args[0].startsWith('-') ? args.shift() : undefined;
+    if (args.length === 1 && args[0] === '--help') {
+        const body = usage[command];
+        if (sub) {
+            const names = command === 'host' ? ['start', 'pages', 'bind', 'inspect', 'android'] :
+                command === 'play' ? ['observe', 'action', 'journey', 'record', 'matrix', 'start', 'step', ...sessions] : ['share', 'report', 'timeline', 'reference'];
+            if (!names.includes(sub))
+                throw invalid();
+        }
+        console.log(body + '\n' + targetHelp);
+        return;
+    }
+    if (command === 'host' && sub === 'android') {
+        const o = parse(args, ['--serial', '--out', '--allow-helper']);
+        if (!o.serial || !o.out || o['allow-helper'] !== 'yes')
+            throw invalid();
+        const { inspect } = require('./android-inspect.cjs');
+        const { complete } = inspect(o.serial, o.out);
+        console.log(JSON.stringify({ complete }));
+        if (!complete)
+            process.exitCode = 1;
+    }
+    else if (command === 'host' && sub === 'start') {
         const options = parse(args, ['--file', '--chrome', '--port', '--mode', '--out', '--resources', '--resume-from', '--allow-resource-update']);
         let finish;
         const ended = new Promise(resolve => { finish = resolve; });
@@ -252,7 +273,7 @@ Inspect the target first. For pending actions, check the original session:
         process.once('SIGTERM', signal);
         let instance;
         try {
-            instance = await require('./lib/pc-session.cjs').start(options);
+            instance = await pc.start(options);
             instance.browser.once('close', signal);
             if (instance.isClosed() || instance.browser.exitCode !== null || instance.browser.signalCode !== null)
                 signal();
@@ -266,25 +287,20 @@ Inspect the target first. For pending actions, check the original session:
                 await instance.stop();
         }
     }
-    else if (command === 'pc-pages') {
-        const options = parse(args, ['--host-file']);
-        console.log(JSON.stringify(await require('./lib/pc-session.cjs').pages(options['host-file']), null, 2));
+    else if (command === 'host' && sub === 'pages') {
+        const options = parse(args, ['--target']);
+        if (options.host !== 'chrome')
+            throw invalid('INVALID_TARGET');
+        console.log(JSON.stringify(await pc.pages(options['host-file']), null, 2));
     }
-    else if (command === 'pc-bind') {
-        const options = parse(args, ['--host-file', '--target-id', '--url', '--out']);
-        await require('./lib/pc-session.cjs').bind(options['host-file'], options['target-id'], options.url, options.out);
+    else if (command === 'host' && sub === 'bind') {
+        const options = parse(args, ['--target', '--target-id', '--url', '--out']);
+        if (options.host !== 'chrome')
+            throw invalid('INVALID_TARGET');
+        await pc.bind(options['host-file'], options['target-id'], options.url, options.out);
         console.log('Fresh document binding saved; old effects unchanged.');
     }
-    else if (['pc-observe', 'pc-action'].includes(command)) {
-        const options = parse(args, command === 'pc-observe' ? ['--host-file', '--out', '--scope', '--probe'] : ['--host-file', '--file', '--out', '--scope', '--probe', '--test-environment']);
-        const report = await require('./lib/pc-session.cjs').capture(options, command === 'pc-action');
-        console.log(JSON.stringify({ status: report.status, businessOutcome: report.businessOutcome, automaticReplay: false, diff: report.diff }));
-    }
-    else if (command === 'dev-receipt') {
-        const receipt = require('./lib/dev-receipt.cjs');
-        await receipt.run(args);
-    }
-    else if (command === 'source-find') {
+    else if (command === 'source') {
         const options = parse(args, ['--root', '--file', '--out', '--revision']);
         const { result, cleanup } = await require('./lib/source-find-cli.cjs').run(options);
         console.log(`Source lookup ${result.outcome}; ${result.candidates.length} candidates. Output stays local and may contain private source.`);
@@ -293,12 +309,14 @@ Inspect the target first. For pending actions, check the original session:
         if (!result.complete)
             process.exitCode = 2;
     }
-    else if (command === 'game-session') {
-        const options = parse(args, ['--goal', '--operation', '--file', '--test-environment', '--format']);
+    else if (command === 'play' && sub && sessions.includes(sub)) {
+        const options = parse(args, ['--goal', '--file', '--test-environment', '--format']);
+        options.operation = sub;
         if (options.format !== undefined && (options.operation !== 'status' || !['text', 'json'].includes(options.format)))
             throw Object.assign(Error('Invalid Session format'), { code: 'INVALID_CLI_ARGUMENTS' });
-        if (!options.goal || !['request', 'propose', 'dispatch', 'resume', 'reconcile', 'checkpoint', 'cancel', 'status'].includes(options.operation) || options['test-environment'] !== undefined && options['test-environment'] !== 'yes' || ['propose', 'checkpoint'].includes(options.operation) && !options.file || !['propose', 'checkpoint'].includes(options.operation) && options.file)
-            throw Error('Invalid Session operation/options');
+        if (!options.goal || options['test-environment'] !== undefined && options['test-environment'] !== 'yes' ||
+            ['propose', 'checkpoint'].includes(sub) !== !!options.file)
+            throw invalid();
         options.testEnvironment = options['test-environment'] === 'yes';
         let result;
         try {
@@ -313,16 +331,16 @@ Inspect the target first. For pending actions, check the original session:
         if (['paused', 'exhausted', 'failed'].includes(result.status))
             process.exitCode = 1;
     }
-    else if (['game-goal-start', 'game-goal-step'].includes(command)) {
+    else if (command === 'play' && (sub === 'start' || sub === 'step')) {
         const goal = require('./lib/game-goal.cjs');
         let result;
-        const options = parse(args, command === 'game-goal-start' ? ['--file', '--serial', '--package', '--out', '--test-environment', '--target-id', '--webview-socket', '--store', '--host', '--host-file'] : ['--goal', '--file', '--intent', '--test-environment', '--resume']);
+        const options = parse(args, sub === 'start' ? ['--file', '--target', '--out', '--test-environment', '--target-id', '--webview-socket', '--store'] : ['--goal', '--file', '--intent', '--test-environment', '--resume']);
         if (options.host !== undefined && options.host !== 'chrome' || options.host === undefined && options['host-file'] !== undefined)
             throw Object.assign(Error('Invalid host'), { code: 'PC_INPUT_INVALID' });
         if (options['test-environment'] !== 'yes')
             throw Error('Explicit test environment required');
         options.testEnvironment = true;
-        if (command === 'game-goal-start') {
+        if (sub === 'start') {
             if (!options.file || fs.statSync(options.file).size > 65536)
                 throw Error('Provide bounded Goal request');
             options.targetId = options['target-id'];
@@ -341,8 +359,8 @@ Inspect the target first. For pending actions, check the original session:
         if (['paused', 'exhausted', 'failed'].includes(result.status))
             process.exitCode = 1;
     }
-    else if (command === 'game-observe') {
-        const options = parse(args, ['--serial', '--package', '--out', '--target-id', '--webview-socket', '--host', '--host-file', '--gameplay', '--shop']);
+    else if (command === 'play' && sub === 'observe') {
+        const options = parse(args, ['--target', '--out', '--target-id', '--webview-socket', '--gameplay', '--shop']);
         if (options.host !== undefined && options.host !== 'chrome' || options.host === undefined && options['host-file'] !== undefined)
             throw Object.assign(Error('Invalid host'), { code: 'PC_INPUT_INVALID' });
         options.targetId = options['target-id'];
@@ -366,30 +384,77 @@ Inspect the target first. For pending actions, check the original session:
         if (report.status !== 'observed')
             process.exitCode = 1;
     }
-    else if (['evidence', 'capture', 'perf', 'logcat', 'record', 'bugreport', 'environment', 'perf-series', 'native-layout', 'process-memory', 'app-lifecycle'].includes(command)) {
-        const allowed = command === 'evidence' ? ['--serial', '--package', '--out', '--scope', '--window-ms', '--integration', '--integration-file', '--logcat-seconds', '--record-seconds', '--repro', '--full', '--sensitive', '--css', '--environment', '--target-id', '--webview-socket', '--timeline-ms', '--observer-instrumentation', '--inspectors', '--storage', '--layout', '--allow-helper', '--processes', '--lifecycle']
-            : ['--serial', '--package', '--out', ...(command === 'logcat' || command === 'record' ? ['--seconds'] : []),
-                ...(command === 'environment' ? ['--target-id', '--webview-socket', '--window-ms'] : []),
-                ...(command === 'perf-series' ? ['--samples', '--interval-ms', '--webview', '--target-id', '--webview-socket'] : []),
-                ...(command === 'native-layout' ? ['--allow-helper'] : []),
-                ...(command === 'perf' ? ['--deep', '--seconds', '--sensitive'] : command === 'bugreport' ? ['--sensitive'] : [])];
-        const options = parse(args, [...allowed, '--host', '--host-file', ...(command === 'evidence' ? ['--web-performance'] : [])]);
-        if (options.host !== undefined && options.host !== 'chrome' || options.host === undefined && options['host-file'] !== undefined)
-            throw Object.assign(Error('Invalid host'), { code: 'PC_INPUT_INVALID' });
+    else if (command === 'snapshot' || (command === 'evidence' && !sub)) {
+        const profiles = ['standard', 'capture', 'performance', 'series', 'memory', 'layout', 'logcat', 'record', 'bugreport'];
+        const shared = [...targetFlags, '--out', '--scope'];
+        const options = parse(args, command === 'snapshot' ? [...shared, '--only', '--endpoint', '--probe'] : [
+            ...shared, '--profile', '--include', '--window-ms', '--integration', '--integration-file', '--logcat-seconds', '--record-seconds',
+            '--repro', '--full', '--sensitive', '--css', '--environment', '--timeline-ms', '--observer-instrumentation', '--inspectors',
+            '--storage', '--layout', '--allow-helper', '--processes', '--lifecycle', '--web-performance', '--deep', '--seconds', '--samples', '--interval-ms', '--webview'
+        ]);
+        const profile = options.profile ?? 'standard';
+        if (!profiles.includes(profile))
+            throw invalid('INVALID_SELECTION');
+        if (options.out && fs.existsSync(options.out))
+            throw invalid('OUTPUT_EXISTS');
+        if (!options.out)
+            throw invalid();
+        if (!options.host && !options.serial && options.endpoint === undefined || options.host === 'chrome' && options['target-id'] !== undefined)
+            throw invalid('INVALID_TARGET');
+        if (command === 'snapshot' && options.only === 'page') {
+            if (options.host !== 'chrome' || options['target-id'] || options.endpoint)
+                throw invalid('INVALID_TARGET');
+            const report = await pc.capture(options);
+            console.log(JSON.stringify({ status: report.status, businessOutcome: report.businessOutcome }));
+            return;
+        }
+        if (options.probe !== undefined)
+            throw invalid();
+        if (command === 'snapshot') {
+            const only = selectList(options.only, ['dom', 'css', 'storage', 'env', 'lifecycle']);
+            if (only.some(k => ['dom', 'css'].includes(k)))
+                options.scope ??= 'body';
+            if (options.endpoint !== undefined)
+                return standaloneSnapshot(options, only);
+            options.only = only;
+            options.profile = 'snapshot';
+            options.windowMs = 0;
+        }
+        else {
+            if (options.seconds !== undefined && !['logcat', 'record'].includes(profile) && !(profile === 'performance' && options.deep))
+                throw invalid('CLI_OPTION_NOT_APPLICABLE');
+            if (options.deep && profile !== 'performance' || options.full && profile !== 'standard' ||
+                profile !== 'series' && [options.samples, options['interval-ms'], options.webview].some(v => v !== undefined) ||
+                profile !== 'standard' && [options.integration, options['integration-file'], options['timeline-ms'], options.inspectors, options.include, options['logcat-seconds'], options['record-seconds'], options.layout, options.css, options.storage, options.environment, options.processes, options.lifecycle, options['web-performance']].some(v => v !== undefined))
+                throw invalid('INVALID_SELECTION');
+            if (options.include !== undefined) {
+                const selected = selectList(options.include, ['dom', 'css', 'storage', 'env', 'processes', 'lifecycle', 'layout', 'web-performance']);
+                if (selected.includes('dom') || selected.includes('css'))
+                    options.scope ??= 'body';
+                for (const item of selected) {
+                    if (item === 'dom')
+                        continue;
+                    const key = item === 'env' ? 'environment' : item;
+                    if (options[key] !== undefined)
+                        throw invalid();
+                    options[key] = 'yes';
+                }
+            }
+            options.windowMs = options['window-ms'] === undefined ? 1000 : Number(options['window-ms']);
+            options.profile = profile === 'standard' ? 'evidence' : profile === 'performance' ? (options.deep ? 'deep' : 'perf') : profile === 'memory' ? 'processes' : profile;
+        }
         if (options['web-performance'] !== undefined) {
             if (options['web-performance'] !== 'yes')
-                throw Error('Explicit selection must be yes');
+                throw invalid();
             options.webPerformance = true;
         }
         if (options.integration && options.integration !== 'soft-and-wet')
-            throw new Error('Unsupported integration');
-        options.windowMs = options['window-ms'] === undefined ? 1000 : Number(options['window-ms']);
-        options.profile = command === 'app-lifecycle' ? 'lifecycle' : command === 'process-memory' ? 'processes' : command === 'native-layout' ? 'layout' : command === 'perf-series' ? 'series' : command === 'perf' && options.deep ? 'deep' : command;
-        if (command === 'perf-series') {
+            throw invalid();
+        if (profile === 'series') {
             options.samples = Number(options.samples ?? 3);
             options.intervalMs = Number(options['interval-ms'] ?? 1000);
             if (options.webview !== undefined && options.webview !== 'yes')
-                throw Error('WebView selection must be yes');
+                throw invalid();
             options.seriesWebview = options.webview === 'yes';
             options.windowMs = 0;
         }
@@ -420,22 +485,18 @@ Inspect the target first. For pending actions, check the original session:
         options.sensitive = options.sensitive === 'yes';
         if (options.deep || options.full)
             options.deepSeconds = Number(options.seconds ?? 10);
-        if (command === 'perf' && options.seconds !== undefined && !options.deep)
-            throw Object.assign(Error('Option not applicable'), { code: 'CLI_OPTION_NOT_APPLICABLE' });
         if (options.full) {
             options.bugreport = true;
             options.logcatSeconds = 30;
             options.recordSeconds = 10;
         }
-        if (command === 'logcat' || options['logcat-seconds'] !== undefined)
+        if (profile === 'logcat' || options['logcat-seconds'] !== undefined)
             options.logcatSeconds = Number(options['logcat-seconds'] ?? options.seconds ?? 30);
-        if (command === 'record' || options['record-seconds'] !== undefined)
+        if (profile === 'record' || options['record-seconds'] !== undefined)
             options.recordSeconds = Number(options['record-seconds'] ?? options.seconds ?? 10);
         const integrations = options.integration ? [{ modulePath: path.join(__dirname, '../integrations/soft-and-wet/index.cjs') }] : [];
         if (options['integration-file'])
             integrations.push({ modulePath: path.resolve(options['integration-file']) });
-        if (options.out && fs.existsSync(options.out))
-            throw Object.assign(Error('Output exists'), { code: 'OUTPUT_EXISTS' });
         const manifest = await evidence(options, { integrations });
         console.log(`Evidence ${manifest.status}; manifest: ${path.resolve(options.out, 'manifest.json')}`);
         console.log('Status describes requested collection steps, not complete content coverage or a functional test verdict.');
@@ -456,69 +517,68 @@ Inspect the target first. For pending actions, check the original session:
         if (manifest.status !== 'complete')
             process.exitCode = 1;
     }
-    else if (command === 'install-skill') {
+    else if (command === 'install') {
         const options = parse(args, ['--out']);
         const result = require('./lib/install-skill.cjs').install(options.out);
         console.log('Skill files installed at ' + result.skillDir + '. Host discovery is not verified; follow docs/SKILL_INSTALL.md and verify the resolved Tools location before use.');
         if (result.stagingCleanup === 'retained-unknown')
             console.log('Temporary staging cleanup could not be confirmed; unknown leftovers were preserved. See docs/SKILL_INSTALL.md.');
     }
-    else if (command === 'hitbox-overlay') {
-        const options = parse(args, ['--input', '--out', '--minimum-css-px']);
-        require('./lib/hitbox-overlay.cjs').write(options.input, options.out, options['minimum-css-px'] === undefined ? 44 : Number(options['minimum-css-px']));
-        console.log('Hitbox bounds SVG created; center hit and size hints do not prove click behavior.');
-    }
-    else if (command === 'viewport-matrix') {
-        const options = parse(args, ['--file', '--endpoint', '--out', '--test-environment', '--exclusive-metrics', '--target-id', '--plan']);
-        if (!options.file || ['test-environment', 'exclusive-metrics'].some(k => options[k] !== undefined && options[k] !== 'yes'))
-            throw Error('Invalid viewport options');
-        options.testEnvironment = options['test-environment'] === 'yes';
-        options.exclusiveMetrics = options['exclusive-metrics'] === 'yes';
-        options.targetId = options['target-id'];
-        const vp = require('./lib/viewport.cjs'), result = await vp.run(options, vp.read(options.file));
-        console.log(`Viewport matrix ${result.status}; browser metrics do not prove physical device equivalence.`);
-        if (!['complete', 'planned'].includes(result.status))
-            process.exitCode = 1;
-    }
-    else if (command === 'leak-probe') {
-        const options = parse(args, ['--endpoint', '--out', '--detached', '--target-id']);
-        if (!options.endpoint || !options.out || fs.existsSync(options.out) || options.detached !== undefined && options.detached !== 'yes')
-            throw Error('Invalid leak probe options');
-        const client = await require('./lib/cdp.cjs').connect(options.endpoint, 5000, () => { }, options['target-id'] || null);
-        let data;
-        try {
-            data = await require('./lib/performance-series.cjs').web(client, { detached: options.detached === 'yes' });
-            write(options.out, 'caller-selected WebView heap/DOM/listener and optional detached metadata; app association unverified', data);
+    else if (command === 'audit') {
+        const options = parse(args, [...targetFlags, '--mode', '--endpoint', '--scope', '--out', '--input', '--minimum-css-px', '--detached', '--milliseconds', '--observer-instrumentation', '--file', '--test-environment', '--exclusive-metrics', '--plan']);
+        const mode = options.mode;
+        if (!mode || !options.out)
+            throw invalid('INVALID_SELECTION');
+        if (fs.existsSync(options.out))
+            throw invalid('OUTPUT_EXISTS');
+        const requireOnly = (fields, target = true) => {
+            const allowed = ['out', 'mode', ...fields, ...(target ? ['host', 'host-file', 'serial', 'package', 'webview-socket', 'target-id', 'endpoint'] : [])];
+            if (Object.keys(options).some(k => !allowed.includes(k)))
+                throw invalid();
+        };
+        if (mode === 'overlay') {
+            requireOnly(['input', 'minimum-css-px'], false);
+            require('./lib/hitbox-overlay.cjs').write(options.input, options.out, options['minimum-css-px'] === undefined ? 44 : Number(options['minimum-css-px']));
+            return;
         }
-        finally {
-            client.close();
+        if (mode === 'viewport') {
+            requireOnly(['file', 'test-environment', 'exclusive-metrics', 'plan']);
+            if (!options.file || options.endpoint || ['test-environment', 'exclusive-metrics'].some(k => options[k] !== undefined && options[k] !== 'yes'))
+                throw invalid();
+            const vp = require('./lib/viewport.cjs'), plan = vp.read(options.file);
+            const settings = { out: options.out, plan: options.plan, testEnvironment: options['test-environment'] === 'yes', exclusiveMetrics: options['exclusive-metrics'] === 'yes' };
+            if (!options.plan && (!settings.testEnvironment || !settings.exclusiveMetrics))
+                throw invalid();
+            const result = options.plan ? await vp.run(settings, plan) : await pages.use(options, page => vp.run(settings, plan, { bound: page }), { allowMetrics: true });
+            console.log('Viewport matrix ' + result.status + '. Check cleanup and observed dimensions.');
+            if (!['planned', 'complete'].includes(result.status))
+                process.exitCode = 1;
+            return;
         }
-        console.log('Probe saved; growth and detached wrappers do not establish a leak.');
-        if (data.status !== 'available' || data.cleanupWarning || options.detached === 'yes' && data.detachedNodes.status !== 'available')
+        if (mode === 'leak') {
+            requireOnly(['detached']);
+            if (options.detached !== undefined && options.detached !== 'yes')
+                throw invalid();
+            const data = await pages.inspect(options, c => require('./lib/performance-series.cjs').web(c, { detached: options.detached === 'yes' }));
+            write(options.out, 'CDP memory observations', data);
+            if (data.status !== 'available' || data.cleanupWarning || options.detached && data.detachedNodes?.status !== 'available')
+                process.exitCode = 1;
+            return;
+        }
+        const timed = mode === 'timeline';
+        requireOnly(timed ? ['scope', 'milliseconds', 'observer-instrumentation'] : ['scope']);
+        if (!timed && !inspectors.domModes.includes(mode) || options['observer-instrumentation'] !== undefined && options['observer-instrumentation'] !== 'yes')
+            throw invalid('INVALID_SELECTION');
+        const scope = options.scope ?? 'body', duration = Number(options.milliseconds ?? 1000);
+        if (options.endpoint !== undefined && options['observer-instrumentation'] === 'yes')
+            throw invalid('INVALID_TARGET');
+        const source = timed ? timeline.expression(scope, duration, options['observer-instrumentation'] === 'yes') : inspectors.expression(mode, scope);
+        const data = await pages.inspect(options, c => c.evaluate(source), duration + 10000);
+        write(options.out, mode + ' inspection', { ...data, scopeHash: createHash('sha256').update(scope).digest('hex') });
+        if ((data?.capabilities?.cleanupConflicts ?? 0) > 0)
             process.exitCode = 1;
     }
-    else if (command === 'network-scenario') {
-        const options = parse(args, ['--file', '--endpoint', '--out', '--test-environment', '--exclusive-network', '--target-id', '--plan']);
-        if (!options.file || ['test-environment', 'exclusive-network'].some(k => options[k] !== undefined && options[k] !== 'yes'))
-            throw Error('Invalid network experiment options');
-        options.testEnvironment = options['test-environment'] === 'yes';
-        options.exclusiveNetwork = options['exclusive-network'] === 'yes';
-        options.targetId = options['target-id'];
-        const lab = require('./lib/network-lab.cjs'), result = await lab.run(options, lab.read(options.file));
-        console.log(`Network experiment ${result.status}; inspect declared-baseline cleanup.`);
-        if (!['complete', 'planned'].includes(result.status))
-            process.exitCode = 1;
-    }
-    else if (command === 'animation-frames') {
-        const options = parse(args, ['--input', '--out', '--interval-ms', '--max-frames']);
-        if (!options.input || !options.out)
-            throw Error('Provide local video and new output');
-        const result = await require('./lib/animation.cjs').extract(options.input, options.out, { intervalMs: Number(options['interval-ms'] ?? 250), maxFrames: Number(options['max-frames'] ?? 30) });
-        console.log(`Animation frames ${result.status}; review private pixels before sharing.`);
-        if (result.status !== 'complete')
-            process.exitCode = 1;
-    }
-    else if (command === 'matrix') {
+    else if (command === 'play' && sub === 'matrix') {
         const options = parse(args, ['--file', '--out', '--plan', '--test-environment']);
         if (!options.file || options['test-environment'] !== undefined && options['test-environment'] !== 'yes')
             throw Error('Invalid matrix options');
@@ -529,19 +589,20 @@ Inspect the target first. For pending actions, check the original session:
         if (!['complete', 'planned'].includes(result.status))
             process.exitCode = 1;
     }
-    else if (command === 'journey-record') {
-        const options = parse(args, ['--endpoint', '--scope', '--milliseconds', '--out', '--target-id']);
-        if (!options.endpoint || !options.out || fs.existsSync(options.out))
+    else if (command === 'play' && sub === 'record') {
+        const options = parse(args, [...targetFlags, '--scope', '--milliseconds', '--out']);
+        if (!options.out || fs.existsSync(options.out))
             throw Error('Provide endpoint and new recorder output');
         const recorder = require('./lib/recorder.cjs'), duration = Number(options.milliseconds ?? 1000);
-        const data = await evaluate(options.endpoint, recorder.expression(options.scope, duration), duration + 5000, options['target-id'] || null);
+        const source = recorder.expression(options.scope, duration);
+        const data = await pages.use(options, c => c.evaluate(source), { connectTimeoutMs: duration + 5000 });
         write(options.out, 'bounded WebView manual recorder; native actions and input content omitted', { recording: data, candidate: recorder.candidate(data, options.scope) });
         console.log('Review-required candidates saved; input placeholders cannot be executed as Journey steps.');
         if (data.cleanupConflicts > 0)
             process.exitCode = 1;
     }
-    else if (['action', 'journey'].includes(command)) {
-        const options = parse(args, ['--file', '--serial', '--package', '--out', '--plan', '--authorization-file', '--store', '--test-environment', '--target-id', '--webview-socket', '--host', '--host-file']);
+    else if (command === 'play' && (sub === 'action' || sub === 'journey')) {
+        const options = parse(args, ['--file', '--target', '--probe', '--scope', '--out', '--plan', '--authorization-file', '--store', '--test-environment', '--target-id', '--webview-socket']);
         if (options.host !== undefined && options.host !== 'chrome' || options.host === undefined && options['host-file'] !== undefined)
             throw Error('Invalid host options');
         if (!options.file || options['test-environment'] !== undefined && options['test-environment'] !== 'yes')
@@ -549,6 +610,15 @@ Inspect the target first. For pending actions, check the original session:
         options.testEnvironment = options['test-environment'] === 'yes';
         options.targetId = options['target-id'];
         options.webviewSocket = options['webview-socket'];
+        if (options.host === 'chrome' && sub === 'action' && !options.plan) {
+            if (options['authorization-file'] || options.store || options.targetId || options.webviewSocket)
+                throw invalid('INVALID_TARGET');
+            const report = await pc.capture(options, true);
+            console.log(JSON.stringify({ status: report.status, businessOutcome: report.businessOutcome, automaticReplay: false, diff: report.diff }));
+            return;
+        }
+        if (options.probe !== undefined || options.scope !== undefined)
+            throw invalid();
         if (options['authorization-file']) {
             if (fs.statSync(options['authorization-file']).size > 8192)
                 throw Error('Oversized authorization scope');
@@ -556,13 +626,13 @@ Inspect the target first. For pending actions, check the original session:
             if (!require('./lib/game-scope.cjs').validate(options.authorization))
                 throw Error('Invalid host-granted authorization scope');
         }
-        const journey = require('./lib/journey.cjs'), loaded = journey.read(options.file, command === 'action');
+        const journey = require('./lib/journey.cjs'), loaded = journey.read(options.file, sub === 'action');
         const report = await journey.run(options, loaded);
         console.log(`Journey ${report.status}; inspect local manifest and checkpoints.`);
         if (!['planned', 'complete'].includes(report.status))
             process.exitCode = 1;
     }
-    else if (command === 'inspect') {
+    else if (command === 'host' && sub === 'inspect') {
         const options = parse(args, ['--endpoint', '--out']);
         if (!options.endpoint || !options.out || fs.existsSync(options.out))
             throw new Error('Provide endpoint and new output');
@@ -579,18 +649,20 @@ Inspect the target first. For pending actions, check the original session:
         console.log('Target inventory saved; select an explicit ID when the default game title is ambiguous.');
     }
     else if (command === 'doctor') {
-        const options = parse(args, ['--out', '--serial', '--package', '--endpoint']);
+        const options = parse(args, ['--out', '--target', '--endpoint', '--serial', '--package']);
         if (!options.out)
             throw new Error('Provide a new --out file');
         if (fs.existsSync(options.out))
             throw Object.assign(Error('Output exists'), { code: 'OUTPUT_EXISTS' });
+        if (options.host)
+            throw invalid('INVALID_TARGET');
         const report = await doctor(options);
         write(options.out, 'environment checks', report);
         console.log(`Doctor ${report.status}; no environment repairs performed.`);
         if (report.status !== 'complete')
             process.exitCode = 1;
     }
-    else if (command === 'support') {
+    else if (command === 'evidence' && sub === 'share') {
         const options = parse(args, ['--from', '--out', '--include-screenshot']);
         if (!options.from || !options.out || options['include-screenshot'] !== undefined && options['include-screenshot'] !== 'yes')
             throw new Error('Invalid Support options');
@@ -599,103 +671,143 @@ Inspect the target first. For pending actions, check the original session:
         if (report.status !== 'complete')
             process.exitCode = 1;
     }
-    else if (['evidence-compare', 'issue-report', 'known-good', 'evidence-timeline'].includes(command)) {
-        const options = parse(args, command === 'evidence-compare' ? ['--before', '--after', '--out'] : ['--from', '--out', ...(command === 'known-good' ? ['--label', '--snapshots'] : [])]);
-        if (!options.out || command === 'evidence-compare' && (!options.before || !options.after) || command !== 'evidence-compare' && !options.from)
+    else if (command === 'evidence' && sub && ['report', 'reference', 'timeline'].includes(sub)) {
+        const options = parse(args, ['--from', '--out', ...(sub === 'reference' ? ['--label', '--snapshots'] : [])]);
+        if (!options.out || !options.from)
             throw Error('Provide source and new output');
         if (fs.existsSync(options.out))
             throw Object.assign(Error('Output exists'), { code: 'OUTPUT_EXISTS' });
         const helpers = require('./lib/evidence-tools.cjs');
-        const result = command === 'evidence-compare' ? helpers.compare(options.before, options.after, options.out) : command === 'issue-report' ? helpers.report(options.from, options.out) : command === 'evidence-timeline' ? helpers.timelineReport(options.from, options.out) : helpers.knownGood(options.from, options.out, { ...(options.label ? { label: options.label } : {}), ...(options.snapshots !== undefined ? { snapshots: options.snapshots.split(',') } : {}) });
+        const result = sub === 'report' ? helpers.report(options.from, options.out) : sub === 'timeline' ? helpers.timelineReport(options.from, options.out) : helpers.knownGood(options.from, options.out, { ...(options.label ? { label: options.label } : {}), ...(options.snapshots !== undefined ? { snapshots: options.snapshots.split(',') } : {}) });
         console.log(`Local ${command} ${result.status}; no upload or automatic compatibility verdict.`);
         if (result.status !== 'complete')
             process.exitCode = 1;
-        if ('comparisons' in result) {
-            const available = result.comparisons.filter(item => item.status === 'available');
-            console.log(`Comparable checks: ${available.length}.` + (available.length ? '' :
-                ' No matching checks. File differences alone do not verify the fix.'));
-            for (const item of result.comparisons) {
-                if (item.status === 'available') {
-                    const count = Array.isArray(item.changes) ? ` (change entries: ${item.changes.length})` : '';
-                    console.log(`Compared: ${item.step}${count}`);
-                    continue;
-                }
-                const hint = snapshotHint([item.step]);
-                console.log(`Not compared: ${item.step} (${item.reason ?? 'unavailable'}).` + (hint ? ' Evidence options: ' + hint : ''));
-            }
-            if (result.reasons.some(reason => reason.code === 'incompatible-manifest-kinds'))
-                console.log('Compare two Evidence directories or two Journeys, not one of each.');
-        }
     }
-    else if (command === 'visual-diff') {
-        const options = parse(args, ['--golden', '--current', '--out', '--tolerance', '--region']);
-        if (!options.golden || !options.current || !options.out)
-            throw new Error('Provide images and --out');
-        const { promisify } = require('node:util');
-        const execute = promisify(require('node:child_process').execFile);
-        try {
-            const result = await execute(process.env.DOL_PYTHON || 'python', [path.join(__dirname, 'visual-diff.py'), '--golden', options.golden, '--current', options.current, '--out', options.out, '--tolerance', options.tolerance ?? '8', ...(options.region !== undefined ? ['--region', options.region] : [])], { timeout: 30000, maxBuffer: 65536, windowsHide: true });
-            console.log(result.stdout.trim());
-        }
-        catch (error) {
-            if (error.code === 2)
-                console.error('Visual comparison needs Python with optional Pillow. Select an existing environment through DOL_PYTHON; no installation performed.');
-            else
-                console.error('Visual comparison failed; check image dimensions, limits and output protection.');
-            process.exitCode = 1;
-        }
-    }
-    else if (['dom-inspect', 'storage-snapshot'].includes(command)) {
-        const options = parse(args, ['--endpoint', '--scope', '--mode', '--out', '--target-id']);
-        if (!options.endpoint || !options.out || fs.existsSync(options.out))
-            throw Error('Provide endpoint and new output');
-        const mode = command === 'storage-snapshot' ? 'storage' : options.mode;
-        if (command === 'storage-snapshot' && (options.mode !== undefined || options.scope !== undefined) || command === 'dom-inspect' && !inspectors.domModes.includes(mode))
-            throw Error('Invalid inspector selection');
-        const data = await evaluate(options.endpoint, inspectors.expression(mode, options.scope), 12000, options['target-id'] || null);
-        write(options.out, `${mode} via caller-specified CDP endpoint; app association unverified`, { ...data, ...(mode === 'storage' ? {} : { scopeHash: createHash('sha256').update(options.scope).digest('hex') }) });
-        console.log('Inspection saved; descriptive observations require project interpretation.');
-    }
-    else if (command === 'timeline') {
-        const options = parse(args, ['--endpoint', '--scope', '--milliseconds', '--out', '--target-id', '--observer-instrumentation']);
-        if (!options.endpoint || !options.out || fs.existsSync(options.out) || options['observer-instrumentation'] !== undefined && options['observer-instrumentation'] !== 'yes')
-            throw Error('Invalid timeline options');
-        const duration = Number(options.milliseconds ?? 1000);
-        const source = timeline.expression(options.scope, duration, options['observer-instrumentation'] === 'yes');
-        const data = await evaluate(options.endpoint, source, duration + 5000, options['target-id'] || null);
-        write(options.out, 'temporary scoped timeline via caller-specified CDP endpoint; app association unverified', { ...data, scopeHash: createHash('sha256').update(options.scope).digest('hex') });
-        console.log('Timeline saved; ordering within this window does not prove causation.');
-        if (data?.capabilities?.cleanupConflicts > 0)
-            process.exitCode = 1;
-    }
-    else if (['dom-snapshot', 'css-snapshot'].includes(command)) {
-        const module = command === 'dom-snapshot' ? dom : css;
-        const options = parse(args, ['--endpoint', '--scope', '--out', '--target-id']);
-        if (!options.endpoint || !options.scope || options.scope.length > 256 || !options.out)
-            throw new Error('Provide --endpoint, --scope and --out');
+    else if (command === 'diff') {
+        const before = args.shift(), after = args.shift();
+        const options = parse(args, ['--out', '--tolerance', '--region']);
+        if (!before || !after || !options.out || before.startsWith('--') || after.startsWith('--'))
+            throw invalid();
+        if (options.tolerance !== undefined && !/^(?:\d{1,2}|1\d\d|2[0-4]\d|25[0-5])$/.test(options.tolerance) ||
+            options.region !== undefined && !/^\d+,\d+,[1-9]\d*,[1-9]\d*$/.test(options.region))
+            throw invalid();
         if (fs.existsSync(options.out))
-            throw new Error('Output already exists');
-        const data = await evaluate(options.endpoint, module.expression(options.scope), 10000, options['target-id'] || null);
-        write(options.out, `${command} via caller-specified CDP endpoint; app association unverified`, { ...module.contract(data), scopeHash: createHash('sha256').update(options.scope).digest('hex') });
-        console.log('Scoped contract saved.');
-    }
-    else if (['dom-diff', 'css-diff', 'environment-diff', 'storage-diff', 'app-lifecycle-diff'].includes(command)) {
-        const module = command === 'app-lifecycle-diff' ? require('./lib/app-lifecycle.cjs') : command === 'dom-diff' ? dom : command === 'css-diff' ? css : command === 'storage-diff' ? { diff: inspectors.storageDiff } : environment;
-        const options = parse(args, ['--before', '--after', '--out']);
-        if (!options.before || !options.after || !options.out)
-            throw new Error('Provide --before, --after and --out');
-        const read = (file) => { if (fs.statSync(file).size > 1024 * 1024)
-            throw new Error('Contract too large'); return JSON.parse(fs.readFileSync(file, 'utf8')); };
-        const before = read(options.before), after = read(options.after);
-        const comparison = module.diff(before, after);
-        const inputIncidents = [before.incidentId, after.incidentId].map(id => typeof id === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id) ? id : null);
-        write(options.out, `${command} comparison`, { ...comparison, inputIncidents });
-        if (command === 'app-lifecycle-diff' && comparison.incomplete)
+            throw invalid('OUTPUT_EXISTS');
+        const left = identify(before), right = identify(after);
+        if (left.type !== right.type)
+            throw invalid('DIFF_INPUT_MISMATCH');
+        if (left.type !== 'png' && (options.tolerance !== undefined || options.region !== undefined))
+            throw invalid();
+        if (left.type === 'directory') {
+            const result = require('./lib/evidence-tools.cjs').compare(before, after, options.out);
+            console.log('Local comparison ' + result.status + '. No automatic compatibility verdict.');
+            if (result.status !== 'complete')
+                process.exitCode = 1;
+            comparisonSummary(result);
+            return;
+        }
+        if (left.type === 'png') {
+            const execute = require('node:util').promisify(require('node:child_process').execFile);
+            try {
+                const result = await execute(process.env.DOL_PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), [path.join(__dirname, 'visual-diff.py'), '--golden', path.resolve(before), '--current', path.resolve(after), '--out', path.resolve(options.out),
+                    '--tolerance', options.tolerance ?? '8', ...(options.region !== undefined ? ['--region', options.region] : [])], { timeout: 30000, maxBuffer: 65536, windowsHide: true });
+                console.log(result.stdout.trim());
+            }
+            catch (error) {
+                const code = error.code;
+                console.error(code === 2 || code === 'ENOENT' ? 'Visual comparison needs Python with optional Pillow. Select DOL_PYTHON.' : 'Check PNG dimensions, size limits and output protection.');
+                process.exitCode = 1;
+            }
+            return;
+        }
+        const compare = left.type === 'DOM' ? dom.diff : left.type === 'CSS' ? css.diff : left.type === 'storage' ? inspectors.storageDiff :
+            left.type === 'Android lifecycle' ? require('./lib/app-lifecycle.cjs').diff : environment.diff;
+        let comparison;
+        try {
+            comparison = compare(left.value, right.value);
+        }
+        catch {
+            throw invalid('DIFF_INPUT_MISMATCH');
+        }
+        const inputIncidents = [left.value, right.value].map(v => typeof v?.incidentId === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(v.incidentId) ? v.incidentId : null);
+        fs.mkdirSync(options.out, { mode: 0o700 });
+        write(path.join(options.out, 'diff.json'), left.type + ' comparison', { ...comparison, inputIncidents });
+        if (comparison.incomplete)
             process.exitCode = 1;
-        console.log('Diff saved; observed differences do not prove compatibility failure.');
+        console.log(comparison.incomplete ? 'Incomplete comparison. Inspect diff.json.' : 'Diff saved. Changes alone do not prove a failure.');
     }
     else
-        throw new Error('Unknown command; use --help');
+        throw invalid();
+}
+function identify(file) {
+    const stat = fs.statSync(file, { throwIfNoEntry: false });
+    if (!stat)
+        throw invalid('DIFF_INPUT_MISMATCH');
+    if (stat.isDirectory())
+        return { type: 'directory' };
+    if (!stat.isFile() || stat.size > 64 * 1024 * 1024)
+        throw invalid('DIFF_INPUT_MISMATCH');
+    const header = Buffer.alloc(8), fd = fs.openSync(file, 'r');
+    try {
+        fs.readSync(fd, header, 0, 8, 0);
+    }
+    finally {
+        fs.closeSync(fd);
+    }
+    if (header.toString('hex') === '89504e470d0a1a0a')
+        return { type: 'png' };
+    if (stat.size > 1024 * 1024)
+        throw invalid('DIFF_INPUT_MISMATCH');
+    try {
+        const value = JSON.parse(fs.readFileSync(file, 'utf8'));
+        const data = value?.data ?? value;
+        if (data?.schemaVersion === 1 && ['DOM', 'CSS', 'storage', 'Android lifecycle', 'Environment', 'Chrome environment'].includes(data.source))
+            return { type: data.source, value };
+    }
+    catch { }
+    throw invalid('DIFF_INPUT_MISMATCH');
+}
+function comparisonSummary(result) {
+    const available = result.comparisons.filter(item => item.status === 'available');
+    console.log(`Comparable checks: ${available.length}.` + (available.length ? '' :
+        ' No matching checks. File differences alone do not verify the fix.'));
+    for (const item of result.comparisons) {
+        if (item.status === 'available') {
+            const count = Array.isArray(item.changes) ? ` (change entries: ${item.changes.length})` : '';
+            console.log(`Compared: ${item.step}${count}`);
+            continue;
+        }
+        const hint = snapshotHint([item.step]);
+        console.log(`Not compared: ${item.step} (${item.reason ?? 'unavailable'}).` + (hint ? ' Evidence options: ' + hint : ''));
+    }
+    if (result.reasons.some(reason => reason.code === 'incompatible-manifest-kinds'))
+        console.log('Compare two Evidence directories or two Journeys, not one of each.');
+}
+async function standaloneSnapshot(o, only) {
+    if (!o.out || only.includes('lifecycle') || o.scope !== undefined && (!o.scope.trim() || o.scope.length > 256))
+        throw invalid();
+    const out = o.out;
+    await pages.inspect(o, async (client) => {
+        fs.mkdirSync(out, { mode: 0o700 });
+        for (const name of only) {
+            const scopeHash = createHash('sha256').update(o.scope ?? 'body').digest('hex');
+            let value;
+            if (name === 'env') {
+                const runtime = await client.evaluate('(' + environment.snapshot.toString() + ')()');
+                const browser = await client.send('Browser.getVersion');
+                value = { schemaVersion: 1, source: 'Chrome environment', browser: { product: browser.product, protocolVersion: browser.protocolVersion, jsVersion: browser.jsVersion }, runtime };
+            }
+            else if (name === 'storage') {
+                value = await client.evaluate(inspectors.expression('storage'));
+            }
+            else {
+                const module = name === 'dom' ? dom : css;
+                value = { ...module.contract(await client.evaluate(module.expression(o.scope))), scopeHash };
+            }
+            const file = name === 'env' ? 'environment' : name === 'storage' ? 'storage' : name + '-contract';
+            write(path.join(out, file + '.json'), 'Standalone CDP, unverified host association', value);
+        }
+    });
 }
 if (require.main === module)
     main().catch(error => {

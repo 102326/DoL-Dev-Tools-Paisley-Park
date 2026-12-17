@@ -4,7 +4,7 @@
 
 ## 宿主与前提
 
-[Soft & Wet 的 Java 探针](https://github.com/102326/DoL-Game-UI/blob/001ebd12a981a98ce4c2bf57848a0ce25bde7186/prototypes/host5/composition/android/ProbeActivity.java)已有隔离 WebView、禁止网络和手动测试交互。[Tusk 7 独立 Kotlin 探针](../../tusk-act4-7/android/README.md)提供构建基线和实例身份的实机经验。本壳用新包名、私有制品目录和固定 HTTPS origin，把切换制品与重新安装 APK 分开；沿用 7.2 的设备、包、PID、socket、精确目标 ID 和文档绑定。
+[Soft & Wet 的 Java 探针](https://github.com/102326/DoL-Game-UI/blob/001ebd12a981a98ce4c2bf57848a0ce25bde7186/prototypes/host5/composition/android/ProbeActivity.java)已有隔离 WebView、禁止网络和手动测试交互。[Tusk 7 独立 Kotlin 探针](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/a016978f39a47d7c6bc11f6f70ab537c8cad9022/experiments/tusk-act4-7/android/README.md)提供构建基线和实例身份的实机经验。本壳用新包名、私有制品目录和固定 HTTPS origin，把切换制品与重新安装 APK 分开；沿用 7.2 的设备、包、PID、socket、精确目标 ID 和文档绑定。
 
 Windows 建议使用 PowerShell 7、Node 26、Python 3、Git、ADB、JDK 17、Gradle 8.9、SDK Platform 35。壳的最低系统为 API 26，`FrameMetrics.DEADLINE` 需要 API 31。Gradle 工程只在本目录，使用受信任且获准的本地工具和依赖源。保留现有 SDK 和 JDK 配置，或用忽略的 Android `local.properties` 指定 SDK。 [AGP 8.7 兼容表](https://developer.android.com/build/releases/agp-8-7-0-release-notes) · [FrameMetrics API](https://developer.android.com/reference/android/view/FrameMetrics)
 

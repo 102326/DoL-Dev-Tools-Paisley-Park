@@ -1,4 +1,4 @@
-// Generated from pc-session.cts by TypeScript 6.0.2; source-lf-sha256=23399b4406667c4b55a45ba3abe9996a90ca61c9405ab850a567df57d01d599a
+// Generated from pc-session.cts by TypeScript 6.0.2; source-lf-sha256=4fa3afc1c69008449fa3189fbb2e7f7095b9ec25636ac6f2b712df1ffbe6e147
 "use strict";
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), { createHash, randomUUID } = require('node:crypto');
@@ -42,7 +42,7 @@ async function bind(file, targetId, url, out) {
         throw invalid();
     const candidates = (await pages(file)).filter(p => p.targetId === targetId && p.url === wanted.href);
     if (candidates.length !== 1)
-        throw Object.assign(Error('Select an exact live target ID and URL from pc-pages'), { code: 'PC_TARGET_UNAVAILABLE' });
+        throw Object.assign(Error('Select an exact live target ID and URL from host pages'), { code: 'PC_TARGET_UNAVAILABLE' });
     const fresh = { ...r.target, targetId };
     delete fresh.document;
     const h = await new ChromeHost(fresh).open();

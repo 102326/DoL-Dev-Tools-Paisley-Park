@@ -1,6 +1,6 @@
-// Generated from action-diff.cts by TypeScript 6.0.2; source-lf-sha256=0e9698216bec2fb084115fcec2629afdae673e8988260ba3493aedac9dd5667f
+// Generated from action-diff.cts by TypeScript 6.0.2; source-lf-sha256=60e90d7dea5301b47943e79972079133d432636315e94f0d22cf6e7eebc6a561
 "use strict";
-// Held only as a remote function in the bound document until pc-action finishes.
+// Held only as a remote function in the bound document until play action finishes.
 // No page globals, hooks, storage writes or raw before-state export.
 function begin() {
     const capture = () => {

@@ -13,8 +13,6 @@ docs/PAISLEY_PARK_5_0_C_FOLLOWUP.md export-ignore
 docs/TOOLCHAIN_7_1.md export-ignore
 docs/handoff/7.1-windows export-ignore
 docs/SKILL_ROUTING_5_1.md export-ignore
-# Unified diff blank context lines require their leading space.
-experiments/skill-intelligence-7.1/*.patch whitespace=-blank-at-eol
 docs/RELEASE_[0-9]*.md export-ignore
 docs/CLOSEOUT_5_0_RC[12].md export-ignore
 docs/CLOSEOUT_3_0_3.md export-ignore
@@ -93,6 +91,5 @@ integrations/**/*.cts export-ignore
 integrations/soft-and-wet/browser-abi/*.cjs text eol=lf
 tests/fixtures/typed-native-coordinator-baseline/*.cjs text eol=lf
 tests/fixtures/typed-native-f13-baseline/*.cjs text eol=lf
-tests/fixtures/typed-native-profile-baseline/*.cjs text eol=lf
 tests/fixtures/typed-domain-provider-baseline/*.cjs text eol=lf
 tests/fixtures/typed-native-goal-baseline/*.cjs text eol=lf

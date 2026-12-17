@@ -10,7 +10,7 @@ const pc = require('./pc-session.cjs');
 const limits = { recipe: 65536, host: 16384, probe: 32768, expect: 65536 };
 const names = { recipe: 'recipe.json', host: 'host.json', probe: 'probe.js', expect: 'expect.json' };
 function decision(next, reason, field, hint, step) {
-  return { next, reason, field, hint, ...(step ? { argv: ['dev-receipt', 'continue', '--receipt', '.', '--step', step] } : {}) };
+  return { next, reason, field, hint, ...(step ? { argv: ['project', 'continue', '--receipt', '.', '--step', step] } : {}) };
 }
 function localInput(file, field, hash) {
   let bytes;
@@ -62,7 +62,7 @@ function prepare(dir, args, built, api) {
   }
   verifyOwner(dir, hostRecord(path.join(base, names.host)));
   append(dir, 'handoff', { start: { cwd: 'this receipt directory', executable: 'node',
-    argv: [path.resolve(__dirname, '../dol-dev.cjs'), 'dev-receipt', 'resume', '--receipt', '.'] }, slot, hashes, ...(scriptPath ? { scriptPath } : {}) });
+    argv: [path.resolve(__dirname, '../dol-dev.cjs'), 'project', 'resume', '--receipt', '.'] }, slot, hashes, ...(scriptPath ? { scriptPath } : {}) });
   return { prepared: true, next: 'resume' };
 }
 

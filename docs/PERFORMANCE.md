@@ -3,7 +3,7 @@
 开发入口复用 gfxinfo/meminfo 解析器，增加热状态、电池与可选 CDP 数值指标。单次 2..20 组、间隔 0..5000ms，计划等待总量 ≤50 秒、采样截止 60 秒。顺序与每组实际耗时分别记录，间隔不是保证的固定周期。
 
 ```powershell
-node scripts/dol-dev.cjs perf-series --serial DEVICE_SERIAL --package YOUR.APP.PACKAGE --out artifacts/perf-series --samples 3 --interval-ms 1000 --webview yes
+node scripts/dol-dev.cjs evidence --profile series --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/perf-series --samples 3 --interval-ms 1000 --webview yes
 ```
 
 采样页面标题与游戏默认标题不同时，把 `--target-id ID` 加到上面的命令。若同一进程有多个调试 socket，还要用 `--webview-socket VERIFIED_PID_SOCKET` 明确指定已核对的名称。先看[如何确认目标](DIAGNOSTICS.md#webview-target)。这些参数配合 `--webview yes` 使用。`evidence --web-performance yes` 只适用于 PC Chrome。
@@ -18,11 +18,11 @@ gfxinfo 是累计 App 统计，重复组可能包含同一批帧；不是全部�
 
 Journey checkpoint中`performance`采原生gfxinfo/meminfo，`web-performance`采heap/DOM/listener数值；在已审阅的页面打开关闭动作前后分别选择，保留同一Journey内的动作和采样时间。heap used、DOM节点和listener计数必须全部可用才标available；只有Timestamp或部分数字不冒充完整采样。
 
-`leak-probe` checkpoint明确额外请求experimental detached计数；独立命令为：
+`audit --mode leak` checkpoint明确额外请求experimental detached计数；独立命令为：
 
 ```powershell
-node scripts/dol-dev.cjs leak-probe --endpoint http://127.0.0.1:PORT --out artifacts/leak-baseline.json
-node scripts/dol-dev.cjs leak-probe --endpoint http://127.0.0.1:PORT --out artifacts/leak-detached.json --detached yes
+node scripts/dol-dev.cjs audit --mode leak --endpoint http://127.0.0.1:PORT --target-id ID --out artifacts/leak-baseline.json
+node scripts/dol-dev.cjs audit --mode leak --endpoint http://127.0.0.1:PORT --target-id ID --out artifacts/leak-detached.json --detached yes
 ```
 
 协议`DOM.getDetachedDomNodes`返回detached树及retainedNodeIds。工具只投影树数量和最多200树/每树1000个retainedNodeIds的计数，不保存/访问treeNode正文；原始协议响应在本地运输层收到。普通响应/事件上限4MiB；只有该显式请求可用64MiB上限，Journey也传递该选项。超限断链，如实记录response-too-large与清理是否确认；协议拒绝/超时/断链使用固定安全原因，不保存原始错误或响应。retainedNodeIds数量不是JS wrapper对象数量，截断计数可能只是下界。方法实验性及provider差异明确unsupported，不能用0替代缺失。[CDP DOM协议](https://chromedevtools.github.io/devtools-protocol/tot/DOM/)
@@ -35,7 +35,7 @@ Timeline显式observerInstrumentation窗口可报告新建且成功instrument的
 
 休眠时 CDP 可能暂停，黑屏截图也不能当作 App 黑屏；核对设备 power 与焦点。`wake` 是显式 Action，采集器不偷偷唤醒设备或重启 App。
 
-独立 `process-memory` 或 `evidence --processes yes` 使用Android公开packageList/user/UID采集逐PID内存，见 [PROCESS_MEMORY](PROCESS_MEMORY.md)。它支持准确关联的isolated进程，但不推断当前CDP page的renderer角色，采样也不是同时发生。
+独立 `evidence --profile memory` 或 `evidence --processes yes` 使用Android公开packageList/user/UID采集逐PID内存，见 [PROCESS_MEMORY](PROCESS_MEMORY.md)。它支持准确关联的isolated进程，但不推断当前CDP page的renderer角色，采样也不是同时发生。
 
 
 ## Agent task notes
@@ -44,6 +44,6 @@ Timeline显式observerInstrumentation窗口可报告新建且成功instrument的
 
 - gfxinfo is an Android statistic, not whole-game speed; meminfo growth does not prove a leak. Golden Diff reports pixels, not quality or release acceptance.
 
-- Use bounded `perf-series` when repeated native/heap/DOM/listener measurements resolve the question; see [PERFORMANCE](PERFORMANCE.md). Check power state before treating a paused CDP connection or black screenshot as an App failure. Use explicit wake only on the identified test target. `lock` requests screen-off, not a guaranteed credential lock; `unlock` never enters credentials and rejects a displayed secure/unknown keyguard. Manual authentication remains with the device owner; see [ACTIONS](ACTIONS.md).
+- Use bounded `evidence --profile series` when repeated native/heap/DOM/listener measurements resolve the question; see [PERFORMANCE](PERFORMANCE.md). Check power state before treating a paused CDP connection or black screenshot as an App failure. Use explicit wake only on the identified test target. `lock` requests screen-off, not a guaranteed credential lock; `unlock` never enters credentials and rejects a displayed secure/unknown keyguard. Manual authentication remains with the device owner; see [ACTIONS](ACTIONS.md).
 
-- Use `leak-probe --detached yes` only when detached counts help the investigation; unsupported is not zero. Observer wrappers may retain instrumented objects. `evidence-timeline` preserves missing anchors, source omissions and unknown envelopes; its ordering does not prove causation or reconstruct native frame intervals.
+- Use `audit --mode leak --detached yes` only when detached counts help the investigation; unsupported is not zero. Observer wrappers may retain instrumented objects. `evidence timeline` preserves missing anchors, source omissions and unknown envelopes; its ordering does not prove causation or reconstruct native frame intervals.

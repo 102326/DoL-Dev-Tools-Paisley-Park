@@ -1,6 +1,6 @@
 # 候选包内容与验货
 
-发布 ZIP 使用固定提交的 `git archive`，由根目录 `.gitattributes` 的 `export-ignore` 控制文件清单。源码仓库保留所有历史资料；排除清单只影响归档，不删除文件或改写历史。
+发布 ZIP 使用固定提交的 `git archive`，由根目录 `.gitattributes` 的 `export-ignore` 控制文件清单。退役实验可从原 Git 提交追溯。排除清单只影响当前归档。
 
 Windows 的系统 Git 可能配置 `core.autocrlf=true`，导致归档文本与 Git blob 字节不同。为保持固定提交的字节，不修改全局配置，归档命令显式使用 `git -c core.autocrlf=false -c core.eol=lf archive --format=zip --prefix=DoL-Dev-Tools-VERSION/ --output=NEW_ZIP FULL_COMMIT`，替换占位符并使用尚不存在的输出。仍须逐文件核对，不能把“仅换行不同”当作字节验货通过。
 

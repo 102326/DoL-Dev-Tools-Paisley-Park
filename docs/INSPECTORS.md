@@ -1,14 +1,14 @@
 # DoL Dev Tools — Gold Experience（黄金体验） — 通用检查器与短时观察
 
-这些入口已包含在1.2.0封装中。所有 DOM 检查都不要求 Soft & Wet；每个输出使用新文件或目录，不覆盖旧证据。显式 CDP endpoint 的 App 关联由调用者核对；需要校验包/PID时使用 Evidence。短时观察不恢复历史。
+所有 DOM 检查都不要求 Soft & Wet；每个输出使用新文件或目录，不覆盖旧证据。显式 CDP endpoint 的 App 关联由调用者核对；需要校验包/PID时使用 Evidence。短时观察不恢复历史。
 
 ```powershell
-node scripts/dol-dev.cjs dom-inspect --mode selector-health --endpoint http://127.0.0.1:PORT --scope '#passages' --out artifacts/selector.json
-node scripts/dol-dev.cjs dom-inspect --mode accessibility --endpoint http://127.0.0.1:PORT --scope '#passages' --out artifacts/accessibility.json
-node scripts/dol-dev.cjs storage-snapshot --endpoint http://127.0.0.1:PORT --out artifacts/storage.json
-node scripts/dol-dev.cjs storage-diff --before artifacts/storage.json --after artifacts/storage-after.json --out artifacts/storage-diff.json
-node scripts/dol-dev.cjs timeline --endpoint http://127.0.0.1:PORT --scope '#passages' --milliseconds 1000 --out artifacts/timeline.json
-node scripts/dol-dev.cjs evidence --serial DEVICE_SERIAL --package YOUR.APP.PACKAGE --out artifacts/inspectors --scope '#passages' --inspectors selector-health,accessibility,overlays,scroll,ownership,hitboxes --storage yes --timeline-ms 1000
+node scripts/dol-dev.cjs audit --mode selector-health --endpoint http://127.0.0.1:PORT --target-id ID --scope '#passages' --out artifacts/selector.json
+node scripts/dol-dev.cjs audit --mode accessibility --endpoint http://127.0.0.1:PORT --target-id ID --scope '#passages' --out artifacts/accessibility.json
+node scripts/dol-dev.cjs snapshot --only storage --endpoint http://127.0.0.1:PORT --target-id ID --out artifacts/storage
+node scripts/dol-dev.cjs diff artifacts/storage/storage.json artifacts/storage-after/storage.json --out artifacts/storage-diff
+node scripts/dol-dev.cjs audit --mode timeline --endpoint http://127.0.0.1:PORT --target-id ID --scope '#passages' --milliseconds 1000 --out artifacts/timeline.json
+node scripts/dol-dev.cjs evidence --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/inspectors --scope '#passages' --inspectors selector-health,accessibility,overlays,scroll,ownership,hitboxes --storage yes --timeline-ms 1000
 ```
 
 | mode | 观察与限制 |
@@ -22,7 +22,7 @@ node scripts/dol-dev.cjs evidence --serial DEVICE_SERIAL --package YOUR.APP.PACK
 
 除 selector-health 外，scope 必须唯一。最多 200 个节点、8 层，使用结构地址；不读 text/value/HTML。到达限额时标 truncated，不能把遗漏视作不存在。
 
-Hitboxes 还记录语义控件提示、pointer-events、disabled/hidden，以及可观察时 `elementFromPoint` 中心点是否命中节点/后代。中心在视口外、无公开能力或无法确定时为 null；一次中心命中不能证明全部区域或 handler 有效。离线 `hitbox-overlay --input HITBOX_JSON --out NEW_SVG [--minimum-css-px 44]` 绘制数值矩形与结构地址，不含截图/标签原文；橙色仅表示语义控件低于所选 CSS 像素阈值，红色表示中心命中其它节点。新图不修改现场 DOM，输出独占。旧 JSON 没有 semanticControl 字段时重新按需采集，不猜测它的含义。
+Hitboxes 还记录语义控件提示、pointer-events、disabled/hidden，以及可观察时 `elementFromPoint` 中心点是否命中节点/后代。中心在视口外、无公开能力或无法确定时为 null；一次中心命中不能证明全部区域或 handler 有效。离线 `audit --mode overlay --input HITBOX_JSON --out NEW_SVG [--minimum-css-px 44]` 绘制数值矩形与结构地址，不含截图/标签原文；橙色仅表示语义控件低于所选 CSS 像素阈值，红色表示中心命中其它节点。新图不修改现场 DOM，输出独占。旧 JSON 没有 semanticControl 字段时重新按需采集，不猜测它的含义。
 
 Storage 只读 local/session 键集合与数量，名称使用 SHA-256；不调用 getItem。每区最多 200 个键、名称最多 128 字符。哈希是可关联标识，不能当作匿名化证明。IndexedDB 只枚举最多 10 个数据库、每库最多 50 个 store，记录名称哈希/版本/只读 count；不读取记录、游标或包体。枚举能力不可用时不猜库名。打开后发生升级竞态会 abort，结束或 8 秒截止时中止自有事务、关闭自有句柄。局部快照不完整时 Diff 标为 unobserved，不推断删除；不同时间的 count 变化也不能解释记录内容。
 
@@ -37,6 +37,6 @@ Evidence 可组合以上显式选项；缺失 CDP 保留其它资料。Journey c
 
 从 5.0 主 Skill 迁入的任务专属执行提示；从对应任务路由按需阅读，不是普通 Debug 的额外前置流程。
 
-- DOM/layout question: begin with the affected unique root, not an assumed Runtime role or whole page. Use scoped DOM/CSS or `capture`; add `environment` only when viewport/provider/context is relevant. If truncated, read the DOM limits/truncationReasons and manifest step coverage, name the missing evidence, then narrow scope if that answers it. Missing data is not an absent node; do not automatically increase depth or collect Full Evidence. Observe original structure before optional Integration interpretation.
+- DOM/layout question: begin with the affected unique root, not an assumed Runtime role or whole page. Use scoped DOM/CSS or `evidence --profile capture`; add `snapshot --only env` only when viewport/provider/context is relevant. If truncated, read the DOM limits/truncationReasons and manifest step coverage, name the missing evidence, then narrow scope if that answers it. Missing data is not an absent node; do not automatically increase depth or collect Full Evidence. Observe original structure before optional Integration interpretation.
 
 - Define DOM contracts by native-owned, third-party-owned and UI-owned nodes, with explicit allowed exceptions. The target project specifies which identities, handlers or relationships must remain stable; UI-owned rebuilds and agreed moves are not automatically compatibility failures. A scoped DOM Diff uses structural addresses, not proven node identity; insertions can shift them. It does not freeze third-party DOM or decide compatibility by itself.

@@ -131,12 +131,12 @@ for (const scenario of [
       scope:{host:'chrome',profileId:target.profileId,origin:target.origin,workspace:__dirname,
         intents:['experiment'],dataDomain:'chrome-origin-storage'}},
     budget:{timeoutMs:240000,maxActions:4,maxObservations:18,maxReplans:5,maxSpend:0}};
-  let v = run('initial','game-goal-start','--file',write('request.json',request),'--store',path.join(out,'ger.sqlite'),
-    '--host','chrome','--host-file',host.hostFile,'--out',dir);
+  let v = run('initial','play','start','--file',write('request.json',request),'--store',path.join(out,'ger.sqlite'),
+    '--target','chrome:'+host.hostFile,'--out',dir);
   const start=v, trace=[];
   let advice;
   for (let i=0;i<steps.length;i++){
-    const cmd = (op,value) => run(i+'-'+op,'game-session','--goal',dir,'--operation',op,
+    const cmd = (op,value) => run(i+'-'+op,'play',op,'--goal',dir,
       ...(value?['--file',write(i+'-'+op+'.json',value)]:[]));
     if (v.phase==='observing') v = cmd('request');
     advice = suggest(brief,start,v);
@@ -171,7 +171,7 @@ for (const scenario of [
   if (advice.stop==='budget') {
     assert.deepEqual(advice.untried,['stay']);
     assert.equal(v.status,'active');
-    v=run('cancel','game-session','--goal',dir,'--operation','cancel');
+    v=run('cancel','play','cancel','--goal',dir);
     assert.equal(v.status,'cancelled');
     assert.deepEqual(await probe(),JSON.parse(fs.readFileSync(path.join(out,'0-seen.json'))));
   } else {

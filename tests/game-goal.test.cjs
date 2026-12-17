@@ -289,7 +289,7 @@ test('shipped native save Recipe runs through production coordinator with save-o
  const {main}=require('../scripts/dol-dev.cjs'),session=goal.session;
  t.mock.method(goal,'session',(d,o,s)=>session(d,o,s,f.overrides));
  const log=t.mock.method(console,'log',()=>{});
- await main(['game-session','--goal',f.options.out,'--operation','checkpoint','--file',checkpoint,'--test-environment','yes']);
+ await main(['play','checkpoint','--goal',f.options.out,'--file',checkpoint,'--test-environment','yes']);
  const done=JSON.parse(log.mock.calls.at(-1).arguments[0]);assert.equal(done.status,'completed');assert.equal(done.pending,false);
  assert.equal(done.checkpoints[0].attemptId,witness.attemptId);assert.equal(done.checkpoints[0].passed,true);
  assert.ok(done.checkpoints[0].source.includes(witness.evidence.recipeSha256));
@@ -305,13 +305,13 @@ test('GER text status uses the original Store and cannot turn a zero-action stat
  const f=projectFixture(t);delete f.overrides.readOutcome;f.request.goal.predicate.conditions[0].value=5;
  const initial=await goal.start(f.options,f.request,f.overrides);
  assert.equal(initial.status,'completed');assert.equal(initial.actions,0);
- const run=(...args)=>require('node:child_process').spawnSync(process.execPath,[path.resolve(__dirname,'../scripts/dol-dev.cjs'),
-   'game-session','--goal',f.options.out,...args],{encoding:'utf8',windowsHide:true});
- const text=run('--operation','status','--format','text');
+ const run=(op,...args)=>require('node:child_process').spawnSync(process.execPath,[path.resolve(__dirname,'../scripts/dol-dev.cjs'),
+   'play',op,'--goal',f.options.out,...args],{encoding:'utf8',windowsHide:true});
+ const text=run('status','--format','text');
  assert.equal(text.status,0,text.stderr);assert.match(text.stdout,/零动作/);
  assert.doesNotMatch(text.stdout,/com\.example|project\.cjs|[\\/]|prepare-money/);
- const json=run('--operation','status');assert.equal(json.status,0);assert.equal(JSON.parse(json.stdout).actions,0);
- assert.equal(run('--operation','cancel','--test-environment','yes','--format','text').status,1);
+ const json=run('status');assert.equal(json.status,0);assert.equal(JSON.parse(json.stdout).actions,0);
+ assert.equal(run('cancel','--test-environment','yes','--format','text').status,1);
  assert.equal(goal.status(f.options.out).revision,initial.revision);
 });
 
@@ -330,7 +330,7 @@ test('operation checkpoint rejects an acknowledged but unproven effect without o
  const current=goal.view(goal.status(f.options.out));assert.equal(current.pending,true);
  assert.equal(current.revision,after.revision);assert.equal(current.checkpoints.length,0);assert.equal(f.globals.window.__projectRuns,1);
  const text=require('node:child_process').execFileSync(process.execPath,[path.resolve(__dirname,'../scripts/dol-dev.cjs'),
-   'game-session','--goal',f.options.out,'--operation','status','--format','text'],{encoding:'utf8',windowsHide:true});
+   'play','status','--goal',f.options.out,'--format','text'],{encoding:'utf8',windowsHide:true});
  assert.match(text,/本会话 1 项/);assert.match(text,/不要重放/);assert(!text.includes(after.pendingEffects.items[0].effectId));
 });
 
@@ -373,11 +373,11 @@ test('project experiment is reachable through existing CLI request/propose/dispa
  const f=projectFixture(t),{main}=require('../scripts/dol-dev.cjs'),start=goal.start,session=goal.session;
  t.mock.method(goal,'start',(o,r)=>start(o,r,f.overrides));t.mock.method(goal,'session',(d,o,s)=>session(d,o,s,f.overrides));
  const file=path.join(f.base,'request.json');fs.writeFileSync(file,JSON.stringify(f.request));
- await main(['game-goal-start','--file',file,'--serial',f.options.serial,'--package',f.options.package,'--out',f.options.out,'--store',f.options.store,'--test-environment','yes']);
+ await main(['play','start','--file',file,'--target','android:'+f.options.serial+'/'+f.options.package,'--out',f.options.out,'--store',f.options.store,'--test-environment','yes']);
  let current=goal.view(goal.status(f.options.out));assert.equal(current.proof.satisfied,false);assert.equal(current.pending,false);
  const proposal=await projectProposal(f,current);
- await main(['game-session','--goal',f.options.out,'--operation','propose','--file',proposal,'--test-environment','yes']);
- await main(['game-session','--goal',f.options.out,'--operation','dispatch','--test-environment','yes']);
+ await main(['play','propose','--goal',f.options.out,'--file',proposal,'--test-environment','yes']);
+ await main(['play','dispatch','--goal',f.options.out,'--test-environment','yes']);
  current=goal.status(f.options.out);assert.equal(current.machine.value,'completed');assert.equal(current.actions,1);assert.equal(current.spent,0);assert.equal(current.openEffects.length,0);
  assert.equal(f.state.variables.money,10);assert.equal(f.globals.window.__projectRuns,1);assert.equal(f.stats().clicks,0);
  const {Runtime}=require('../scripts/lib/game-runtime.cjs'),r=new Runtime(f.options.store,{provider:goal.provider});try{
@@ -643,9 +643,9 @@ test('Generic DOM CLI remains usable with SQLite and XState unavailable',t=>{
   const base=fs.mkdtempSync(path.join(os.tmpdir(),'dol-generic-independent-'));t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
   const denied=path.join(base,'deny-gameplay.cjs');fs.writeFileSync(denied,`const m=require('node:module'),original=m._load;m._load=function(id,...args){if(id==='xstate'||id==='node:sqlite')throw Object.assign(Error('Gameplay dependency unavailable'),{code:'MODULE_NOT_FOUND'});return original.call(this,id,...args)};`);
   const before=path.join(base,'before.json'),after=path.join(base,'after.json'),out=path.join(base,'diff.json');
-  fs.writeFileSync(before,JSON.stringify({schemaVersion:1,nodes:[{address:'0',id:'old'}]}));fs.writeFileSync(after,JSON.stringify({schemaVersion:1,nodes:[{address:'0',id:'new'}]}));
-  const run=require('node:child_process').spawnSync(process.execPath,['-r',denied,path.resolve(__dirname,'../scripts/dol-dev.cjs'),'dom-diff','--before',before,'--after',after,'--out',out],{encoding:'utf8'});
-  assert.equal(run.status,0,run.stderr);assert.deepEqual(JSON.parse(fs.readFileSync(out,'utf8')).data.changes[0].fields,['id']);
+  fs.writeFileSync(before,JSON.stringify({schemaVersion:1,source:'DOM',nodes:[{address:'0',id:'old'}]}));fs.writeFileSync(after,JSON.stringify({schemaVersion:1,source:'DOM',nodes:[{address:'0',id:'new'}]}));
+  const run=require('node:child_process').spawnSync(process.execPath,['-r',denied,path.resolve(__dirname,'../scripts/dol-dev.cjs'),'diff',before,after,'--out',out],{encoding:'utf8'});
+  assert.equal(run.status,0,run.stderr);assert.deepEqual(JSON.parse(fs.readFileSync(path.join(out,'diff.json'),'utf8')).data.changes[0].fields,['id']);
 });
 
 
@@ -671,7 +671,7 @@ test('missing Gameplay prerequisites report installation steps before any Androi
     fs.writeFileSync(denied,`const m=require('node:module'),original=m._load;m._load=function(id,...args){if(id===${JSON.stringify(dependency)})throw Object.assign(Error('Missing dependency'),{code:'MODULE_NOT_FOUND'});return original.call(this,id,...args)};
       require(${JSON.stringify(path.resolve(__dirname,'../scripts/lib/collectors.cjs'))}).android=()=>{throw Error('Android I/O before prerequisites')};`);
     const file=path.join(base,'goal.json');fs.writeFileSync(file,JSON.stringify({name:'dependency-check',mode:'gameplay',goal:{kind:'reach-passage',passage:'Bedroom'},budget:{timeoutMs:60000,maxActions:2,maxObservations:4}}));
-    const run=require('node:child_process').spawnSync(process.execPath,['--experimental-sqlite','-r',denied,path.resolve(__dirname,'../scripts/dol-dev.cjs'),'game-goal-start','--file',file,'--serial','DEVICE','--package','com.example.game','--out',out,'--store',store,'--test-environment','yes'],{encoding:'utf8'});
+    const run=require('node:child_process').spawnSync(process.execPath,['--experimental-sqlite','-r',denied,path.resolve(__dirname,'../scripts/dol-dev.cjs'),'play','start','--file',file,'--target','android:DEVICE/com.example.game','--out',out,'--store',store,'--test-environment','yes'],{encoding:'utf8'});
     assert.equal(run.status,1);assert.match(run.stderr,/Gameplay Runtime requires XState and Node SQLite/);assert.match(run.stderr,/npm ci --ignore-scripts --no-audit --no-fund in the Tools root/);assert.match(run.stderr,/Node.js 26\+/);assert(!run.stderr.includes('Node 22'));
     assert.equal(run.stderr.includes('Android I/O'),false);assert.equal(fs.existsSync(out),false);assert.equal(fs.existsSync(store),false);
   }

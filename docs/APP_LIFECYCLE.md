@@ -1,9 +1,9 @@
 # DoL Dev Tools — Gold Experience（黄金体验） — Android 生命周期元信息
 
 ```powershell
-node scripts/dol-dev.cjs app-lifecycle --serial DEVICE_SERIAL --package YOUR.APP.PACKAGE --out artifacts/lifecycle-001
-node scripts/dol-dev.cjs evidence --serial DEVICE_SERIAL --package YOUR.APP.PACKAGE --out artifacts/facts-lifecycle --lifecycle yes
-node scripts/dol-dev.cjs app-lifecycle-diff --before artifacts/lifecycle-001/app-lifecycle.json --after artifacts/lifecycle-002/app-lifecycle.json --out artifacts/lifecycle-diff.json
+node scripts/dol-dev.cjs snapshot --only lifecycle --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/lifecycle-001
+node scripts/dol-dev.cjs evidence --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/facts-lifecycle --lifecycle yes
+node scripts/dol-dev.cjs diff artifacts/lifecycle-001/app-lifecycle.json artifacts/lifecycle-002/app-lifecycle.json --out artifacts/lifecycle-diff
 ```
 
 独立profile只采device、app和app-lifecycle，不截图、不打开CDP、不采Console/Logcat、不安装helper、不唤醒或重启。Journey checkpoint可显式选择`"capture": ["app-lifecycle"]`，在既有restart/launch动作前后记录；观察不会自动派发这些动作。Support默认不复制此历史。
@@ -23,4 +23,4 @@ Diff只比较相同package/user/UID/boot的固定投影。主PID不同只是PID�
 
 从 5.0 主 Skill 迁入的任务专属执行提示；从对应任务路由按需阅读，不是普通 Debug 的额外前置流程。
 
-- Use `app-lifecycle` or an explicit Journey lifecycle checkpoint for Android exit metadata; see [APP_LIFECYCLE](APP_LIFECYCLE.md). Only compare the same package/user/UID/boot. Newly reported history need not be newly occurred, and PID changes do not prove native Activity/WebView recreation. Native reconstruction requires a target-owned entry and object identity proof; generic capture only reads an optional bridge and never dispatches its action.
+- Use `snapshot --only lifecycle` or an explicit Journey lifecycle checkpoint for Android exit metadata; see [APP_LIFECYCLE](APP_LIFECYCLE.md). Only compare the same package/user/UID/boot. Newly reported history need not be newly occurred, and PID changes do not prove native Activity/WebView recreation. Native reconstruction requires a target-owned entry and object identity proof; generic capture only reads an optional bridge and never dispatches its action.

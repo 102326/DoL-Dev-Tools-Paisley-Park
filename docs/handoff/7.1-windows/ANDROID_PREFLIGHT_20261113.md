@@ -10,7 +10,7 @@
 
 原测试包 `com.vrelnir.dol.lyra.uicompat051213` 仍安装，版本 0.5.12.13，处于 stopped 状态；`pidof` 返回 1 且无 PID，没有该包可绑定的运行中 WebView。旧独立验收包 `org.goldexperience.acceptance7` 及旧原生验证包 `org.doldevtools.validation.lyra051213` 本次都未发现安装路径，未自动重装。
 
-设备端对原 APK 计算的 SHA-256 为 `ab67be61aea19cb259dae155356f7621cd6114d3209c66ca88a4162cbb9b9585`，与[7.0 独立验收记录](../../../experiments/tusk-act4-7/ANDROID_INDEPENDENT_RECOVERY_20261107.md)中的原 APK 一致。PackageManager 显示签名条目存在；其短签名标识不是完整证书 SHA，本轮未独立提取证书指纹，也未拉取约 192 MB 的 APK。
+设备端对原 APK 计算的 SHA-256 为 `ab67be61aea19cb259dae155356f7621cd6114d3209c66ca88a4162cbb9b9585`，与[7.0 独立验收记录](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/a016978f39a47d7c6bc11f6f70ab537c8cad9022/experiments/tusk-act4-7/ANDROID_INDEPENDENT_RECOVERY_20261107.md)中的原 APK 一致。PackageManager 显示签名条目存在；其短签名标识不是完整证书 SHA，本轮未独立提取证书指纹，也未拉取约 192 MB 的 APK。
 
 相同 APK 只能复用制品身份结论，不能证明当前数据代次、存档、Mod、账号或云仍与旧实验相同。当前数据来源、共享云关联及可恢复备份均缺少有效现场证据；安装包允许系统备份也不是已有可用备份的证明。旧独立包成功和文件级副本实验都不能补足这些事实。原目标的历史 Store/Unknown 未读取、恢复或结清。
 

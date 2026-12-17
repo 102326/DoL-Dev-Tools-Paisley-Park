@@ -65,7 +65,7 @@ Generic 采集字段保持中立，目标 Runtime / Integration 的解释单独�
 
 Known Good 使用 Evidence-compatible manifest/envelope，额外保存 originIncidentId、selectedSnapshots 和明确未验证业务正确的 claim。所选结构和部分字符串为哈希投影，只能通过 reference-aware compare 路径与普通证据比较。Compare/Issue Report 是独立分析格式，不因 schemaVersion=1 就视作 Evidence；字段与限额见 [EVIDENCE_TOOLS](EVIDENCE_TOOLS.md)。perf-series 使用 series profile，数值采样格式与限制见 [PERFORMANCE](PERFORMANCE.md)。Visual Diff 的 region/sourceDimensions/dimensions 记录裁剪选择，不自动核实比较条件。
 
-后续开发格式新增 `$defs.recorderRecording/matrixManifest/animationManifest/networkManifest`，根Schema也接受这四类独立数据。Recorder CLI使用artifactEnvelope，data中有recording/candidate；只有recording单独对应recorderRecording，候选不是可执行Journey。矩阵complete/planned要求每例相应成功状态；Schema不证明前提被读取、操作发生或失败停止。Animation帧时间是理论采样值，截断独立于采集成功；Network清理acknowledged不是原状态/持久恢复证明。详见[ACTIONS](ACTIONS.md)、[ANIMATION](ANIMATION.md)、[NETWORK](NETWORK.md)。
+`$defs.recorderRecording` 与 `matrixManifest` 描述录制和矩阵。旧动画与网络实验的 Schema 仅供读取历史证据。`snapshot` 新增同名 Evidence profile。
 
 新增 `$defs.viewportManifest/timeAlignment/nativeLayout`；Evidence profile 也接受 layout。Viewport 的原设置是调用者声明，截图须审查；Time Alignment 记录 mapped/unmapped、时钟误差和源端/projection遗漏，部分观察不能推断因果；Native Layout 是有数量上限的 flat 固定投影，不含文字正文。Leak Probe 通过 artifactEnvelope 保存性能数值，unsupported 与清理未知独立呈现。Schema不证明命令恢复了真实原状态或测量得到了真实泄漏。
 
@@ -73,4 +73,4 @@ Known Good 使用 Evidence-compatible manifest/envelope，额外保存 originInc
 
 ## Source candidates
 
-`source-find` 的查询使用 [source-find-query-v1](../schemas/source-find-query-v1.schema.json)，root/revision由CLI提供。输出保留本地selection与版本明确的data候选，不是Gameplay Outcome或精确Source Link；完整/partial和退出码见[源码入口](GAME_SOURCE.md#有界候选工具与接续)。成功输出可能含私人路径/源码，不能直接当作脱敏Support包。
+`source` 的查询使用 [source-find-query-v1](../schemas/source-find-query-v1.schema.json)，root/revision由CLI提供。输出保留本地selection与版本明确的data候选，不是Gameplay Outcome或精确Source Link；完整/partial和退出码见[源码入口](GAME_SOURCE.md#有界候选工具与接续)。成功输出可能含私人路径/源码，不能直接当作脱敏Support包。

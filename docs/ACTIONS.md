@@ -1,13 +1,13 @@
 # DoL Dev Tools — Gold Experience（黄金体验） — Action / Journey：固定动作与复现实验
 
-这些入口已包含在1.2.0封装中。后续开发修改与实机验收另行记录，不按每批修改发布。
+后续开发修改与实机验收另行记录，不按每批修改发布。
 
 ## 使用
 
 ```powershell
-node scripts/dol-dev.cjs journey --file docs/journey.example.json --serial DEVICE_SERIAL --package YOUR.APP.PACKAGE --out artifacts/plan-001 --plan
-node scripts/dol-dev.cjs journey --file docs/journey.example.json --serial DEVICE_SERIAL --package YOUR.APP.PACKAGE --out artifacts/journey-001 --test-environment yes
-node scripts/dol-dev.cjs action --file reviewed-action.json --serial DEVICE_SERIAL --package YOUR.APP.PACKAGE --out artifacts/action-001 --test-environment yes
+node scripts/dol-dev.cjs play journey --file docs/journey.example.json --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/plan-001 --plan
+node scripts/dol-dev.cjs play journey --file docs/journey.example.json --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/journey-001 --test-environment yes
+node scripts/dol-dev.cjs play action --file reviewed-action.json --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/action-001 --test-environment yes
 ```
 
 必须先核对目标测试环境和具体动作语义。`--test-environment yes` 只表达入口意图，不自行产生存档、数据清空、云端或凭据权限。本轮明确授权可覆盖指定测试数据的保存、覆盖、删除、重建及独立状态准备；范围内不逐操作重新询问。未获授权的目标/账户仍需对应范围。作者先检查实际按钮/输入目标；tap/click 不自动证明业务结果，也不能绕过同一历史未决副作用。
@@ -56,7 +56,7 @@ Manifest 使用 schema 1、incidentId、planSha256、工具版本、时间、步
 ## 手动 Recorder
 
 ```powershell
-node scripts/dol-dev.cjs journey-record --endpoint http://127.0.0.1:PORT --scope '#your-test-panel' --milliseconds 5000 --out artifacts/recording.json
+node scripts/dol-dev.cjs play record --target chrome:HOST_JSON --scope '#your-test-panel' --milliseconds 5000 --out artifacts/recording.json
 ```
 
 这是限定 WebView 范围的短时被动记录：只接受真实 trusted click/input/change，最多30秒、50条、结构深度8；不读取输入值、文本、HTML、原生触摸或历史事件。结束后移除自己的监听器；清理冲突会返回失败退出码。输出 recording 与 candidate；输入保持 unresolved-input，SVG等非HTMLElement点击保持 unresolved-click。所有候选都不可直接执行，结构地址不证明稳定控件身份。作者核对现场业务含义后，提取固定动作字段、重新选择目标、显式填写测试输入与等待条件，才能形成 Journey；不自动填充真实密码或业务输入。
@@ -66,8 +66,8 @@ node scripts/dol-dev.cjs journey-record --endpoint http://127.0.0.1:PORT --scope
 ## 选定矩阵与生命周期
 
 ```powershell
-node scripts/dol-dev.cjs matrix --file reviewed-matrix.json --out artifacts/matrix-plan --plan
-node scripts/dol-dev.cjs matrix --file reviewed-matrix.json --out artifacts/matrix-run --test-environment yes
+node scripts/dol-dev.cjs play matrix --file reviewed-matrix.json --out artifacts/matrix-plan --plan
+node scripts/dol-dev.cjs play matrix --file reviewed-matrix.json --out artifacts/matrix-run --test-environment yes
 ```
 
 矩阵文件为 `{"schemaVersion":1,"cases":[{"name":"resume","serial":"DEVICE_SERIAL","package":"YOUR.APP.PACKAGE","journey":{"schemaVersion":1,"steps":[{"type":"home"},{"type":"wait","milliseconds":300},{"type":"launch"}]}}]}`。最多12个不同slug用例、文件64KiB；全部计划在创建输出/操作前验证。每例明确设备/App，按顺序执行；失败或不完整停止后续用例，保留各例制品，不重试，不自动安装/切换Mod或清空数据。
@@ -89,7 +89,7 @@ home→launch表达后台返回；restart表达强制停止后重新启动，不
 
 For an explicit reproduction workflow, inspect any available plan first, verify the current selector/target and bound waits. Keep successful checkpoints on failure; clean up temporary resources and restore experiment settings such as network conditions/orientation when the task requires it. Do not silently retry a Journey until it passes or introduce a new automation framework to compensate for a missing command.
 
-- First zero-area, pointer-interception or ambiguous-target failure: stop dispatching the stale action and establish whether the previous action was dispatched or its outcome is unknown. Use `dom-inspect` selector-health, hitboxes or overlays only for the missing observation. In Gameplay, an ordinary menu, animation, event or route change can be understood and handled autonomously, then replan; it is not automatically a whole-Goal diagnostic pause. A child link's center sample does not prove the whole control unusable: check the actual visible hitbox and event carrier, then resolve a fresh reviewed action; do not silently click its parent, force a click or replay an unknown side effect. Development acceptance retains failed checkpoints. Inspectors do not prove ownership or causation; do not default to Timeline, recording or Full Evidence. See [INSPECTORS](INSPECTORS.md) and [ACTIONS](ACTIONS.md).
+- First zero-area, pointer-interception or ambiguous-target failure: stop dispatching the stale action and establish whether the previous action was dispatched or its outcome is unknown. Use `audit` selector-health, hitboxes or overlays only for the missing observation. In Gameplay, an ordinary menu, animation, event or route change can be understood and handled autonomously, then replan; it is not automatically a whole-Goal diagnostic pause. A child link's center sample does not prove the whole control unusable: check the actual visible hitbox and event carrier, then resolve a fresh reviewed action; do not silently click its parent, force a click or replay an unknown side effect. Development acceptance retains failed checkpoints. Inspectors do not prove ownership or causation; do not default to Timeline, recording or Full Evidence. See [INSPECTORS](INSPECTORS.md) and [ACTIONS](ACTIONS.md).
 
 - During exploration, use read-only observations and reviewed small actions on the identified test target. Once targets and outcomes are stable, consider a minimal Action/Journey for repeated same-scene checks, handoff or useful failure checkpoints; several actions alone do not justify one. Keep business assertions with the target project. An existing stable project smoke can remain the sufficient path; do not create a second workflow for a one-off fix or repeat valid same-source evidence. If its test runner lacks a browser, check the runner's supported configuration for an already installed browser before installing anything; a different runner must be shown compatible, not assumed equivalent.
 

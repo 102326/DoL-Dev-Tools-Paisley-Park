@@ -161,6 +161,6 @@ Inspect 默认只观察；明确测试环境中的任务相关普通游戏操作
 
 [Foundation历史设计与实施](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cf405fdf132468a8ca9dbb8a3a2c7efbf8e874b1/docs/GOLD_EXPERIENCE_DESIGN.md)的有限语义、动作映射与原状态证明保留。其衣柜、单件购买/穿戴恢复、普通绕路和工具源码复验有效，但尚不是持续Gameplay核心。正式Release已撤为草稿；最新[重新审计](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cf405fdf132468a8ca9dbb8a3a2c7efbf8e874b1/docs/GOLD_EXPERIENCE_REAUDIT.md)建议重做Goal控制/持久与Semantic，正式建设Orchestrator、Working Memory、规划/事件/恢复，复用并按需要调整Action/Journey共享执行链。Working Memory不是第二业务真相，Generic Schema 1与Contract 1保持独立。
 
-Gameplay的最高层是Goal→Observe→Interpret→Act→Observe Again→Replan，Journey是可跨越/替换的执行片段。正常随机事件、分支、战斗、时间推进、买卖、穿脱、菜单与绕路默认由Agent自主处理；不能把固定路径偏离等同异常。禁止未授权删除/覆盖已有存档，允许列表读取和已允许测试档加载。可靠观察丢失、连续结果无法解释、明显损坏或真正高风险才暂停；开发验收仍可要求固定起点/检查点。显式`game-observe --gameplay yes`提供有限私有选择标签用于理解，不加入Generic Evidence/Support，不把标签或Mod文本当作权限来源。
+Gameplay的最高层是Goal→Observe→Interpret→Act→Observe Again→Replan，Journey是可跨越/替换的执行片段。正常随机事件、分支、战斗、时间推进、买卖、穿脱、菜单与绕路默认由Agent自主处理；不能把固定路径偏离等同异常。禁止未授权删除/覆盖已有存档，允许列表读取和已允许测试档加载。可靠观察丢失、连续结果无法解释、明显损坏或真正高风险才暂停；开发验收仍可要求固定起点/检查点。显式`play observe --gameplay yes`提供有限私有选择标签用于理解，不加入Generic Evidence/Support，不把标签或Mod文本当作权限来源。
 
 有限`game-goal-start/step/status`日志拥有跨片段预算与原状态谓词；显式选用的`integrations/soft-and-wet/gameplay.cjs`提供简单头饰原控件映射，与诊断Contract 1分离。`scripts/lib/game-shop.cjs`提供独立于SW的原商店简单头饰一件购买、数量输入、报价/资金/库存核对；消费差价必须经新鲜现场与Agent解释。业务原字段、UI解释、执行回执与目标完成分别记录；未知结果先核对，不重放。实际支持范围只限已审阅的映射；其它原动作仍可由当前Agent通过可靠底层工具理解和执行，不因未有专属映射把正常Gameplay列为异常。

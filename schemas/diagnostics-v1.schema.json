@@ -314,6 +314,7 @@
         "profile": {
           "enum": [
             "evidence",
+            "snapshot",
             "capture",
             "perf",
             "logcat",

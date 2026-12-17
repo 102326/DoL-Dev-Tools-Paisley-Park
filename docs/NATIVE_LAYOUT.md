@@ -3,8 +3,8 @@
 用于系统弹窗、原生 App 外壳和当前窗口结构。与 DOM Contract 分开，不读取 Soft & Wet。复用已有 Android CLI 的 flat JSON 输出，不增加另一套 UIAutomator/XML 实现。
 
 ```powershell
-node scripts/dol-dev.cjs native-layout --serial DEVICE_SERIAL --package YOUR.APP.PACKAGE --out artifacts/layout-001 --allow-helper yes
-node scripts/dol-dev.cjs evidence --serial DEVICE_SERIAL --package YOUR.APP.PACKAGE --out artifacts/facts-with-layout --layout yes --allow-helper yes
+node scripts/dol-dev.cjs evidence --profile layout --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/layout-001 --allow-helper yes
+node scripts/dol-dev.cjs evidence --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/facts-with-layout --layout yes --allow-helper yes
 ```
 
 `--allow-helper yes` 显式选择 Android CLI 可能安装/运行其辅助 APK 的副作用；本轮范围授权已包含 helper 时自动带入，不逐次询问。未选择时在创建输出前拒绝。工具不会自动安装或更新 Android CLI。可用进程环境 DOL_ANDROID_CLI 指定已有可执行文件、DOL_ANDROID_SDK 指定已有 SDK。仅启动返回 ENOENT 记为 unsupported / android-cli-unavailable；进程权限拒绝、退出失败、输出超限、进程被终止、无效 JSON 或无效布局分别记为 failed。进程被终止不证明远端 helper 已停止；非零退出不能从未经审查的 stderr 推断设备拒绝或目标变化。不要将 layout 作为失败的只读 CDP 采集的自动后备。

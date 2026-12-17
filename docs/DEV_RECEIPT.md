@@ -1,10 +1,10 @@
 # 研发回执
 
-Gold Experience 8.0 在随包提供的 `scripts/dol-dev.cjs` 中提供 `dev-receipt`。用于在本地负责源码、制品和独立 Chrome 的开发者或 Codex，将构建、派发、实载和行为留在同一个回执目录。
+Gold Experience 8.1 在随包提供的 `scripts/dol-dev.cjs` 中提供 `project`。用于在本地负责源码、制品和独立 Chrome 的开发者或 Codex，将构建、派发、实载和行为留在同一个回执目录。
 
 ```sh
 node scripts/dol-dev.cjs --help
-node scripts/dol-dev.cjs dev-receipt --help
+node scripts/dol-dev.cjs project --help
 ```
 
 使用已审阅的本地配方、Node 26 和 Git。构建时需要 Python 3 读取 ZIP 成员，接手时用 Node 直接核对整包 SHA-256。配方会执行本地 Node 驱动，请先审阅源码和参数。文件参数使用绝对路径，在回执目录内可写 `--receipt .`。
@@ -14,13 +14,13 @@ node scripts/dol-dev.cjs dev-receipt --help
 交班方在构建完成后执行一次以下命令，将原配方、原 Chrome 记录、已审查的只读探针和预期 JSON 封存到回执。需要保留旧版单包 URL 映射时可加 `--script-path`。操作可以在派发前完成。文件副本含本机路径和浏览器身份，仅在可信本地工作区保存。
 
 ```sh
-node "$CLI" dev-receipt prepare-handoff --receipt "$DIR" --recipe "$RECIPE" --host "$HOST" --probe "$PROBE" --expect "$EXPECTED"
+node "$CLI" project prepare-handoff --receipt "$DIR" --recipe "$RECIPE" --host "$HOST" --probe "$PROBE" --expect "$EXPECTED"
 ```
 
-接班方先看回执目录中 `handoff.json` 的 `start`，其中有本次构建所用 CLI 的本机路径和参数。交接研究工作树时，注明其分支、提交和项目 resolver。从实际工具根目录运行 `node .agents/skills/dol-dev-tools-paisley-park/scripts/resolve.cjs`，核对返回的 root、cli 和封存入口。同版本的不同目录可能有不同内容。如果解析失败，记录实际调用的 resolver 路径，先确认交接指定的是哪一份。定位后进入回执目录执行以下命令。
+旧回执的 `start.argv` 仅记录创建时的工具，勿照抄已退役的命令名。保留原文件，使用下方 `project resume` 读取。接班方先看回执目录中 `handoff.json` 的 `start`，其中有本次构建所用 CLI 的本机路径和参数。交接研究工作树时，注明其分支、提交和项目 resolver。从实际工具根目录运行 `node .agents/skills/dol-dev-tools-paisley-park/scripts/resolve.cjs`，核对返回的 root、cli 和封存入口。同版本的不同目录可能有不同内容。如果解析失败，记录实际调用的 resolver 路径，先确认交接指定的是哪一份。定位后进入回执目录执行以下命令。
 
 ```sh
-node "$CLI" dev-receipt resume --receipt . --format text
+node "$CLI" project resume --receipt . --format text
 ```
 
 将 `$CLI` 设为上一步核对过的入口。已有脚本和 Agent 省略 `--format text` 即可继续读取 JSON。两种输出只观察原目标，不执行封存探针。只想看历史记录、不连接浏览器时，用 `status`。
@@ -35,7 +35,7 @@ node "$CLI" dev-receipt resume --receipt . --format text
 
 以顶层 `reason`、`hint` 和可选的 `argv` 确定下一步。先处理未决目标、文档和实载问题。确认脚本后，若本地 ZIP 无法匹配，`inspect-local-archives` 提示核对原包，不能把历史通过归给替换包。旧回执未封存时可继续使用下表的单步入口。
 
-`continue --receipt . --step rebind` 需要原浏览器、Tab 与完整 URL 均相符，并独占记录新文档绑定。已确认的实载或派发回执锁定文档，替换文档需要单独核验。`check-load` 记录当前实载；`check-behavior` 在收到授权后执行封存的本地探针并留下标准 pc-observe Evidence，也可通过 `--evidence ABS_DIR` 核对已有的 pc-action 或 pc-observe 证据。行为需要操作时，先完成已授权的项目操作。每次继续前都会重新检查现场。构建、部署、刷新及交互仍由项目显式执行。来自未知来源的探针、驱动和回执应先审阅。
+`continue --receipt . --step rebind` 需要原浏览器、Tab 与完整 URL 均相符，并独占记录新文档绑定。已确认的实载或派发回执锁定文档，替换文档需要单独核验。`check-load` 记录当前实载；`check-behavior` 在收到授权后执行封存的本地探针并留下`snapshot --only page` 证据，也可通过 `--evidence ABS_DIR` 核对已有的 pc-action 或 pc-observe 证据。行为需要操作时，先完成已授权的项目操作。每次继续前都会重新检查现场。构建、部署、刷新及交互仍由项目显式执行。来自未知来源的探针、驱动和回执应先审阅。
 
 `resume` 返回诊断时退出 0，通过与否应读取 JSON；输入损坏或命令失败退出 1。曾通过的行为保持历史身份。成功采集的本地 Evidence 可通过 `history.localEvidence` 打开。一次新采证失败后可在回执的 `evidence-*` 目录查看现场；未决部署继续保留。
 
@@ -58,8 +58,8 @@ node "$CLI" dev-receipt resume --receipt . --format text
 
 1. 用 `build --receipt NEW_DIR --recipe LOCAL_JSON` 创建新回执。构建前后各读取一次输入字节，构建器报告使用范围，并验证每个新 ZIP 的成员与摘要。失败记录阻止后续派发。
 2. 用 `verify-current` 先看现场，再用 `deploy-begin` 记录决策。只有明确已知不匹配且输入仍匹配时才会留下派发意图。实际部署由目标项目自己的已授权入口完成，一次派发后按现场判断。
-3. 如果派发确认无法取得，先读原回执并观察原 Profile、浏览器和 Tab。显式 `pc-bind` 新文档后用 `check-load --receipt DIR --host FRESH_PC_HOST` 核对实载。如果工具明确确认派发和新绑定，可以先用 `deploy-ack --receipt DIR --host FRESH_PC_HOST`。派发为 `unknown` 时，后续实载与行为可以独立得到证明，同一回执的未决状态不会触发重发。
-4. 用现有 `pc-observe` 或获准的 `pc-action` 在已验证文档生成新 Evidence，使用 `check-behavior --receipt DIR --host FRESH_PC_HOST --evidence NEW_EVIDENCE --probe PROBE_JS --expect EXPECTED_JSON` 核对。回执检查采集文档、时间、探针和观察结果摘要，行为结论来自实际观测。
+3. 如果派发确认无法取得，先读原回执并观察原 Profile、浏览器和 Tab。显式 `host bind` 新文档后用 `check-load --receipt DIR --host FRESH_PC_HOST` 核对实载。如果工具明确确认派发和新绑定，可以先用 `deploy-ack --receipt DIR --host FRESH_PC_HOST`。派发为 `unknown` 时，后续实载与行为可以独立得到证明，同一回执的未决状态不会触发重发。
+4. 用现有 `snapshot --only page` 或获准的 `play action` 在已验证文档生成新 Evidence，使用 `check-behavior --receipt DIR --host FRESH_PC_HOST --evidence NEW_EVIDENCE --probe PROBE_JS --expect EXPECTED_JSON` 核对。回执检查采集文档、时间、探针和观察结果摘要，行为结论来自实际观测。
 
 手工接续未封存的旧回执，需要原配方、原绑定和验收探针。对需要支持脚本 URL 未写入配方的旧单包，`verify-current`、`deploy-begin` 和 `check-load` 可接收 `--script-path /release.js`。作用域限于原来核对的同源映射。
 

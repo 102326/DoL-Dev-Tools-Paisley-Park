@@ -18,7 +18,7 @@ const initialDocumentReasons = new Set(['initial-empty-document','initial-url-mi
 
 const entries = {
   PC_DOCUMENT_CHANGED: ['pc.document','The original document binding is invalid. Preserve pending effects; a fresh binding is for new work, not settlement or automatic replay.'],
-  PC_TARGET_UNAVAILABLE: ['pc.target','The exact owned page is unavailable. Inspect pc-pages; no replacement page was adopted.'],
+  PC_TARGET_UNAVAILABLE: ['pc.target','The exact owned page is unavailable. Inspect host pages; no replacement page was adopted.'],
   PC_BROWSER_METADATA_INVALID: ['pc.browser','The original browser identity response is malformed. Inspect the owned endpoint; this does not prove a device fault or process change. No other browser was adopted.'],
   PC_BROWSER_UNAVAILABLE: ['pc.browser','The original owned browser is unavailable. Inspect its local instance records; no other browser was adopted.'],
   PC_BROWSER_IDENTITY_CHANGED: ['pc.browser','The live browser, endpoint or Profile differs from the original record. Preserve original execution evidence; do not retarget.'],
@@ -85,7 +85,7 @@ function describe(error: unknown): diagnostics.Diagnostic | null {
     hint = Object.hasOwn(rejections,reason) ? rejections[reason] : 'The web action was not confirmed; the rejection cause is unknown.';
     hint += ' This diagnostic does not prove zero side effects or settle a Gameplay effect.';
   } else if(code==='PC_DOCUMENT_CHANGED'&&initialReason){
-    stage='pc.document';hint='The requested initial document binding is not ready on the selected target; no binding was created. For pc-start, inspect startup-failure.json when available, together with the owned HTTP/Chrome records. The cause is unknown; no alternate target or automatic action retry was attempted. Preserve any historical pending effects.';
+    stage='pc.document';hint='The requested initial document binding is not ready on the selected target; no binding was created. For host start, inspect startup-failure.json when available, together with the owned HTTP/Chrome records. The cause is unknown; no alternate target or automatic action retry was attempted. Preserve any historical pending effects.';
   } else if (knownCode(code)) [stage,hint] = entries[code];
   else return null;
   return {code,stage,...(code === 'ETIMEDOUT' && stage === 'cdp.command' && methods.has(method) ? {method} : {}),

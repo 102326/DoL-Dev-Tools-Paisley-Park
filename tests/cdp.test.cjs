@@ -93,6 +93,7 @@ test('CDP transport bounds responses per request without leaking protocol bodies
 
     client=await open();
     const beforeInvalid=requests;
+    await assert.rejects(client.send('Page.captureScreenshot',{}, {maxResponseBytes:12*1024*1024+1}),error=>error.code==='CDP_INVALID_RESPONSE_LIMIT');
     await assert.rejects(client.send('Runtime.evaluate',{}, {maxResponseBytes:8*1024*1024}),error=>error.code==='CDP_INVALID_RESPONSE_LIMIT');
     await assert.rejects(client.send('Runtime.callFunctionOn',{}, {maxResponseBytes:8*1024*1024}),error=>error.code==='CDP_INVALID_RESPONSE_LIMIT');
     await assert.rejects(client.send('Runtime.getProperties',{}, {maxResponseBytes:16*1024*1024+1}),error=>error.code==='CDP_INVALID_RESPONSE_LIMIT');

@@ -16,7 +16,7 @@
 
 ## 安装与升级
 
-从 [6.1.0 Release](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v6.1.0) 下载 `DoL-Dev-Tools-6.1.0.zip`，核对 `SHA256SUMS.txt` 后解压到新目录。保留旧 Tools、Skill 和执行记录，再按[安装说明](SKILL_INSTALL.md#610-white-snake-安装与验货)验证版本与安装位置。
+从 [6.1.0 Release](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v6.1.0) 下载 `DoL-Dev-Tools-6.1.0.zip`，核对 `SHA256SUMS.txt` 后解压到新目录。保留旧 Tools、Skill 和执行记录，再按[安装说明](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cfd76a75e6c28efbbdcf447b25679cd9f257ef54/docs/SKILL_INSTALL.md#610-white-snake-安装与验货)验证版本与安装位置。
 
 最低 Node.js 22.12.0。普通诊断无需 npm 依赖；Gameplay 仍按锁文件安装 XState 5.33.2，最低 Node 版本使用 `--experimental-sqlite`，两个 Windows 启动器已包含该参数。
 

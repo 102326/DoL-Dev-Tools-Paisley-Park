@@ -1,14 +1,14 @@
 # DoL Dev Tools — Gold Experience（黄金体验） — Viewport Matrix
 
-`viewport-matrix` 在调用者选定的本地 CDP page 上执行 1..6 个视口配置，逐例保存 scoped DOM、CSS 和私有 PNG。它检查浏览器布局，不模拟完整实体设备、系统字体、触摸、GPU 或 Android 生命周期。
+`audit --mode viewport` 在调用者选定的本地 CDP page 上执行 1..6 个视口配置，逐例保存 scoped DOM、CSS 和私有 PNG。它检查浏览器布局，不模拟完整实体设备、系统字体、触摸、GPU 或 Android 生命周期。
 
 ```json
 {"schemaVersion":1,"baseline":"none","scope":"#passages","profiles":[{"name":"phone","width":360,"height":640,"deviceScaleFactor":1,"mobile":false},{"name":"tablet","width":800,"height":1000,"deviceScaleFactor":1,"mobile":false}]}
 ```
 
 ```powershell
-node scripts/dol-dev.cjs viewport-matrix --file viewport.json --out artifacts/viewport-plan --plan
-node scripts/dol-dev.cjs viewport-matrix --file viewport.json --endpoint http://127.0.0.1:PORT --out artifacts/viewport-run --test-environment yes --exclusive-metrics yes
+node scripts/dol-dev.cjs audit --mode viewport --file viewport.json --out artifacts/viewport-plan --plan
+node scripts/dol-dev.cjs audit --mode viewport --file viewport.json --target chrome:HOST_JSON --out artifacts/viewport-run --test-environment yes --exclusive-metrics yes
 ```
 
 执行前，调用者必须确认目标是测试环境、没有已有 device metrics override，也没有其它客户端同时修改 metrics。`baseline:none` 是声明，工具不能读取并恢复任意已有 override；观测 innerWidth 也不能证明原设置为空。计划检查不连接设备或改 metrics。

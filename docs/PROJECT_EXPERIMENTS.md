@@ -1,6 +1,6 @@
 # GER 项目实验 Recipe
 
-4.0 开发线在现有 `game-goal-start` / `game-session` 中提供 `project-experiment`。复用同一个 Runtime、预算、事务预留、Action、Document 绑定和 Effect Ledger，不启动第二套执行器或长期服务。当前通用 Goal 完成判据复用原生 `reach-passage` / `native-state` / `native-knowledge`；项目准备动作和原生导航可共同参与，但只能选择本轮范围授权的 intent。
+8.1 在 `play start` / `play` 中提供 `project-experiment`。复用同一个 Runtime、预算、事务预留、Action、Document 绑定和 Effect Ledger，不启动第二套执行器或长期服务。当前通用 Goal 完成判据复用原生 `reach-passage` / `native-state` / `native-knowledge`；项目准备动作和原生导航可共同参与，但只能选择本轮范围授权的 intent。
 
 ## 范围与真实目标
 
@@ -54,10 +54,10 @@ Scope 是宿主把已经获得的用户授权落实为工作区、设备、App�
 按[运行前提](SKILL_INSTALL.md#运行前提)安装锁定依赖；直接 Node 入口显式启用 SQLite，Windows launcher 已包含该参数。
 
 ```powershell
-node --experimental-sqlite scripts/dol-dev.cjs game-goal-start --file reviewed-request.json --serial SELECTED_DEVICE --package SELECTED.APP.PACKAGE --out NEW_GOAL_DIR --test-environment yes
-node --experimental-sqlite scripts/dol-dev.cjs game-session --goal NEW_GOAL_DIR --operation request --test-environment yes
-node --experimental-sqlite scripts/dol-dev.cjs game-session --goal NEW_GOAL_DIR --operation propose --file current-decision.json --test-environment yes
-node --experimental-sqlite scripts/dol-dev.cjs game-session --goal NEW_GOAL_DIR --operation dispatch --test-environment yes
+node --experimental-sqlite scripts/dol-dev.cjs play start --file reviewed-request.json --target android:SELECTED_DEVICE/SELECTED.APP.PACKAGE --out NEW_GOAL_DIR --test-environment yes
+node --experimental-sqlite scripts/dol-dev.cjs play request --goal NEW_GOAL_DIR --test-environment yes
+node --experimental-sqlite scripts/dol-dev.cjs play propose --goal NEW_GOAL_DIR --file current-decision.json --test-environment yes
+node --experimental-sqlite scripts/dol-dev.cjs play dispatch --goal NEW_GOAL_DIR --test-environment yes
 ```
 
 使用当前 Request 的完整 Decision envelope 和 actionRef。改动源码后先重新观察，不用旧 ref 执行新函数。传输 acknowledgement、已观察副作用、当前 Goal predicate 分开显示；Goal 为真而 effect 未知仍不能完成。正常脚本结清但 Goal 尚未满足，可继续重规划。
@@ -103,7 +103,7 @@ A completed execution phase is retained when a subsequent state read fails, but 
 }
 ```
 
-3. 用 `node scripts/dol-dev.cjs game-session --goal GOAL_DIR --operation checkpoint --file CHECK_JSON --test-environment yes` 提交。成功后核对 `checkpoints` 中的名称、`attemptId`、`source` 和 `passed`。仅有检查点名称或进程退出成功不足以证明指定操作。
+3. 用 `node scripts/dol-dev.cjs play checkpoint --goal GOAL_DIR --file CHECK_JSON --test-environment yes` 提交。成功后核对 `checkpoints` 中的名称、`attemptId`、`source` 和 `passed`。仅有检查点名称或进程退出成功不足以证明指定操作。
 
 检查使用原账本里的结算结果。它核对同一会话、目标、资源代次、操作、原绑定与独立终态。符合条件才进行新观察、复核目标并按当前修订写入检查点。若返回 `CHECKPOINT_WITNESS_UNAVAILABLE`，此次请求没有补记成功，也没有触发动作或恢复读取。先核对原尝试和未决状态，不能据此重放。
 

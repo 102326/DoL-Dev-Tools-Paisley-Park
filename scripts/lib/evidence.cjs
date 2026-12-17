@@ -1,4 +1,4 @@
-// Generated from evidence.cts by TypeScript 6.0.2; source-lf-sha256=972cf05490fe10269b713d1899299aba936c40b5051ac3cacdfabfb0fc4e8dfc
+// Generated from evidence.cts by TypeScript 6.0.2; source-lf-sha256=079d4e7c336628566365a3f1fc04bfb0b821a4f87adfea615bb8753620a55061
 "use strict";
 const fs = require('node:fs');
 const path = require('node:path');
@@ -9,6 +9,7 @@ const { redact } = require('./privacy.cjs');
 const { version } = require('../../package.json');
 const { reproduction } = require('./support.cjs');
 const profiles = {
+    snapshot: ['device', 'app'],
     evidence: ['device', 'app', 'screenshot', 'gfxinfo', 'meminfo', 'transport', 'cdp', 'console', 'network', 'webview', 'versions', 'dom-contract'],
     capture: ['device', 'app', 'screenshot'], perf: ['device', 'app', 'gfxinfo', 'meminfo'],
     logcat: ['device', 'app', 'logcat'], record: ['device', 'app', 'record'],
@@ -32,7 +33,7 @@ function validate(options) {
         throw new Error('Invalid --scope');
     if (!Number.isInteger(options.windowMs) || options.windowMs < 0 || options.windowMs > 10000)
         throw new Error('--window-ms must be 0..10000');
-    if (options.profile && !profiles[options.profile])
+    if (options.profile && !Object.hasOwn(profiles, options.profile))
         throw new Error('Unknown collection profile');
     if (options.css && !options.scope)
         throw new Error('CSS capture requires --scope');
@@ -79,8 +80,26 @@ async function evidence(options, overrides = {}) {
         options = { ...options, chromeRecord: require('./host-options.cjs').chrome(options) };
     const repro = options.repro ? reproduction(options.repro) : null;
     const chrome = options.host === 'chrome';
-    const chromeProfiles = { evidence: ['screenshot', 'console', 'network', 'dom-contract'], capture: ['screenshot'], perf: ['web-performance'], environment: ['environment'] };
+    const chromeProfiles = { snapshot: [], evidence: ['screenshot', 'console', 'network', 'dom-contract'], capture: ['screenshot'], perf: ['web-performance'], environment: ['environment'] };
     const selected = new Set((chrome && chromeProfiles[options.profile || 'evidence']) || profiles[options.profile || 'evidence']);
+    if (options.profile === 'snapshot') {
+        const names = { dom: 'dom-contract', css: 'css-contract', storage: 'storage', env: 'environment', lifecycle: 'app-lifecycle' };
+        const only = options.only;
+        if (!Array.isArray(only) || !only.length || new Set(only).size !== only.length ||
+            only.some(k => !Object.hasOwn(names, k) || chrome && k === 'lifecycle' || ['dom', 'css'].includes(k) && !options.scope))
+            throw Object.assign(Error('Invalid snapshot selection'), { code: 'INVALID_SELECTION' });
+        if (!chrome && only.some(k => k !== 'lifecycle')) {
+            selected.add('transport');
+            selected.add('cdp');
+            if (only.includes('env')) {
+                selected.add('provider');
+                selected.add('webview');
+                selected.add('versions');
+            }
+        }
+        for (const key of only)
+            selected.add(names[key]);
+    }
     if (options.logcatSeconds !== undefined)
         selected.add('logcat');
     if (options.recordSeconds !== undefined)

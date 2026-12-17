@@ -2,7 +2,7 @@
 
 先用 Tools 观察问题，再用项目自己的源码和命令修改、构建、部署，最后回到原场景复验。第一次试用可直接跳到[按钮尺寸示例](#可运行的独立夹具)。
 
-**接手已有工作时**，先从原项目记录查下面三件事。Gold Experience 8.0 提供[研发回执](DEV_RECEIPT.md)，封存过的任务可在回执目录运行 `node "$CLI" dev-receipt resume --receipt . --format text`。正式 7.2 包没有这个命令，沿用项目记录即可。
+**接手已有工作时**，先从原项目记录查下面三件事。Gold Experience 8.1 提供[研发回执](DEV_RECEIPT.md)，封存过的任务可在回执目录运行 `node "$CLI" project resume --receipt . --format text`。正式 7.2 包没有这个命令，沿用项目记录即可。
 
 | 要确认什么 | 证据和下一步 |
 | --- | --- |
@@ -52,7 +52,7 @@ node examples/workshop/verify.cjs artifacts/workshop-001
 标准格式检查还发现旧夹具缺少必需privacy与step来源/时间字段；宽松消费器可读不代表Schema合格。已在真实采集前后记录这些元信息，最新新目录闭环及公共Schema通过；6份旧夹具manifest按预期拒绝并保留，不回填伪造采集时间。
 
 ```powershell
-node scripts/dol-dev.cjs hitbox-overlay --input artifacts/workshop-001/before/hitboxes.json --out artifacts/workshop-001/before.svg
+node scripts/dol-dev.cjs audit --mode overlay --input artifacts/workshop-001/before/hitboxes.json --out artifacts/workshop-001/before.svg
 ```
 
 SVG 只画结构地址/数值矩形和明确标注的尺寸、中心采样提示，不写原文或图片。它与截图分别审查，未声称矩形就是全部点击区域。目标项目真机 Build→Deploy→Verify 的证明仍须由对应源码、制品、加载结果和现场复验形成；此夹具只证明 Tools/Skill 可完成受控浏览器开发闭环。

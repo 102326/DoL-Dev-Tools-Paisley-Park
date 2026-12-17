@@ -30,7 +30,7 @@
 | Kotlin设备端基础 | 已编译JVM协议核及真实独立JVM控制链，门闩确定的提交前/后SIGKILL、断连和原归属恢复 | Android适配/传输/APK尚未实现；需要设备端事实时在Windows继续实现并与ADB比较，不把JVM合成结果当Android优越性。 |
 | 源码入口与接续 | 官方上游Reference和条件Skill路由；两个真实工具维护调查的源码定位与既有回归接续 | 不是全游戏验收或新的Bug发现；允许查源码不能定位时保留明确缺口。 |
 
-实现、命令、失败修复、采样和采用判断见 [首批历史报告](../../../experiments/weather-report-20261104/REPORT.md)、[Mac接线报告](../../../experiments/weather-report-20261104/CONTINUATION.md)和[同步/宿主收口](../../../experiments/weather-report-20261104/PUBLISH_CLOSEOUT.md)。本轮交付的是运行链与本机接线，不是下一版整体完成或正式发行。
+实现、命令、失败修复、采样和采用判断见 [首批历史报告](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/a016978f39a47d7c6bc11f6f70ab537c8cad9022/experiments/weather-report-20261104/REPORT.md)、[Mac接线报告](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/a016978f39a47d7c6bc11f6f70ab537c8cad9022/experiments/weather-report-20261104/CONTINUATION.md)和[同步/宿主收口](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/a016978f39a47d7c6bc11f6f70ab537c8cad9022/experiments/weather-report-20261104/PUBLISH_CLOSEOUT.md)。本轮交付的是运行链与本机接线，不是下一版整体完成或正式发行。
 
 ## 通用源码查找与Skill边界
 
@@ -61,7 +61,7 @@ Skill只提供[官方源码入口](../../GAME_SOURCE.md)与按任务确认来源
 
 - 由负责人确认 7.0 按既有范围完成封版，再按后续具体任务授权推进研究。最初记录任务只整理规划，当时未提交或推送；不启动研究实验或实现，不联系第三方、不安装工具、不修改产品代码。
 - 2026-11-06 回家交接补充：负责人随后授权各对话同步现有项目进展。本次据此只提交、同步这份规划文档；不启动下一版本研究，不向 7.0 追加实现，不合并 main 或发布版本。7.0 封版后的启动条件保持不变。
-- 当前记录所依据的 [Mac 收口](../../../experiments/tusk-act4-7/MAC_CLOSEOUT_20261106.md)位于 `03c6ac3299bcf33c4c0cdd6d402876f3e5bbe430`；它不等于 7.0 正式封版。Windows、Android、真实场景及准确游戏源码仍按各自实际证据判断，不由本规划追认通过。
+- 当前记录所依据的 [Mac 收口](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/a016978f39a47d7c6bc11f6f70ab537c8cad9022/experiments/tusk-act4-7/MAC_CLOSEOUT_20261106.md)位于 `03c6ac3299bcf33c4c0cdd6d402876f3e5bbe430`；它不等于 7.0 正式封版。Windows、Android、真实场景及准确游戏源码仍按各自实际证据判断，不由本规划追认通过。
 - 本研究属于 Gold Experience 开发包。独立 DoL CLI 和另一个对话负责的 Mod 加载器不是本规划的执行系统，也不在本次记录任务中启动。
 
 ### 方向一：CLI / MCP 双入口，共享核心与状态所有权
@@ -75,7 +75,7 @@ Skill只提供[官方源码入口](../../GAME_SOURCE.md)与按任务确认来源
 3. 长任务、断连、取消及重连怎样表达实际执行状态？传输结束不代表远端取消；连接所需的临时状态不能成为另一份业务持久状态。
 4. MCP 入口的进程/会话归属和宿主发现需要什么最薄接线？与现有一次性 CLI、已有 stdio 实验比较后，是否确实减少步骤、等待或人工介入？不预定 MCP SDK、协议版本、进程架构或常驻服务方案。
 
-普通 Debug 保留轻量路径，不因新增入口强制进入 GER。受保护业务操作复用 GER 的原结果核对与恢复；游戏事实仍来自 DoL，入口成功或模型叙述不是 Outcome。相关基线见 [Gameplay](../../GAMEPLAY.md)、[PC Runtime](../../PC_RUNTIME.md)及[既有进程实验](../../../experiments/weather-report-20261104/REPORT.md)。
+普通 Debug 保留轻量路径，不因新增入口强制进入 GER。受保护业务操作复用 GER 的原结果核对与恢复；游戏事实仍来自 DoL，入口成功或模型叙述不是 Outcome。相关基线见 [Gameplay](../../GAMEPLAY.md)、[PC Runtime](../../PC_RUNTIME.md)及[既有进程实验](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/a016978f39a47d7c6bc11f6f70ab537c8cad9022/experiments/weather-report-20261104/REPORT.md)。
 
 ### 方向二：从现有 Contract 1 研究更深的 Integration
 

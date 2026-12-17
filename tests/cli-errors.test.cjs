@@ -3,10 +3,10 @@ const {spawnSync}=require('node:child_process');
 const cli=path.resolve(__dirname,'../scripts/dol-dev.cjs');
 const run=(args,extra=[])=>spawnSync(process.execPath,[...extra,cli,...args],{encoding:'utf8',windowsHide:true});
 
-test('focused help recognizes shared syntax and leaves dev-receipt help with its own command',()=>{
-  for(const [cmd,pattern] of [['evidence',/--css yes/],['known-good',/--snapshots/],['journey',/--plan/],
-    ['environment-diff',/--before/],['install-skill',/--diagnose/],['dev-receipt',/prepare-handoff/],['source-find',/"kind":"selector"/]]){
-    const r=run([cmd,'--help']);
+test('focused help recognizes shared syntax and leaves project help with its own command',()=>{
+  for(const [cmd,pattern] of [['evidence',/--css yes/],['evidence reference',/--snapshots/],['play journey',/--plan/],
+    ['diff',/BEFORE AFTER/],['install',/--diagnose/],['project',/prepare-handoff/],['source',/"kind":"selector"/]]){
+    const r=run([...cmd.split(' '),'--help']);
     assert.equal(r.status,0,r.stderr);assert.match(r.stdout,pattern);assert.doesNotMatch(r.stdout,/game-goal-start/);
   }
   assert.equal(run(['unknown-command','--help']).status,1);
@@ -17,18 +17,18 @@ test('overview points to detailed help; retired commands cannot dispatch',()=>{
   assert.equal(brief.status,0);assert.equal(full.status,0);
   assert.match(brief.stdout,/--help all/);
   assert.match(brief.stdout,/README\.en\.md/);
-  assert.match(brief.stdout,/game-session/);
+  assert.match(brief.stdout,/play status/);
   assert.ok(brief.stdout.length<full.stdout.length);
   assert.equal((full.stdout.match(/action \| journey --file/g)||[]).length,1);
   for(const name of ['game-goal-status','game-open-wardrobe']){
     assert.ok(!full.stdout.includes(name));
     assert.equal(run([name,'--help']).status,1);
   }
-  assert.match(run(['game-session','--help']).stdout,/--operation status/);
+  assert.match(run(['play','--help']).stdout,/play status --goal/);
 });
 
 test('performance help distinguishes Android target selection from Chrome evidence',t=>{
-  const perf=run(['perf-series','--help']);
+  const perf=run(['evidence','--help']);
   assert.equal(perf.status,0);
   assert.match(perf.stdout,/--webview yes/);
   assert.match(perf.stdout,/--target-id ID/);
@@ -36,9 +36,9 @@ test('performance help distinguishes Android target selection from Chrome eviden
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'pp-private-option-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const out=path.join(root,'new-output');
-  const bad=run(['evidence','--serial','PRIVATE_DEVICE','--package','local.private','--web-performance','yes','--out',out]);
+  const bad=run(['evidence','--target','android:PRIVATE_DEVICE/local.private','--web-performance','yes','--out',out]);
   assert.equal(bad.status,1);
-  assert.match(bad.stderr,/stage=cli\.validate.*--web-performance.*Chrome.*perf-series --webview yes/);
+  assert.match(bad.stderr,/stage=cli\.validate.*--web-performance.*Chrome.*--profile series --webview yes/);
   assert.doesNotMatch(bad.stderr,/PRIVATE_DEVICE|local\.private|pp-private-option-/);
   assert(!fs.existsSync(out));
 });
@@ -47,7 +47,7 @@ test('existing output is identified before device checks, with no path disclosur
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'PRIVATE_EXISTING_'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const file=path.join(root,'doctor.json');fs.writeFileSync(file,'untouched');
-  for(const args of [['doctor','--out',file],['evidence','--out',root],['known-good','--from',root,'--out',root]]){
+  for(const args of [['doctor','--out',file],['evidence','--out',root],['evidence','reference','--from',root,'--out',root]]){
     const r=run(args);assert.equal(r.status,1);assert.match(r.stderr,/OUTPUT_EXISTS.*new --out/);
     assert.doesNotMatch(r.stderr,/PRIVATE_EXISTING/);
   }
@@ -58,7 +58,7 @@ test('missing original Session Stores are refused without replacement or private
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'paisley-store-missing-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const dir=path.join(root,'goal'),store=path.join(root,'PRIVATE_STORE','sessions.sqlite');fs.mkdirSync(dir);
   fs.writeFileSync(path.join(dir,'goal.json'),JSON.stringify({format:'paisley-session-link',version:2,store,sessionId:'00000000-0000-4000-8000-000000000001'}));
-  for(const args of [['game-session','--goal',dir,'--operation','status'],['game-session','--goal',dir,'--operation','resume','--test-environment','yes']]){
+  for(const args of [['play','status','--goal',dir],['play','resume','--goal',dir,'--test-environment','yes']]){
     const result=run(args);assert.equal(result.status,1);assert.match(result.stderr,/SESSION_STORE_UNAVAILABLE stage=game-session.store/);
     assert.match(result.stderr,/original Store|verified backup/);assert(!result.stderr.includes(root));assert(!result.stderr.includes('PRIVATE_STORE'));
     assert.equal(fs.existsSync(path.dirname(store)),false);assert.deepEqual(fs.readdirSync(dir),['goal.json']);
@@ -70,7 +70,7 @@ test('safe CDP diagnostics retain method and phase while omitting supplied data 
   const shim=path.join(root,'shim.cjs');
   for(const [phase,method,expected] of [['cdp.command','Page.getFrameTree',/ETIMEDOUT stage=cdp.command.*method=Page.getFrameTree/],['cdp.connect','PRIVATE_METHOD',/ETIMEDOUT stage=cdp.connect/],['PRIVATE_PHASE','PRIVATE_METHOD',/ETIMEDOUT stage=command.timeout/]]){
     fs.writeFileSync(shim,`require(${JSON.stringify(require.resolve('../scripts/lib/game-goal.cjs'))}).session=async()=>{throw Object.assign(Error('PRIVATE_RAW'),{code:'ETIMEDOUT',cdpStage:${JSON.stringify(phase)},cdpMethod:${JSON.stringify(method)}})};`);
-    const result=run(['game-session','--goal','PRIVATE_GOAL','--operation','dispatch','--test-environment','yes'],['-r',shim]);
+    const result=run(['play','dispatch','--goal','PRIVATE_GOAL','--test-environment','yes'],['-r',shim]);
     assert.equal(result.status,1);assert.match(result.stderr,expected);assert(!result.stderr.includes('PRIVATE'));assert.match(result.stderr,/Do not blindly replay/);
   }
 });
@@ -78,14 +78,14 @@ test('safe CDP diagnostics retain method and phase while omitting supplied data 
 test('known Action input errors keep fixed fields and refuse before output or devices',t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'paisley-action-error-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const file=path.join(root,'PRIVATE_INPUT.json'),out=path.join(root,'out');fs.writeFileSync(file,JSON.stringify({type:'web-input',selector:'#PRIVATE'}));
-  const result=run(['action','--file',file,'--serial','offline','--package','com.example.fixture','--out',out,'--plan']);
+  const result=run(['play','action','--file',file,'--target','android:offline/com.example.fixture','--out',out,'--plan']);
   assert.equal(result.status,1);assert.match(result.stderr,/ACTION_FIELD_MISSING stage=action.validate.*field=value/);assert(!result.stderr.includes('PRIVATE'));assert.equal(fs.existsSync(out),false);
 });
 test('checkpoint field errors remain before output/device I/O and disclose only the fixed field',t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'paisley-cli-error-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const file=path.join(root,'PRIVATE_FILE.json'),out=path.join(root,'out');
   fs.writeFileSync(file,JSON.stringify({schemaVersion:1,steps:[{type:'checkpoint',name:'PRIVATE_NAME',capture:['screenshot']}]}));
-  const result=run(['journey','--file',file,'--serial','offline-device','--package','com.example.game','--out',out,'--plan']);
+  const result=run(['play','journey','--file',file,'--target','android:offline-device/com.example.game','--out',out,'--plan']);
   assert.equal(result.status,1);assert.match(result.stderr,/UNSUPPORTED_CHECKPOINT_NAME stage=journey.validate.*field=name/);assert.equal(result.stderr.includes('PRIVATE'),false);assert.equal(result.stderr.includes(root),false);assert.equal(fs.existsSync(out),false);
   const invalid=run(['doctor','--PRIVATE_FLAG','PRIVATE_VALUE']);assert.equal(invalid.stderr.includes('PRIVATE'),false);
   assert.match(invalid.stderr,/INVALID_CLI_ARGUMENTS stage=cli.parse/);
@@ -94,54 +94,54 @@ test('unknown Session cancel failures expose stage without inventing a cause or 
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'paisley-cli-error-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const shim=path.join(root,'shim.cjs'),goalFile=require.resolve('../scripts/lib/game-goal.cjs');
   fs.writeFileSync(shim,`require(${JSON.stringify(goalFile)}).session=async()=>{throw Object.assign(Error('PRIVATE_ERROR'),{code:'PRIVATE_CODE',cliOperation:'PRIVATE_STAGE',stack:'PRIVATE_STACK'})};`);
-  const result=run(['game-session','--goal','PRIVATE_GOAL','--operation','cancel','--test-environment','yes'],['-r',shim]);
+  const result=run(['play','cancel','--goal','PRIVATE_GOAL','--test-environment','yes'],['-r',shim]);
   assert.equal(result.status,1);assert.match(result.stderr,/COMMAND_FAILED stage=game-session.cancel/);assert.match(result.stderr,/cause unknown/);assert.equal(result.stderr.includes('PRIVATE'),false);
 });
 test('seconds help and validation match the controlled evidence boundary without device I/O',t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'paisley-seconds-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const shim=path.join(root,'boundary.cjs');
   fs.writeFileSync(shim,`require(${JSON.stringify(require.resolve('../scripts/lib/evidence.cjs'))}).evidence=async options=>{console.log('BOUNDARY:'+JSON.stringify({profile:options.profile,logcatSeconds:options.logcatSeconds,recordSeconds:options.recordSeconds,deepSeconds:options.deepSeconds}));return {status:'complete',steps:[],completed:[]}};`);
-  const common=['--serial','offline-device','--package','com.example.fixture','--out',path.join(root,'out')];
-  for(const command of ['capture','perf']){
-    const r=run([command,...common,'--seconds','PRIVATE_SECONDS'],['-r',shim]);
+  const common=['--target','android:offline-device/com.example.fixture','--out',path.join(root,'out')];
+  for(const command of ['capture','performance']){
+    const r=run(['evidence','--profile',command,...common,'--seconds','PRIVATE_SECONDS'],['-r',shim]);
     assert.equal(r.status,1);assert.match(r.stderr,/CLI_OPTION_NOT_APPLICABLE stage=cli.validate.*field=seconds/);assert.match(r.stderr,/omit --seconds/);
     assert(!r.stderr.includes('PRIVATE'));assert(!r.stdout.includes('BOUNDARY'));assert(!fs.existsSync(path.join(root,'out')));
   }
-  for(const [command,extra,expected] of [['logcat',[],{profile:'logcat',logcatSeconds:2}],['record',[],{profile:'record',recordSeconds:2}],['perf',['--deep','--sensitive','yes'],{profile:'deep',deepSeconds:2}]]){
-    const r=run([command,...common,'--seconds','2',...extra],['-r',shim]);assert.equal(r.status,0,r.stderr);
+  for(const [command,extra,expected] of [['logcat',[],{profile:'logcat',logcatSeconds:2}],['record',[],{profile:'record',recordSeconds:2}],['performance',['--deep','--sensitive','yes'],{profile:'deep',deepSeconds:2}]]){
+    const r=run(['evidence','--profile',command,...common,'--seconds','2',...extra],['-r',shim]);assert.equal(r.status,0,r.stderr);
     assert.deepEqual(JSON.parse(r.stdout.split('\n').find(v=>v.startsWith('BOUNDARY:')).slice(9)),expected);
   }
   const help=run(['--help','all']);assert.equal(help.status,0);
-  for(const line of help.stdout.split('\n').filter(v=>/^  (?:capture|perf |logcat|record)/.test(v))){
-    if(/^  capture|^  perf --serial/.test(line))assert(!line.includes('--seconds'));
+  for(const line of help.stdout.split('\n').filter(v=>v.includes('--seconds'))) {
+    assert.match(line,/--profile (?:record|logcat|performance --deep)/);
   }
-  assert.match(help.stdout,/logcat --serial.*\[--seconds N\]/);assert.match(help.stdout,/record --serial.*\[--seconds N\]/);
+  assert.match(help.stdout,/logcat --target.*\[--seconds N\]/);assert.match(help.stdout,/record --target.*\[--seconds N\]/);
 });
 test('known installation input failures are actionable without disclosing the supplied path',t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'paisley-install-errors-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const dest=path.join(root,'PRIVATE_PARENT','dol-dev-tools-paisley-park');fs.mkdirSync(dest,{recursive:true});fs.writeFileSync(path.join(dest,'sentinel'),'unchanged');
-  const existing=run(['install-skill','--out',dest]);assert.equal(existing.status,1);assert.match(existing.stderr,/SKILL_TARGET_EXISTS stage=install.preflight.*field=out/);assert.match(existing.stderr,/target path that does not exist/);assert(!existing.stderr.includes(root));assert(!existing.stderr.includes('PRIVATE'));
+  const existing=run(['install','--out',dest]);assert.equal(existing.status,1);assert.match(existing.stderr,/SKILL_TARGET_EXISTS stage=install.preflight.*field=out/);assert.match(existing.stderr,/target path that does not exist/);assert(!existing.stderr.includes(root));assert(!existing.stderr.includes('PRIVATE'));
   assert.equal(fs.readFileSync(path.join(dest,'sentinel'),'utf8'),'unchanged');
   const empty=path.join(root,'empty/dol-dev-tools-paisley-park');fs.mkdirSync(empty,{recursive:true});
-  const refused=run(['install-skill','--out',empty]);assert.equal(refused.status,1);assert.match(refused.stderr,/SKILL_TARGET_EXISTS.*target path that does not exist/);assert.deepEqual(fs.readdirSync(empty),[]);
-  const invalid=run(['install-skill','--out',path.join(root,'PRIVATE_WRONG')]);assert.equal(invalid.status,1);assert.match(invalid.stderr,/INVALID_SKILL_TARGET stage=install.preflight.*field=out/);assert.match(invalid.stderr,/target path that does not exist/);assert(!invalid.stderr.includes('PRIVATE'));
+  const refused=run(['install','--out',empty]);assert.equal(refused.status,1);assert.match(refused.stderr,/SKILL_TARGET_EXISTS.*target path that does not exist/);assert.deepEqual(fs.readdirSync(empty),[]);
+  const invalid=run(['install','--out',path.join(root,'PRIVATE_WRONG')]);assert.equal(invalid.status,1);assert.match(invalid.stderr,/INVALID_SKILL_TARGET stage=install.preflight.*field=out/);assert.match(invalid.stderr,/target path that does not exist/);assert(!invalid.stderr.includes('PRIVATE'));
 });
 test('installation success reports file installation without guaranteeing host discovery',t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'paisley-discovery-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
-  const result=run(['install-skill','--out',path.join(root,'dol-dev-tools-paisley-park')]);assert.equal(result.status,0,result.stderr);
+  const result=run(['install','--out',path.join(root,'dol-dev-tools-paisley-park')]);assert.equal(result.status,0,result.stderr);
   assert(!result.stdout.includes('available on the next turn'));assert.match(result.stdout,/Host discovery is not verified/);assert.match(result.stdout,/SKILL_INSTALL.md/);
 });
 test('known timeouts do not claim device failure, cancellation or safe replay',t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'paisley-timeout-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const shim=path.join(root,'timeout.cjs');fs.writeFileSync(shim,`require(${JSON.stringify(require.resolve('../scripts/lib/game-goal.cjs'))}).session=async()=>{throw Object.assign(Error('PRIVATE_TIMEOUT_PATH'),{code:'ETIMEDOUT'})};`);
-  const result=run(['game-session','--goal','PRIVATE_GOAL','--operation','dispatch','--test-environment','yes'],['-r',shim]);
+  const result=run(['play','dispatch','--goal','PRIVATE_GOAL','--test-environment','yes'],['-r',shim]);
   assert.equal(result.status,1);assert.match(result.stderr,/ETIMEDOUT stage=command.timeout/);assert.match(result.stderr,/not proof of device failure/);assert.match(result.stderr,/Do not blindly replay/);assert(!result.stderr.includes('PRIVATE'));
 });
 test('offline version, help and Skill installation do not load Gameplay dependencies',t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'paisley-no-runtime-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const shim=path.join(root,'no-runtime.cjs');
   fs.writeFileSync(shim,`const Module=require('node:module'),original=Module._load;Module._load=function(id,...args){if(id==='xstate'||id==='node:sqlite'||/game-runtime[.]cjs$/.test(id))throw Error('Unexpected Gameplay dependency');return original.call(this,id,...args)};`);
-  for(const args of [['--version'],['--help'],['install-skill','--out',path.join(root,'dol-dev-tools-paisley-park')]]){
+  for(const args of [['--version'],['--help'],['install','--out',path.join(root,'dol-dev-tools-paisley-park')]]){
     const result=run(args,['-r',shim]);assert.equal(result.status,0,result.stderr);
   }
 });
@@ -149,15 +149,15 @@ test('incomplete Skill sources and owned write failures expose fixed recovery ad
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'paisley-install-io-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const sourceShim=path.join(root,'source.cjs');
   fs.writeFileSync(sourceShim,`const fs=require('node:fs'),read=fs.readFileSync;fs.readFileSync=function(file,...args){if(typeof file==='string'&&file.replaceAll('\\\\','/').endsWith('/agents/openai.yaml'))throw Object.assign(Error('PRIVATE_SOURCE_PATH'),{code:'EACCES'});return read.call(this,file,...args)};`);
-  const source=run(['install-skill','--out',path.join(root,'source/dol-dev-tools-paisley-park')],['-r',sourceShim]);
+  const source=run(['install','--out',path.join(root,'source/dol-dev-tools-paisley-park')],['-r',sourceShim]);
   assert.equal(source.status,1);assert.match(source.stderr,/SKILL_SOURCE_INCOMPLETE stage=install.preflight/);assert(!source.stderr.includes('PRIVATE'));assert(!fs.existsSync(path.join(root,'source')));
   const identityShim=path.join(root,'identity.cjs');
   fs.writeFileSync(identityShim,`const fs=require('node:fs'),mkdtemp=fs.mkdtempSync,lstat=fs.lstatSync;let stage;fs.mkdtempSync=function(...args){stage=mkdtemp.apply(this,args);return stage};fs.lstatSync=function(file,...args){if(file===stage)throw Object.assign(Error('PRIVATE_STAGE_PATH'),{code:'EIO'});return lstat.call(this,file,...args)};`);
-  const identityParent=path.join(root,'identity'),identity=run(['install-skill','--out',path.join(identityParent,'dol-dev-tools-paisley-park')],['-r',identityShim]);
+  const identityParent=path.join(root,'identity'),identity=run(['install','--out',path.join(identityParent,'dol-dev-tools-paisley-park')],['-r',identityShim]);
   assert.equal(identity.status,1);assert.match(identity.stderr,/SKILL_INSTALL_INCOMPLETE stage=install.cleanup/);assert(!identity.stderr.includes('PRIVATE'));assert(!identity.stderr.includes(root));
   const retained=fs.readdirSync(identityParent);assert.equal(retained.length,1);assert(retained[0].startsWith('.dol-dev-tools-install-'));assert.deepEqual(fs.readdirSync(path.join(identityParent,retained[0])),[]);
   const writeShim=path.join(root,'write.cjs');fs.writeFileSync(writeShim,`const fs=require('node:fs');fs.writeFileSync=()=>{throw Object.assign(Error('PRIVATE_WRITE_PATH'),{code:'EACCES'})};`);
-  const failed=run(['install-skill','--out',path.join(root,'write/dol-dev-tools-paisley-park')],['-r',writeShim]);
+  const failed=run(['install','--out',path.join(root,'write/dol-dev-tools-paisley-park')],['-r',writeShim]);
   assert.equal(failed.status,1);assert.match(failed.stderr,/SKILL_INSTALL_FAILED stage=install.write/);assert.match(failed.stderr,/retry an unused target/);assert(!failed.stderr.includes('PRIVATE'));assert(!failed.stderr.includes(root));
 });
 
@@ -165,7 +165,7 @@ test('initial PC refusal is actionable while arbitrary startup metadata stays pr
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'paisley-startup-cli-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));const shim=path.join(root,'shim.cjs');
  for(const reason of ['initial-empty-document','PRIVATE_REASON']){
   fs.writeFileSync(shim,`require(${JSON.stringify(require.resolve('../scripts/lib/pc-session.cjs'))}).start=async()=>{throw Object.assign(Error('PRIVATE_RAW'),{code:'PC_DOCUMENT_CHANGED',pcDocumentReason:${JSON.stringify(reason)},url:'PRIVATE_URL'})};`);
-  const result=run(['pc-start'],['-r',shim]);assert.equal(result.status,1);assert.match(result.stderr,/PC_DOCUMENT_CHANGED stage=pc.document/);assert.equal(result.stderr.includes('PRIVATE'),false);
+  const result=run(['host','start'],['-r',shim]);assert.equal(result.status,1);assert.match(result.stderr,/PC_DOCUMENT_CHANGED stage=pc.document/);assert.equal(result.stderr.includes('PRIVATE'),false);
   if(reason==='initial-empty-document'){assert.match(result.stderr,/reason=initial-empty-document/);assert.match(result.stderr,/startup-failure.json/)}else assert.equal(result.stderr.includes('reason='),false);
  }
 });
@@ -173,7 +173,7 @@ test('owned PC cleanup uncertainty exposes a fixed phase and recovery advice wit
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'paisley-cleanup-cli-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  const shim=path.join(root,'shim.cjs');
  fs.writeFileSync(shim,`require(${JSON.stringify(require.resolve('../scripts/lib/pc-session.cjs'))}).start=async()=>{throw Object.assign(new AggregateError([Error('PRIVATE_PRIMARY'),Error('PRIVATE_CLEANUP')],'PRIVATE_MESSAGE',{cause:Error('PRIVATE_CAUSE')}),{code:'PC_CLEANUP_UNCONFIRMED'})};`);
- const result=run(['pc-start','--file','PRIVATE_HTML','--chrome','PRIVATE_CHROME','--port','18784','--mode','headless','--out','PRIVATE_OUT'],['-r',shim]);
+ const result=run(['host','start','--file','PRIVATE_HTML','--chrome','PRIVATE_CHROME','--port','18784','--mode','headless','--out','PRIVATE_OUT'],['-r',shim]);
  assert.equal(result.status,1);assert.match(result.stderr,/PC_CLEANUP_UNCONFIRMED stage=pc.cleanup/);
  assert.match(result.stderr,/Retain/);assert.match(result.stderr,/No automatic cleanup retry/);
  assert.ok(!result.stderr.includes('PRIVATE'));assert.ok(!result.stderr.includes(root));

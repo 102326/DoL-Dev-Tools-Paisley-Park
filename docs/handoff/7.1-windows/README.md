@@ -12,7 +12,7 @@
 
 后续授权已调整：7.1 Skill Intelligence 由 Windows 独立推进，不再等待 Mac。下文“Mac 输入缺口”保留当时的交接事实，只限制未来吸收 Mac 原成果及其原 A/B 对照，不阻塞 Windows 新实施；Windows 新案例和结果不能标成 Mac 已有成果。
 
-Windows 独立阶段的实际评测、未采用长稿的决定和子进程宿主阻塞见 [Skill Intelligence 结果](../../../experiments/skill-intelligence-7.1/RESULTS.md)。下方机器可读记录中的零模型轮次属于此前交接快照，不代表后续实验没有运行。
+Windows 独立阶段的实际评测、未采用长稿的决定和子进程宿主阻塞见 [Skill Intelligence 结果](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/a016978f39a47d7c6bc11f6f70ab537c8cad9022/experiments/skill-intelligence-7.1/RESULTS.md)。下方机器可读记录中的零模型轮次属于此前交接快照，不代表后续实验没有运行。
 
 ## 已同步阶段
 

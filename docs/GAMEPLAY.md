@@ -5,11 +5,11 @@
 已获授权且可恢复的测试副本里，普通探索直接用 Debug。每走一步，读当前选项，按结果决定下一步。遇到对话或随机事件可以换路。无需先为作品写配方、登记地点或创建持久任务。
 
 1. 确认当前版本和测试进度，记下能识别起点的少量状态。比如营业前的游戏时间、当天接单次数和余额。弄清读档会恢复哪些数据。
-2. 用 `game-observe` 读简要状态。需要私有选项和文本时才加 `--gameplay yes`。在[独立 Chrome](PC_RUNTIME.md) 使用同一份有效的 host 文件，在 Android 使用已确认的设备与包。页面重载后先重新绑定。
-3. 在当前页面确认原控件再用 [Action](ACTIONS.md) 或 `pc-action`。重新观察实际状态、报错和返回路径。检查重复结算、异常数字、无法继续及点不到的选项。没有可见选项时先排除截断、遮挡和游戏原有条件。
+2. 用 `play observe` 读简要状态。需要私有选项和文本时才加 `--gameplay yes`。在[独立 Chrome](PC_RUNTIME.md) 使用同一份有效的 host 文件，在 Android 使用已确认的设备与包。页面重载后先重新绑定。
+3. 在当前页面确认原控件再用 [Action](ACTIONS.md)。重新观察实际状态、报错和返回路径。检查重复结算、异常数字、无法继续及点不到的选项。没有可见选项时先排除截断、遮挡和游戏原有条件。
 4. 想试另一条分支，先确认授权内的起点确实恢复，核对存档之外的持久写入。上次操作结果不明时，保留现场与 Unknown，不重复执行。可以继续独立且不受影响的调查。
 
-找不到按钮时，看 `game-observe --gameplay yes` 输出的 `semantic.json` 里的 `gameplay.choices`。例如衣柜的 `Upper` 可能只有点击处理函数，重绘后还会换节点。用 `region` 找它所属的区域，再看 `centerHit.status`。
+找不到按钮时，看 `play observe --gameplay yes` 输出的 `semantic.json` 里的 `gameplay.choices`。例如衣柜的 `Upper` 可能只有点击处理函数，重绘后还会换节点。用 `region` 找它所属的区域，再看 `centerHit.status`。
 
 - `outside-viewport` 表示中心在屏外。滚动后重新观察。`blocked` 时看 `centerHit.by`，例如挡住入口的 `canvas.mainCanvas`。
 - `self`、`descendant` 表示中心命中了自身或子节点，`no-hit` 表示没命中元素。能命中也要另查禁用状态和实际焦点。
@@ -21,13 +21,13 @@
 
 ## 从旧入口迁移
 
-- `game-goal-status` 已并入 `game-session --goal DIR --operation status`。默认仍输出 JSON。
-- 已移除 `game-open-wardrobe` 及其单一场景计划。先观察本次可见的入口，按当前状态选择导航，之后核对原游戏是否真的进入衣柜。穿戴与购买仍走对应 Provider。
-- 撤回的旧街道专用恢复实验只保留在[历史源码](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/381cc56392f4d66b42a196be858a37a518f94edc/scripts/lib/game-native-street-recovery.cts)。它不参与当前协调器，旧未决仍保留。
+- 已有任务先用 `play status --goal DIR` 看原记录。旧的 `--operation` 值现在是 `play` 后的子命令。默认输出 JSON。
+- 旧版固定房间路线已退役。进入目标场景要看当前选项与真实状态，穿戴、购买、存档等操作各自核对原有受审合同。
+- 旧合同下的未决动作保留原证据与原工具。8.1 不会为它们补造新合同回执。
 
 ## 接手时先看什么
 
-在原任务目录对应的工具包中运行 `node scripts/dol-dev.cjs game-session --goal GOAL_DIR --operation status`，把 `GOAL_DIR` 换为原任务目录。8.0 可在末尾加 `--format text` 查看简短中文说明，默认 JSON 保留完整字段。以下文本选项和操作证明均未收入正式 7.2。
+在原任务目录对应的工具包中运行 `node scripts/dol-dev.cjs play status --goal GOAL_DIR`，把 `GOAL_DIR` 换为原任务目录。可在末尾加 `--format text` 查看简短中文说明，默认 JSON 保留完整字段。以下文本选项和操作证明均未收入正式 7.2。
 
 - 本地状态只说明记录。零动作完成可能表示初始条件已经满足。要证明这次确实做过某事，见[项目操作证明](PROJECT_EXPERIMENTS.md#本次操作证明)。
 - 未决数量按目标汇总。核对 JSON 的 `pendingEffects.items`、归属和截断标记。其他会话后来的未决动作不会推翻本次历史结果。另列的旧代次记录按原合同保留。
@@ -38,7 +38,7 @@ Gameplay 私有记录不属于 Generic Schema 1，不自动跨版本恢复或上
 
 ## 什么时候安装 GER 依赖
 
-使用 Node.js 26.0.0 或以上版本。只在 Chrome 里用 `game-observe --gameplay yes` 和 `pc-action` 试玩时，不需要安装 XState。需要运行持久任务时，在当前工具根目录执行 `npm ci --ignore-scripts --no-audit --no-fund`。GER 使用同一套 XState 和 SQLite。命令示例与 Windows 启动器保留 `--experimental-sqlite`。
+使用 Node.js 26.0.0 或以上版本。只在 Chrome 里用 `play observe --gameplay yes` 和 `play action` 试玩时，不需要安装 XState。需要运行持久任务时，在当前工具根目录执行 `npm ci --ignore-scripts --no-audit --no-fund`。GER 使用同一套 XState 和 SQLite。命令示例与 Windows 启动器保留 `--experimental-sqlite`。
 
 ## 预算和原生操作
 
@@ -74,20 +74,20 @@ fragment元数据缺失时，协议会返回该标签页的导航列表，代码
 
 ### Provider/profile维护边界
 
-普通导航优先用现有通用途径。只有现有结果无法证明某项业务时才扩展专用合同。原生开局配置按名称复用同版已审函数，保留独有条目、顺序及原合同摘要。新环境不能用旧身份替代核验。
+普通导航复用已审引擎与历史状态检查。`game-engine-contract.json` 保存需要比对的对象、函数和摘要，仍是受限的版本见证。取消房间表不会让未知引擎自动通过。
 
 | 工作 | 已有入口 | 新能力负责的部分 |
 | --- | --- | --- |
 | 现场/候选发现 | `game-dol-provider` 的 gameplayReader、`game-capabilities` 组合 | 有界领域事实、Goal predicate、候选语义 |
 | 原控件/源码/词法对象绑定 | `game-native-control`、`game-native-navigation.attest`、`game-contract` | 受审原 payload/函数/身份与版本 metadata |
-| 原 Scene transfer | `game-native-generic-landing.review`、`game-native-profile` | 特殊业务接收分支、局部时间/环境条件；普通导航不增加每 Passage handler |
-| 同页业务绑定 | `game-native-business-bindings.bind` | 领域 profile 的函数/closure 列表和独立 Outcome 事实 |
+| 原 Scene transfer | `game-native-generic-landing.reviewNavigation` | 核对接收 Passage 的源码、标签、文档和原生过渡。带活动内容的链接不能当普通导航执行 |
+| 同页业务绑定 | `game-native-business-bindings.bind` | 独立核实领域函数、闭包和业务结果 |
 | 动作/历史/时间/清理 | 共享 Action/CDP、`game-navigation-operation` 及 history/time/render-task 合同 | 审查是否符合已有生命周期；不复制连接/派发/轮询/预算代码 |
 | Outcome 读取与结清 | `game-receipts.recover`、`game-capabilities` 回执路由、共享 Runtime/Ledger | 自己的逐 attempt terminal evidence 和 receipt 校验 |
 
 新增领域 Provider 在 `game-capabilities` 显式接入 Goal/动作/绑定路由；当前不是自动发现插件平台。普通源/profile 变更优先补局部定义和 branch/事实校验；只有现有共享合同无法表达真实行为才增加对应执行/终止合同，并验证它。不要为了代码形式相似合并不同生命周期：同页业务要求 active 身份保持，跨 Passage 要核对新 moment，两者 guard 不能直接互换。
 
-复用 helper 只减少重复实现，不替新业务背书。新合同需要新绑定；旧未决动作仍按旧合同恢复。已有 `game-capabilities` 的领域独立/绑定拒绝检查和 `game-native-profile` 的特殊 payload 不降级为普通导航检查可作为受影响回归入口，不自动重跑所有场景。
+新合同需要新绑定。运行 `tests/navigation-contract.test.cjs` 核对普通导航不会接收活动 payload，旧未决动作仍按原合同处理。
 
 新Goal默认使用本机`LOCALAPPDATA/PaisleyPark/sessions-v2.sqlite`（无LOCALAPPDATA时使用home/PaisleyPark）；测试可显式`--store ABSOLUTE_SQLITE`，该隔离Store不与其它Store共享阻挡。新goal.json是Session链接，status输出当前Decision与预算；旧goal.json只读历史。step可`--resume yes`显式重绑；不重新计算timeout/次数/消费上限。旧`--reconcile`/`--evidence`模型解释解除方式不再支持。原生Provider已接入有限本地prepare；其它Provider缺少准备入口及显式受审本地Outcome reader时，dispatch在创建effect前暂停为`reviewed-action-outcome-unavailable`，零点击，不增加动作次数或派发后观察收费；正常pause清除proposal，需新观察后重新提案。已有已派发但无终止证明的effect仍pending，不能为了继续测试手工删SQLite/清ledger。本地reader是开发代码入口，不是CLI/Proposal可声明的权限；返回空结果仍不能结清effect。
 
@@ -99,11 +99,11 @@ fragment元数据缺失时，协议会返回该标签页的导航列表，代码
 
 环境guard为同步、只读的本地合同：无返回值表示仍符合已审条件，任何返回值或异常表示不符合。它在派发前及原Addon业务Promise结束后分别以`before`/`after`检查；后一次拒绝保留started/unknown，不能签terminal或回退为未派发。跨转换应保持的环境/源身份与接收场景资格分开检查，不重查已离开的旧节点；来源场景不自动获得接收场景资格。实际场景、正常重定向与Goal Predicate仍独立判断。已审guard在同一owned object group内编译并核对源码，作为函数参数传入共享operation，随同其它绑定清理；contract保留源码与传输版本，Action源码上限不变。这不是CLI/Proposal自定义JS入口。
 
-原生导航复用 source epoch、原控件/词法目的地、原共享 Scene transfer 合同；不要求每个普通 Passage 有新 core handler。具体活动和特殊 payload 仍由 Provider 的有限 profile 校验，不能借普通导航合同绕过未审业务。已审原生路径包括首入卧室、厨房/浴室/花园日常活动、普通街道、教学与事件继续、商店和衣柜进出，支持边界由当前源/对象/环境决定。空 payload 允许原 createShadowWrapper 的 literal null 回调，缺失/undefined 仍拒绝。回执证明真实有界 history 新 moment、裁剪规则、五阶段、原 Addon Promise 和原状态；State.turns 饱和后可不变，不能当单调回合编号。当前支持历史末端、2—128 槽和最多 1024 expired 标题；历史回退等分支未审。失败 started 不会因新合同、Goal 真或重启自动结清，旧未知结果见[收口限制](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cf405fdf132468a8ca9dbb8a3a2c7efbf8e874b1/docs/CLOSEOUT_3_0_1.md)。
+导航只为可核验的空 payload 路径证明实际历史推进。原生控件、目标文本或标签在准备与执行间变化都可能使操作失效。`reach-passage` 和原字段谓词可以判断目的地，不承诺存在从任意场景抵达的自动路线。
 
 屏外原生控件可作为scrollEligible候选，仍沿同一web-click执行链。标准act只为当前唯一、安全、非报价且有效祖先可见的屏外节点准备视口；滚动后原节点、场景与钱和时间状态必须保持，并重新满足命中检查。点击guard使用重新核对的完整Scene，准备失败时不点击、不重试。隐藏、禁用、遮挡及歧义Overlay不会因“可滚动”放行。
 
-时间见证由受审本地Provider指定1—59分钟，时长及跨小时接入不是CLI/Proposal可随意附加的执行参数。同小时推进观察原passTime/minutePassed四个call回调；已审同日跨一个小时的分支观察八个回调：先推进到整点、原hourPassed(1)、剩余分钟（可为0），再返回原passTime。两张空Hook表、实际runCallback接收者、raw Time/原词法Time、hourly原函数与其实际statChange方法均须保持源码和身份；原get/set不替换。按原参数及顺序观察，额外小时/日期回调、Promise返回、缺失尾部或恢复冲突不能产生terminal。observer安装/恢复仍共用navigation operation；原状态增量必须等于指定分钟数×60秒，并满足原history、生命周期及Addon尾部。当前跨小时接收只审第一天早上7—11点的有限常规分支，活跃NPC/怀孕等未审分支、午间、跨日及未知第三方时间Hook仍拒绝。本见证不宣称所有页面异步活动静止。一分钟、五分钟刷牙、30分钟寻找种子和首个跨小时40分钟劳动已有真机terminal；完整任务及更多时长状态见审计记录。
+时间推进、劳动、日常活动与事件奖励都不能凭页面切换推断。8.1 没有内置日程或跨小时活动回执。需要调查这些行为时，观察当前测试副本，另外核实原游戏的时间和结果。
 
 ### 宿主 Session 协议
 
@@ -111,11 +111,9 @@ fragment元数据缺失时，协议会返回该标签页的导航列表，代码
 
 原生知识目标可读取受限原集合成员并要求返回，例如`{"kind":"native-knowledge","collection":"plants_known","entry":"daisy","passage":"Bedroom"}`。目前只允许`plants_known`，entry为1—128字符；不接受任意变量路径或写入操作。只返回指定成员是否存在，不导出整份知识集合；原集合缺失、类型错误或超过512项为unavailable。成员存在及返回场景同时成立才满足目标。这证明当前原知识状态，不自动证明曾执行特定寻找动作；实际活动仍需关联原Outcome，接收合同和S2验收也不因新增谓词而完成。
 
-原生日常活动profile另支持已审第一天的Bedroom→大厅（按原daily.homeEvent选择普通事件或已结束分支）、大厅→Bathroom、Bathroom→Bathroom Brush、刷牙场景原继续与Bathroom→Bedroom。随机活动仍由原游戏事件池选择；绑定原widget/function macro、事件池词法函数、RNG与State对象，最后由相同Action、History、时间和生命周期见证结清。宿主选择当前候选并维护临时事件/返回目标，没有新增日常活动控制器。此有限接收合同不证明其它时间、版本或所有活动，也不以hygiene初始为0冒充曾执行清洁活动；真实短路径见[日常活动记录](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cf405fdf132468a8ca9dbb8a3a2c7efbf8e874b1/docs/GOLD_EXPERIENCE_REAUDIT.md#m5准备原生日常活动真实短路径)。
+`native-knowledge` 只读与判断目标，不附带采集路线。
 
-花园/花坛/寻找雏菊也作为native Provider的有限接收能力接入同一链：原生大厅→Garden一分钟、Garden→Garden Flowers空payload、原寻找种子payload更新plants_known并推进30分钟，之后使用原继续/离开/大厅/卧室入口返回。这里只审第一天早上7—11点、空白或仅耕作的三块花圃及既有非空头饰分支；普通40分钟耕作另有有限合同，不是所有耕种或花园事件的支持声明。寻找活动会执行原游戏的特殊物品解锁刷新，相关原函数、词法helper与有限条件函数族按源码和身份核对；采集不调用这些函数，原业务仍由原控件执行。30分钟已有真实terminal，状态Goal由原plants_known成员读取，二者分别证明活动发生与当前知识状态；耕作复用同页navigation operation，在原接收尾部核对已耕空苗圃数量恰好增加1，保留原体能/疲劳副作用并读取原physique目标；已完成的苗圃会呈现种植选择，宿主必须据新Scene重规划，不能复用旧耕作引用。新宿主与完整S2状态见[当前验收](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cf405fdf132468a8ca9dbb8a3a2c7efbf8e874b1/docs/GOLD_EXPERIENCE_REAUDIT.md)。
-
-原生 DoL Gameplay Runtime 是中心；衣物是领域 Provider 和 S1 副作用场景。S2 已以原生劳动、普通导航、连续运行、同 Session 恢复与无旧聊天新宿主证明不依赖 Soft & Wet 私有 Runtime、衣柜 Adapter 或 UI Mod 能力。新的场景/事件/导航/对话/战斗能力继续从原生 Gameplay 设计。
+衣物、存档和项目实验各有独立证明范围。新业务需要对应的授权、可观察结果与未决恢复方法。
 
 原生 Goal 还支持状态条件与可选返回场景，例如：
 
@@ -125,19 +123,19 @@ fragment元数据缺失时，协议会返回该标签页的导航列表，代码
 
 条件为AND，1—8项；field只接受hunger/thirst/tiredness/stress/hygiene/physique/money/timeStamp，op为eq/lte/gte，value为绝对值≤1e12的有限number。数值单位来自当前原游戏，示例不代表当前目标或现场。读取缺失/非数值为unavailable，不能当0；最终满足不证明曾执行某项活动，初始满足可以直接完成，pending effect仍阻止Session完成。消费和期限独立受父预算限制。原生数值Goal的路线进展要求全部条件不退步且至少一项改善，资源取舍可能记未进展；这不是完整振荡检测。只读谓词本身不证明活动发生；S2 由独立原活动 Outcome 与同 Goal 连续路径证明。
 
-首次使用 `game-goal-start` 创建 Session，随后使用 `game-session --goal DIR --operation ... --test-environment yes`。新宿主接管既有任务先对原 DIR 执行 resume，再取新 Request，不再次 start 替代原 Session。提案、派发与恢复共用 Action、Journey 和原账本。S1/S2 的实测结果属于当时的版本。
+首次使用 `play start` 创建 Session，随后使用 `play ... --goal DIR --test-environment yes`。新宿主接管既有任务先对原 DIR 执行 resume，再取新 Request，不再次 start 替代原 Session。提案、派发与恢复共用 Action、Journey 和原账本。S1/S2 的实测结果属于当时的版本。
 
 ```powershell
 # 初次创建；REQ/PROPOSAL/DIR 等路径与设备参数须换成当前目标
-node --experimental-sqlite scripts/dol-dev.cjs game-goal-start --file GOAL_JSON --serial SERIAL --package PACKAGE --out NEW_GOAL_DIR --test-environment yes
-node --experimental-sqlite scripts/dol-dev.cjs game-session --goal GOAL_DIR --operation request --test-environment yes
+node --experimental-sqlite scripts/dol-dev.cjs play start --file GOAL_JSON --target android:SERIAL/PACKAGE --out NEW_GOAL_DIR --test-environment yes
+node --experimental-sqlite scripts/dol-dev.cjs play request --goal GOAL_DIR --test-environment yes
 # 从刚返回的 Request 选择当前完整 ref 和 Decision 版本字段，写入 PROPOSAL_JSON
-node --experimental-sqlite scripts/dol-dev.cjs game-session --goal GOAL_DIR --operation propose --file PROPOSAL_JSON --test-environment yes
+node --experimental-sqlite scripts/dol-dev.cjs play propose --goal GOAL_DIR --file PROPOSAL_JSON --test-environment yes
 # 仅 propose 成功且当前授权/绑定仍有效时派发
-node --experimental-sqlite scripts/dol-dev.cjs game-session --goal GOAL_DIR --operation dispatch --test-environment yes
-node --experimental-sqlite scripts/dol-dev.cjs game-session --goal GOAL_DIR --operation status
+node --experimental-sqlite scripts/dol-dev.cjs play dispatch --goal GOAL_DIR --test-environment yes
+node --experimental-sqlite scripts/dol-dev.cjs play status --goal GOAL_DIR
 # 接管既有 Session：先显式 resume，再用新 Request 决策，不能再次 start 替代它
-node --experimental-sqlite scripts/dol-dev.cjs game-session --goal GOAL_DIR --operation resume --test-environment yes
+node --experimental-sqlite scripts/dol-dev.cjs play resume --goal GOAL_DIR --test-environment yes
 ```
 
 | operation | 行为 |
@@ -161,7 +159,7 @@ node --experimental-sqlite scripts/dol-dev.cjs game-session --goal GOAL_DIR --op
 
 旧 Goal 引用的 Store 缺失、为空、不是普通文件或无法读取其文件信息时，status、step 和 Session 操作会先返回 `SESSION_STORE_UNAVAILABLE`，不让 Runtime 在该路径初始化替代库。保留原 Goal，查找原账本或可核验备份；不换 Store/TargetKey 重放未知动作。此检查不恢复数据，也不是对并发外部删除的原子文件锁；新任务首次创建获准 Store 的行为不变。
 
-`game-session --operation status` 及其它 Session 输出附带只读 `pendingEffects`：scope=target、总 count、truncated，以及最多 32 项 effectId / sessionId / owner / status / actionKind / provider。owner 区分 current-session、other-session 和 unknown；不输出跨 Session 叙事标签、selector、目标绑定、ack 或原状态。actions=0 与 pending=true 可以同时成立，不能因此认定当前购买已派发或购买 Provider 缺失。摘要只解释已有阻挡，不清账、不重放、不改变预算；截断或 unknown 必须保留。旧 Foundation 输出不追加此字段。
+`play status` 及其它 Session 输出附带只读 `pendingEffects`：scope=target、总 count、truncated，以及最多 32 项 effectId / sessionId / owner / status / actionKind / provider。owner 区分 current-session、other-session 和 unknown；不输出跨 Session 叙事标签、selector、目标绑定、ack 或原状态。actions=0 与 pending=true 可以同时成立，不能因此认定当前购买已派发或购买 Provider 缺失。摘要只解释已有阻挡，不清账、不重放、不改变预算；截断或 unknown 必须保留。旧 Foundation 输出不追加此字段。
 
 ### 从本次请求提案
 
@@ -197,13 +195,13 @@ epoch必须来自当前Request，示例12不是现场值。省略cognition保留
 {"name":"buy-new-black-head","mode":"gameplay","goal":{"kind":"purchase-and-equip","slot":"head","colour":"black","passage":"Bedroom"},"budget":{"timeoutMs":900000,"maxActions":48,"maxObservations":144,"maxReplans":96,"maxSpend":100000}}
 ```
 
-用 `game-observe --shop yes` 查看原始报价和库存。调整虚拟余额、准备库存仅限单独获准的实验条件，准备完成后重新读取基线。价格为零时也要核验报价、库存与原生结果。
+用 `play observe --shop yes` 查看原始报价和库存。调整虚拟余额、准备库存仅限单独获准的实验条件，准备完成后重新读取基线。价格为零时也要核验报价、库存与原生结果。
 
 用户只给条件和父预算，不能把选品、报价或基线塞进这个Goal。当前只针对已审简单hairpin/beanie：原商店Scene生成完整variant/报价/原金额及库存、穿戴基线；同variant原有总数必须为0，避免虚构物品实例ID。Host只能引用候选，prepare持久化该quote并在实际guard重查。商业终止合同的原实际扣款和数量增量作为独立`evidence`随effect结清；quote、ack、最终“穿了黑衣服”均不能替代购买见证。累计消费来自已结清账本，第二次购买在事务内拒绝，权威not-occurred才允许重新选购。
 
 新Request的`outcomes`保留本Session已结清attempt、实际消费和受审见证，供无旧聊天的新宿主理解。最终判真发生在同一observe事务结清之后：原条件、完整选中variant、原库存/穿戴总数1、返回地点、页内context连续性和父预算都须成立。原库存计数独立于可装备候选筛选；截断或未知不是0。`view.proof.satisfied`为这个组合判据，原页内reader只提供条件事实。购买后不提供load-save动作；更换页内context或已检测的时间回退不能把旧见证拼接为新游戏状态证明。同页外部载档/未经跟踪的状态替换尚无连续性合同，不能据旧见证继续验收。
 
-**S1 同 Goal 真实闭环已验证。** 原 `dol-shop` 支持受审的 `buy-one`、零成本 `browse` 与 `return-menu`。browse 使用当前候选的 `{type:"dol-shop",operation:"browse",selector:CURRENT_SELECTOR}`，覆盖原头饰分类与简单物品；return 使用 `{type:"dol-shop",operation:"return-menu"}`，每次只退出一个当前菜单层。二者保持钱、库存、穿戴、原 history/time/turns 不变；购买仍为独立报价/终止合同，不能包装为 menu。原生当前默认完整 variant 可直接购买，未审颜色/数量修改不自动支持。候选不足或源不匹配时拒绝准备，不通过直接写变量补齐。具体 S1/S2 结果与旧未决失败见[收口](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cf405fdf132468a8ca9dbb8a3a2c7efbf8e874b1/docs/CLOSEOUT_3_0_1.md)。
+**历史 S1 验证仅代表原工具、原绑定及原测试版本。** 原 `dol-shop` 支持受审的 `buy-one`、零成本 `browse` 与 `return-menu`。browse 使用当前候选的 `{type:"dol-shop",operation:"browse",selector:CURRENT_SELECTOR}`，覆盖原头饰分类与简单物品；return 使用 `{type:"dol-shop",operation:"return-menu"}`，每次只退出一个当前菜单层。二者保持钱、库存、穿戴、原 history/time/turns 不变；购买仍为独立报价/终止合同，不能包装为 menu。原生当前默认完整 variant 可直接购买，未审颜色/数量修改不自动支持。候选不足或源不匹配时拒绝准备，不通过直接写变量补齐。具体 S1/S2 结果与旧未决失败见[收口](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cf405fdf132468a8ca9dbb8a3a2c7efbf8e874b1/docs/CLOSEOUT_3_0_1.md)。
 
 Combat 当前接入受审原 radiobutton 的字符串选择（leftaction/rightaction/feetaction/mouthaction）。实际原 change handler 执行，验证选择值、其它原变量与历史/时间/金钱稳定；该回执只证明选择，后续原 turn/导航须另有 Outcome。不支持任意表单、所有战斗分支或胜利断言。普通场景仍共享导航合同，具体业务由 Provider 审查。
 

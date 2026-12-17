@@ -5,7 +5,7 @@ import type integration from './integration.cjs';
 import type diagnostics from './diagnostics.cjs';
 declare namespace evidenceAPI {
  type StepStatus='completed'|'failed'|'skipped'|'unsupported';
- interface Options extends execution.Options {out:string;windowMs:number;profile?:string;css?:boolean;environment?:boolean;observerInstrumentation?:boolean;inspectors?:string[];webPerformance?:boolean;storage?:boolean;processes?:boolean;lifecycle?:boolean;layout?:boolean;allowHelper?:boolean;samples?:number;intervalMs?:number;seriesWebview?:boolean;logcatSeconds?:number;recordSeconds?:number;deepSeconds?:number;bugreport?:boolean;sensitive?:boolean;repro?:string}
+ interface Options extends execution.Options {out:string;windowMs:number;profile?:string;only?:string[];css?:boolean;environment?:boolean;observerInstrumentation?:boolean;inspectors?:string[];webPerformance?:boolean;storage?:boolean;processes?:boolean;lifecycle?:boolean;layout?:boolean;allowHelper?:boolean;samples?:number;intervalMs?:number;seriesWebview?:boolean;logcatSeconds?:number;recordSeconds?:number;deepSeconds?:number;bugreport?:boolean;sensitive?:boolean;repro?:string}
  interface Context extends collectorsType.Context {options:execution.Options;output?:string;ensureWebview?:execution.Context['ensureWebview'];pause?:execution.Context['pause'];finish?:execution.Context['finish'];runHeavy?:unknown;deviceCaptureCleanupWarning?:boolean;[key:string]:unknown}
  type Collector=(ctx:Context)=>Promise<unknown>;
  interface Methods {device:Collector;app:Collector;screenshot:Collector;gfx:Collector;mem:Collector;forward:Collector;removeForward:Collector;cdp:Collector;consoleSummary:Collector;networkSummary:Collector;webview:Collector;versions:Collector;dom:Collector;css:Collector;environment:Collector;provider:Collector;perfetto:Collector;bugreport:Collector;logcat:Collector;record:Collector;timeline:Collector;performanceSeries:Collector;integration:(ctx:Context,path:string)=>Promise<integration.Result>}
@@ -28,6 +28,7 @@ const {redact}:typeof import('./privacy.cjs')=require('./privacy.cjs');
 const { version } = require('../../package.json');
 const {reproduction}:typeof import('./support.cjs')=require('./support.cjs');
 const profiles:Record<string,string[]> = {
+  snapshot: ['device','app'],
   evidence: ['device','app','screenshot','gfxinfo','meminfo','transport','cdp','console','network','webview','versions','dom-contract'],
   capture: ['device','app','screenshot'], perf: ['device','app','gfxinfo','meminfo'],
   logcat: ['device','app','logcat'], record: ['device','app','record'],
@@ -45,7 +46,7 @@ function validate(options:evidenceAPI.Options) {
   if (!options.out) throw new Error('Provide a new --out directory');
   if (options.scope !== undefined && (typeof options.scope !== 'string' || !options.scope.trim() || options.scope.length > 256)) throw new Error('Invalid --scope');
   if (!Number.isInteger(options.windowMs) || options.windowMs < 0 || options.windowMs > 10000) throw new Error('--window-ms must be 0..10000');
-  if (options.profile && !profiles[options.profile]) throw new Error('Unknown collection profile');
+  if (options.profile && !Object.hasOwn(profiles,options.profile)) throw new Error('Unknown collection profile');
   if (options.css && !options.scope) throw new Error('CSS capture requires --scope');
   if (options.timelineMs !== undefined && (!options.scope || !Number.isInteger(options.timelineMs) || options.timelineMs < 1 || options.timelineMs > 10000)) throw new Error('Timeline requires scope and 1..10000 ms');
   if (options.observerInstrumentation !== undefined && (typeof options.observerInstrumentation !== 'boolean' || options.observerInstrumentation && options.timelineMs === undefined)) throw new Error('Observer instrumentation requires timeline');
@@ -71,8 +72,20 @@ async function evidence(options:evidenceAPI.Options, overrides:evidenceAPI.Overr
   if (options.host === 'chrome') options = { ...options, chromeRecord: (require('./host-options.cjs') as typeof import('./host-options.cjs')).chrome(options) };
   const repro = options.repro ? reproduction(options.repro) : null;
   const chrome = options.host === 'chrome';
-  const chromeProfiles:Record<string,string[]> = { evidence: ['screenshot','console','network','dom-contract'], capture: ['screenshot'], perf: ['web-performance'], environment: ['environment'] };
+  const chromeProfiles:Record<string,string[]> = { snapshot: [], evidence: ['screenshot','console','network','dom-contract'], capture: ['screenshot'], perf: ['web-performance'], environment: ['environment'] };
   const selected = new Set((chrome && chromeProfiles[options.profile || 'evidence']) || profiles[options.profile || 'evidence']);
+  if (options.profile==='snapshot') {
+    const names:Record<string,string>={dom:'dom-contract',css:'css-contract',storage:'storage',env:'environment',lifecycle:'app-lifecycle'};
+    const only=options.only;
+    if(!Array.isArray(only)||!only.length||new Set(only).size!==only.length||
+      only.some(k=>!Object.hasOwn(names,k)||chrome&&k==='lifecycle'||['dom','css'].includes(k)&&!options.scope))
+      throw Object.assign(Error('Invalid snapshot selection'),{code:'INVALID_SELECTION'});
+    if(!chrome&&only.some(k=>k!=='lifecycle')){
+      selected.add('transport');selected.add('cdp');
+      if(only.includes('env')){selected.add('provider');selected.add('webview');selected.add('versions')}
+    }
+    for(const key of only)selected.add(names[key]);
+  }
   if (options.logcatSeconds !== undefined) selected.add('logcat');
   if (options.recordSeconds !== undefined) selected.add('record');
   if (options.deepSeconds !== undefined) selected.add('perfetto');

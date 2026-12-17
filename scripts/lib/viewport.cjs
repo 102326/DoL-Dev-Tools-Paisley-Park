@@ -1,4 +1,4 @@
-// Generated from viewport.cts by TypeScript 6.0.2; source-lf-sha256=a41ec05dac1cfbd1415c5425695ed8e603565519aff57d19914fb7839f930462
+// Generated from viewport.cts by TypeScript 6.0.2; source-lf-sha256=29cb9c260ada22d951268fe9c8d9d48c9767756bc47c71c0d7d9c2b2f73b4c27
 "use strict";
 const fs = require('node:fs'), path = require('node:path'), { createHash, randomUUID } = require('node:crypto');
 const { connect } = require('./cdp.cjs'), dom = require('./dom.cjs'), css = require('./css.cjs');
@@ -22,11 +22,11 @@ function viewport(raw) { const v = raw; if (!v || [v.width, v.height, v.devicePi
     throw Error('Viewport unavailable'); return { width: v.width, height: v.height, devicePixelRatio: v.devicePixelRatio }; }
 async function run(options, loaded, overrides = {}) {
     const plan = validate(loaded.plan);
-    if (!options.out || typeof loaded.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(loaded.sha256) || !options.plan && (!options.endpoint || options.testEnvironment !== true || options.exclusiveMetrics !== true))
+    if (!options.out || typeof loaded.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(loaded.sha256) || !options.plan && (!options.endpoint && !overrides.bound || options.testEnvironment !== true || options.exclusiveMetrics !== true))
         throw Error('Explicit test target and exclusive neutral metrics required');
     const output = path.resolve(options.out);
     fs.mkdirSync(output);
-    const report = { schemaVersion: 1, incidentId: randomUUID(), source: 'CDP viewport matrix', planSha256: loaded.sha256, captureStart: new Date().toISOString(), status: 'failed', scopeHash: hash(plan.scope), profiles: [], cleanup: [], baseline: 'caller declares no existing device metrics override', deviceEquivalence: 'not inferred; browser metrics only', appAssociation: 'caller-selected endpoint; unverified', automaticCompatibilityVerdict: 'not-inferred' };
+    const report = { schemaVersion: 1, incidentId: randomUUID(), source: 'CDP viewport matrix', planSha256: loaded.sha256, captureStart: new Date().toISOString(), status: 'failed', scopeHash: hash(plan.scope), profiles: [], cleanup: [], baseline: 'caller declares no existing device metrics override', deviceEquivalence: 'not inferred; browser metrics only', appAssociation: overrides.bound ? 'bound document' : 'caller-selected endpoint; unverified', automaticCompatibilityVerdict: 'not-inferred' };
     const save = () => { fs.writeFileSync(path.join(output, 'manifest.pending'), JSON.stringify(report, null, 2), { flag: 'wx' }); fs.renameSync(path.join(output, 'manifest.pending'), path.join(output, 'manifest.json')); };
     save();
     const json = (name, source, data) => { const raw = JSON.stringify({ schemaVersion: 1, incidentId: report.incidentId, capturedAt: new Date().toISOString(), source, data: redact(data) }, null, 2); fs.writeFileSync(path.join(output, name), raw, { flag: 'wx' }); return { filename: name, sha256: hash(raw) }; };
@@ -40,7 +40,7 @@ async function run(options, loaded, overrides = {}) {
     let client, dispatched = false;
     const probe = '({width:innerWidth,height:innerHeight,devicePixelRatio})';
     try {
-        client = await (overrides.connect || connect)(options.endpoint, 1500, () => { }, options.targetId || null);
+        client = overrides.bound ? { send: overrides.bound.send.bind(overrides.bound), evaluate: overrides.bound.evaluate.bind(overrides.bound), close() { } } : await (overrides.connect || connect)(options.endpoint, 1500, () => { }, options.targetId || null);
         report.originalObservedViewport = viewport(await client.evaluate(probe));
         save();
         for (const p of plan.profiles) {

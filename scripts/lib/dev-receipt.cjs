@@ -264,7 +264,7 @@ async function advance(command, args) {
   const manifest = JSON.parse(manifestBytes.toString('utf8'));
   required(['observed', 'dispatch-acknowledged'].includes(manifest.status) && !manifest.failure && manifest.identity?.document
     && targetIdentity({ ...host.target, ...manifest.identity }).documentSha256 === host.documentSha256
-    && Date.parse(manifest.capturedAt) >= Date.parse(load.at), 'BEHAVIOR_EVIDENCE_STALE', 'evidence', 'Capture a new successful pc-observe or pc-action on the verified document.');
+    && Date.parse(manifest.capturedAt) >= Date.parse(load.at), 'BEHAVIOR_EVIDENCE_STALE', 'evidence', 'Capture a new successful snapshot --only page or play action on the verified document.');
   const probe = readBytes(args.probe, 32768);
   const observation = readBytes(path.join(args.evidence, 'state-after.json'), 65536);
   const observationHash = digest(observation);
@@ -288,20 +288,24 @@ function verificationNext(source, next) {
 
 async function main(argvInput) {
   const [command, ...argv] = argvInput;
-  if (!command || command === '--help') {
-    console.log('Wonder of U research CLI for authorized builds and isolated local Chrome targets');
+  if (!command || command === '--help' || (Object.hasOwn(commands, command) && argv.length === 1 && argv[0] === '--help')) {
+    required(!argv.length || command !== '--help', 'RECEIPT_USAGE', 'command', 'Use project --help.');
+    console.log('Gold Experience project for authorized builds and isolated local Chrome targets');
     for (const [name, fields] of Object.entries(commands)) {
       const option = field => `--${field} ${field === 'format' ? 'json|text' : field === 'step' ? 'STEP_FROM_RESUME' : field === 'script-path' ? 'OWNED_URL_PATH' : 'ABS_PATH'}`;
-      console.log(`  ${name} ${[...fields.map(option), ...(optional[name] ?? []).map(field => `[${option(field)}]`)].join(' ')}`);
+      console.log(`  project ${name} ${[...fields.map(option), ...(optional[name] ?? []).map(field => `[${option(field)}]`)].join(' ')}`);
     }
-    console.log('Start in the receipt directory: resume --receipt . (read-only). Continue only with the step suggested by resume.');
+    console.log('Start in the receipt directory: project resume --receipt . (read-only). Continue only with the step suggested by resume.');
     console.log('Verify operations exit 2 for drift, mismatch, or incomplete comparisons. Status is historical. See docs/DEV_RECEIPT.md.');
     return;
   }
-  required(Object.hasOwn(commands, command), 'RECEIPT_USAGE', 'command', 'Use --help for the research CLI.');
+  required(Object.hasOwn(commands, command), 'RECEIPT_USAGE', 'command', 'Use --help for the project commands.');
   const fields = commands[command];
   let values;
-  try { ({ values } = parseArgs({ args: argv, options: Object.fromEntries([...fields, ...(optional[command] ?? [])].map(k => [k, { type: 'string' }])) })); }
+  try {
+    const flags = argv.filter(token => token.startsWith('--')).map(token => token.split('=')[0]);
+    if (flags.length !== new Set(flags).size) throw failure('RECEIPT_USAGE', 'options', 'Supply each option once.');
+    ({ values } = parseArgs({ args: argv, options: Object.fromEntries([...fields, ...(optional[command] ?? [])].map(k => [k, { type: 'string' }])) })); }
   catch { throw failure('RECEIPT_USAGE', 'options', 'Supply the exact fields listed in --help.'); }
   if (values.receipt === '.') values.receipt = path.resolve('.');
   required(values.format === undefined || ['json','text'].includes(values.format), 'RECEIPT_USAGE', 'format', 'Use --format text or --format json.');

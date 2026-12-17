@@ -5,7 +5,7 @@
 ## 使用
 
 ```powershell
-node scripts/dol-dev.cjs evidence --serial DEVICE_SERIAL --package YOUR.APP.PACKAGE --out artifacts/example-001 --scope '#passages' --integration-file integrations/examples/dom-summary.cjs
+node scripts/dol-dev.cjs evidence --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/example-001 --scope '#passages' --integration-file integrations/examples/dom-summary.cjs
 ```
 
 `--integration-file` 接受一个已审阅的本地模块；相对路径相对于调用者当前目录。可同时给 `--integration soft-and-wet`，分别记录两个结果；同一选项不接受重复。没有这些选项时不导入任何集成模块。
@@ -57,11 +57,11 @@ DOL_TEST_CHROME=/ABS/INSTALLED_CHROME node tests/integration-document.browser.cj
 
 ## Chrome 原文档绑定
 
-当前研发分支的标准Evidence入口支持 `--host chrome --host-file OWNED_RECORD --integration-file REVIEWED_LOCAL.cjs`，内置`--integration`选项也走同一入口。模块接口仍为Contract 1；只接受用户已经审查的本地代码，不自动安装或注入其它项目。
+当前研发分支的标准Evidence入口支持 `--target chrome:OWNED_RECORD --integration-file REVIEWED_LOCAL.cjs`，内置`--integration`选项也走同一入口。模块接口仍为Contract 1；只接受用户已经审查的本地代码，不自动安装或注入其它项目。
 
 Chrome worker用同一份owned record创建临时`ChromeHost`连接，固定原Profile、browser、target、frame、loader、完整URL和uniqueContext。每次evaluate受现有绑定检查约束，detect结束及redact完成后再次核对。主Evidence连接在worker前后也检查其原绑定，保留其已记录的失效事件；即使hash/history往返后当前URL恢复，也不能靠新连接复活失效合同。结果归属manifest.target中的原文档身份；这仍是顺序采样，不是跨探针原子快照。
 
-已知原绑定检查失败为`integration-document-failed`，只保存失败摘要，不保存混合文档的成功正文。若导航与CDP错误竞争，也可能按实际失败钩子记录`integration-detect-failed`/`integration-collect-failed`；这些失败均不发布成功数据，不能仅从错误类别推断根因。新文档需显式`pc-bind`后发起新采集，不自动换页、重连或重试。
+已知原绑定检查失败为`integration-document-failed`，只保存失败摘要，不保存混合文档的成功正文。若导航与CDP错误竞争，也可能按实际失败钩子记录`integration-detect-failed`/`integration-collect-failed`；这些失败均不发布成功数据，不能仅从错误类别推断根因。新文档需显式`host bind`后发起新采集，不自动换页、重连或重试。
 
 10秒总时限包含主连接检查；超时返回可选失败。迟到的前检查不会再启动worker，后检查未完成不能先发布成功。终止worker不保证取消已提交页面求值，也不回滚副作用；本接口只用于已审查的只读诊断，不能代替受保护GER派发。
 

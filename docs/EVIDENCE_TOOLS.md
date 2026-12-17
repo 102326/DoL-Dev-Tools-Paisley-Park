@@ -5,16 +5,16 @@
 下例的三项基线要求原采集同时包含 DOM、CSS 和环境信息。使用 `evidence` 时在目标和输出参数后加 `--scope '#passages' --css yes --environment yes`，按页面替换选择器。如果已有记录只有 DOM，将 `--snapshots` 改成 `dom-contract`。
 
 ```powershell
-node scripts/dol-dev.cjs evidence-compare --before artifacts/before --after artifacts/after --out artifacts/compare
-node scripts/dol-dev.cjs issue-report --from artifacts/after --out artifacts/issue
-node scripts/dol-dev.cjs issue-report --from artifacts/support-001 --out artifacts/support-issue
-node scripts/dol-dev.cjs known-good --from artifacts/after --out artifacts/reference --label checked-control --snapshots dom-contract,css-contract,environment
-node scripts/dol-dev.cjs evidence-compare --before artifacts/reference --after artifacts/later --out artifacts/reference-diff
+node scripts/dol-dev.cjs diff artifacts/before artifacts/after --out artifacts/compare
+node scripts/dol-dev.cjs evidence report --from artifacts/after --out artifacts/issue
+node scripts/dol-dev.cjs evidence report --from artifacts/support-001 --out artifacts/support-issue
+node scripts/dol-dev.cjs evidence reference --from artifacts/after --out artifacts/reference --label checked-control --snapshots dom-contract,css-contract,environment
+node scripts/dol-dev.cjs diff artifacts/reference artifacts/later --out artifacts/reference-diff
 ```
 
-比较目录中的结构化结果是`compare.json`；Issue Report目录保存`report.json`与`report.md`。
+比较 JSON 文件时选择两个同类的快照文件，输出目录含 `diff.json`。比较两个 PNG 时使用可选的 Python 和 Pillow。比较目录中的结构化结果是`compare.json`；Issue Report目录保存`report.json`与`report.md`。
 
-8.0 的 `evidence-compare` 会列出实际可比项。基线要求的快照缺失或无法比较时，该项为 `unknown`，整体为 `partial`，退出码 1。例如 `css-contract (missing-after)` 表示后一次没有该快照。选定基线以外的额外采集不要求补齐。仅比较文件时仍可 `complete`，但 `Comparable checks: 0` 表示没有完成任何内容检查，不能据此判断样式没变。正式 7.2 用户请直接核对 `comparisons` 是否含所需项目及其状态。
+8.1 的 `diff` 会列出实际可比项。基线要求的快照缺失或无法比较时，该项为 `unknown`，整体为 `partial`，退出码 1。例如 `css-contract (missing-after)` 表示后一次没有该快照。选定基线以外的额外采集不要求补齐。仅比较文件时仍可 `complete`，但 `Comparable checks: 0` 表示没有完成任何内容检查，不能据此判断样式没变。正式 7.2 用户请直接核对 `comparisons` 是否含所需项目及其状态。
 
 Evidence的顶层manifest由采集核心维护。版本观察只投影`gameVersion`、`gameVersionSources`与`loaderVersion`，不能替换incidentId、schemaVersion、steps或privacy等字段。完整脱敏版本观察仍保留在原`versions.json`制品中；自定义collector的其它版本元数据应从该制品读取，不能依赖旧的任意顶层合并。版本观察和采集状态都不代表游戏功能验收。Optional Integration描述仅投影标准`name`、`version`、`supportedApiVersion`与`capabilities`；索引和状态由核心维护，自定义解释内容应放入经脱敏的data制品。
 
@@ -31,7 +31,7 @@ Known Good 是调用者选定的本地参考候选，不是工具证明的业务
 基线重新分配 incidentId，保存 originIncidentId、来源采集时间和新 SHA；仅投影所选快照，ID/class/data、style字符串和部分环境身份字段做哈希，不保留任意扩展正文。Compare 对普通输入应用同一投影；须用该命令的 reference-aware 路径比较。哈希可关联，不代表匿名化。新目录独占创建，失败保留制品和 partial manifest；不覆盖旧基线、不自动替换、不重复哈希已有参考。
 ## 时间对齐
 
-`evidence-timeline --from EVIDENCE_OR_JOURNEY_DIR --out NEW_DIR`离线校验现有manifest/制品SHA与incident，投影采集/动作区间、短时Event/Mutation/Error/Observer/Long Task、Console/Network时间和性能采样时刻。最多1000项；不输出正文、selector、私有URL、原始错误或任意业务字段。
+`evidence timeline --from EVIDENCE_OR_JOURNEY_DIR --out NEW_DIR`离线校验现有manifest/制品SHA与incident，投影采集/动作区间、短时Event/Mutation/Error/Observer/Long Task、Console/Network时间和性能采样时刻。最多1000项；不输出正文、selector、私有URL、原始错误或任意业务字段。
 
 hostOrigin使用主机captureStart。Target事件只能在自身时间锚点与Android clockOffsetMs可用时估计映射，保留clockUncertaintyMs；缺锚点进入unmapped、状态partial，不用结束时capturedAt倒推出虚假的精确事件时间。旧Timeline未记录targetStartUnixMs的窗口不能补造锚点；新窗口记录performance.timeOrigin+performance.now，仍是目标时钟估计。原生gfxinfo帧纳秒与系统trace未重建到此轴，累计帧/jank只是采样观察，不当作瞬时事件。
 
@@ -44,8 +44,8 @@ hostOrigin使用主机captureStart。Target事件只能在自身时间锚点与A
 
 从 5.0 主 Skill 迁入的任务专属执行提示；从对应任务路由按需阅读，不是普通 Debug 的额外前置流程。
 
-For an ordinary user's issue, project a local Evidence Bundle using `support`; screenshot is excluded unless explicitly selected. Check the resulting files before sharing. Do not upload them or create an Issue without authorization.
-`issue-report --from` accepts Evidence or projected Support directories. A Support report does not verify the original artifacts; its projection time is not the original capture time. See [EVIDENCE_TOOLS](EVIDENCE_TOOLS.md).
+For an ordinary user's issue, project a local Evidence Bundle using `evidence share`; screenshot is excluded unless explicitly selected. Check the resulting files before sharing. Do not upload them or create an Issue without authorization.
+`evidence report --from` accepts Evidence or projected Support directories. A Support report does not verify the original artifacts; its projection time is not the original capture time. See [EVIDENCE_TOOLS](EVIDENCE_TOOLS.md).
 
 - A direct probe is the cheaper sufficient path: keep a small local record of the verified target, source/tool, host observation time, stage (before/action/after), relevant result and action dispatch/outcome if applicable. Preserve failures and unknowns, distinguish observation from interpretation, and omit unnecessary text, HTML, input values and game state. Existing project records are sufficient; this is not a new schema or collector, and it does not require copying raw output into Evidence/Support or adding an Integration.
 
@@ -61,8 +61,8 @@ For an ordinary user's issue, project a local Evidence Bundle using `support`; s
 
 ## Chrome 标准 Evidence
 
-Chrome 的标准 Evidence 复用同一 manifest、制品摘要和 complete/partial/failed 规则，要求 `--host chrome` 与已绑定文档的 owned `--host-file`，不接受 Android 目标参数。默认 `evidence` 采集截图、Console、Network 和有 scope 时的 DOM；`capture` 采集截图，`environment` 采集 Chrome 环境，`perf` 采集 Web 性能。`--css yes` 需要 scope，`--storage yes`、`--environment yes`、`--web-performance yes` 可明确加入对应采集。Console/Network 使用同一接收窗口，可能包含 CDP 缓存事件。Chrome 支持的八类为截图、DOM、CSS、Console、Network、Storage、Environment 和 Web 性能。
+Chrome 的标准 Evidence 复用同一 manifest、制品摘要和 complete/partial/failed 规则，要求 `--target chrome:HOST_JSON` 和已绑定的文档，不接受 Android 目标参数。默认 `evidence` 采集截图、Console、Network 和有 scope 时的 DOM；`evidence --profile capture` 采集截图，`snapshot --only env` 采集 Chrome 环境，`evidence --profile performance` 采集 Web 性能。`--css yes` 需要 scope，`--storage yes`、`--environment yes`、`--web-performance yes` 可明确加入对应采集。Console/Network 使用同一接收窗口，可能包含 CDP 缓存事件。Chrome 支持的八类为截图、DOM、CSS、Console、Network、Storage、Environment 和 Web 性能。
 
 显式请求当前 Chrome host 不支持的采集项会记录 unsupported；有成功的非 Integration 制品时为 partial，没有成功采集时为 failed。已审查的可选 Integration 可在 worker 中复用原 Chrome 文档绑定；主连接前后检查与worker探针都拒绝失效身份，失败不降低通用采集完整性。具体模块仍须实际 detect，不能由入口支持推导某个Mod已支持。目标或文档身份变化后不自动重连，保留已采集制品并关闭本次连接。详见 [Integration 文档绑定](INTEGRATIONS.md#chrome-原文档绑定)。截图、复现和本地制品仍需隐私审阅，不自动上传。
 
-离线 Compare、Known Good 和 environment-diff 支持现有 Chrome Environment 格式，复用 runtime 合同，同时保留 Chrome browser 元数据，不构造 Android 字段。只有同 host 环境可比较；跨 Chrome/Android 的 Evidence 比较为 unknown，environment-diff 直接拒绝。Mods 未报告、截断或存在未读取项时，环境比较为 unknown，不能用于 Known Good；完整参考中 Mod 名称仍经过哈希。其他离线消费者对 Chrome 输入的覆盖尚未全面验证。
+离线 Compare、Known Good 和 diff 支持现有 Chrome Environment 格式，复用 runtime 合同，同时保留 Chrome browser 元数据，不构造 Android 字段。只有同 host 环境可比较；跨 Chrome/Android 的 Evidence 比较为 unknown，diff 直接拒绝。Mods 未报告、截断或存在未读取项时，环境比较为 unknown，不能用于 Known Good；完整参考中 Mod 名称仍经过哈希。其他离线消费者对 Chrome 输入的覆盖尚未全面验证。

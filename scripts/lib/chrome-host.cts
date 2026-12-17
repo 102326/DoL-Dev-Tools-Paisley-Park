@@ -24,18 +24,22 @@ const failure=(code:string)=>Object.assign(Error(code),{code});
 // selection, automatic retarget, navigation adoption or dispatched-action retry.
 class ChromeHost {
  declare target:targetTypes.Chrome;
+ declare allowMetrics:boolean;
+ declare operationTimeoutMs:number;
  declare assertActive:()=>void; declare timeoutMs:number; declare capture:Capture;
  declare contexts:Map<unknown,Record<string,unknown>>; declare client:cdp.Client|null;
  declare binding:Readonly<targetTypes.Document>|null; declare invalid?:boolean;
  declare objects:Map<unknown,unknown>; declare releasedObjects:Set<unknown>; declare groups:Set<string>;
  declare globalGroup:string; declare globalId:unknown;
 
- constructor(target:targetTypes.Chrome,{timeoutMs=5000,binding=null,assertActive=()=>{}}:{timeoutMs?:number;binding?:targetTypes.Document|null;assertActive?:()=>void}={}){
+ constructor(target:targetTypes.Chrome,{timeoutMs=5000,binding=null,assertActive=()=>{},allowMetrics=false,operationTimeoutMs=timeoutMs}:{timeoutMs?:number;operationTimeoutMs?:number;allowMetrics?:boolean;binding?:targetTypes.Document|null;assertActive?:()=>void}={}){
   this.target=validateTarget(target) as targetTypes.Chrome;binding??=target.document??null;
   if(target.host!=='chrome'||!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>10000)throw Error('Chrome host identity required');
   if(binding&&(!(['frameId','loaderId','url','uniqueContextId'] as const).every(k=>typeof binding[k]==='string'&&binding[k].length>0)||Object.keys(binding).length!==4||new URL(binding.url).origin!==target.origin))throw Error('Invalid immutable Chrome document');
   if(typeof assertActive!=='function')throw Error('Invalid lifecycle guard');
-  this.assertActive=assertActive;this.timeoutMs=timeoutMs;this.capture=events();this.contexts=new Map();this.client=null;this.binding=binding?Object.freeze({...binding}):null;
+  if(!Number.isInteger(operationTimeoutMs)||operationTimeoutMs<1||operationTimeoutMs>40000)throw Error('Invalid CDP observation timeout');
+  this.operationTimeoutMs=operationTimeoutMs;
+  this.allowMetrics=allowMetrics;this.assertActive=assertActive;this.timeoutMs=timeoutMs;this.capture=events();this.contexts=new Map();this.client=null;this.binding=binding?Object.freeze({...binding}):null;
   this.objects=new Map();this.releasedObjects=new Set();this.groups=new Set();this.globalGroup='paisley-bound-'+randomUUID();
  }
  async verifyBrowser(){
@@ -66,7 +70,7 @@ class ChromeHost {
   const pageSocket=new URL(pages[0].webSocketDebuggerUrl);
   if(pageSocket.host!==new URL(this.target.endpoint).host||pageSocket.pathname!=='/devtools/page/'+this.target.targetId)throw Error('Chrome page socket mismatch');
   this.contexts.clear();
-  const client=await connect(this.target.endpoint,this.timeoutMs,(m,p)=>this.onEvent(m,p),this.target.targetId);
+  const client=await connect(this.target.endpoint,this.operationTimeoutMs,(m,p)=>this.onEvent(m,p),this.target.targetId);
   try{
    if(this.target.profilePath){const command=await client.send('Browser.getBrowserCommandLine') as Record<string,unknown>;if(!Array.isArray(command.arguments)||!command.arguments.every((a:unknown)=>typeof a==='string')||command.arguments.filter((a:string)=>a.startsWith('--user-data-dir=')).length!==1||!command.arguments.includes('--user-data-dir='+this.target.profilePath))throw failure('PC_BROWSER_IDENTITY_CHANGED')}
    await client.send('Page.enable');await client.send('Runtime.enable');await client.send('Network.enable');
@@ -115,7 +119,8 @@ class ChromeHost {
   await this.assertBound();return response.result?.value;
  }
  async send(method:string,params:Record<string,unknown>={},settings?:unknown):Promise<unknown>{
-  if(!['Page.captureScreenshot','Runtime.evaluate','Runtime.callFunctionOn','Runtime.getProperties','DOM.scrollIntoViewIfNeeded','Runtime.releaseObjectGroup','Runtime.releaseObject','Performance.enable','Performance.getMetrics','Performance.disable','Memory.getDOMCounters','Browser.getVersion'].includes(method))throw Error('Unsupported bound Chrome operation');
+  if(!(this.allowMetrics&&['Emulation.setDeviceMetricsOverride','Emulation.clearDeviceMetricsOverride'].includes(method))&&
+     !['DOM.enable','DOM.getDetachedDomNodes','DOM.disable','Page.captureScreenshot','Runtime.evaluate','Runtime.callFunctionOn','Runtime.getProperties','DOM.scrollIntoViewIfNeeded','Runtime.releaseObjectGroup','Runtime.releaseObject','Performance.enable','Performance.getMetrics','Performance.disable','Memory.getDOMCounters','Browser.getVersion'].includes(method))throw Error('Unsupported bound Chrome operation');
   await this.assertBound();
   if(method==='Runtime.releaseObject'&&this.releasedObjects.has(params.objectId))return {};
   if(method==='Runtime.evaluate'){if(params.contextId!==undefined||params.uniqueContextId!==undefined&&params.uniqueContextId!==this.binding!.uniqueContextId)throw Error('Wrong Chrome context');params={...params,expression:this.expression(params.expression),uniqueContextId:this.binding!.uniqueContextId}}
