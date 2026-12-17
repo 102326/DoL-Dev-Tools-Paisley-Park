@@ -1,4 +1,4 @@
-// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=89e30ff770caec29c2f7a4276e226655cd4feebdb17f90ef9f04fc5585a27cfc
+// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=472a2b88907b81ef345c61b9512187af8bd34a4e01701b714c2120a8b8ae0f56
 "use strict";
 const fs = require('node:fs');
 const path = require('node:path');
@@ -55,6 +55,8 @@ const usage = {
     audit: `audit --mode selector-health|accessibility|overlays|scroll|ownership|hitboxes --target TARGET --scope SELECTOR --out NEW_JSON
   audit --mode patch --passage NAME --target TARGET [--widget NAME] [--rules JSON] --out NEW_DIR
     Offline use --input INTEGRATION_JSON alone or --file PASSAGE_TEXT --rules JSON in place of target.
+  audit --mode canvas --scope SELECTOR --target TARGET [--model Renderer.current] --out NEW_DIR
+    Optional temporary draw tracing: --observer-instrumentation yes --test-environment yes [--milliseconds 1000]
   audit --mode cascade --target TARGET --scope SELECTOR --property color --out NEW_DIR
     Bound audits require --target-id on Android. Partial coverage exits 2. See docs/MOD_AUDIT.md.
   audit --mode overlay --input HITBOX_JSON --out NEW_SVG [--minimum-css-px 44]
@@ -207,6 +209,10 @@ function errorMessage(value) {
     if (detail)
         return `[${detail.code} stage=${detail.stage}] ${detail.method ? 'method=' + detail.method + '; ' : ''}${detail.field ? 'field=' + detail.field + ': ' : ''}${detail.reason ? 'reason=' + detail.reason + '; ' : ''}${detail.hint}`;
     const known = {
+        CANVAS_MODEL: ['audit.canvas', 'field=model: choose a data path such as Renderer.current with layers and the selected canvas or context.'],
+        CANVAS_OPT_IN: ['audit.canvas', 'Use --observer-instrumentation yes --test-environment yes only in a disposable copy. Optional --milliseconds 100..10000.'],
+        CANVAS_ACTIVE: ['audit.canvas', 'A draw observer already owns this page. Let the current capture finish first.'],
+        CANVAS_CAPTURE: ['audit.canvas', 'Check the original document and observer cleanup. Do not replace another observer or reuse an unconfirmed page.'],
         PATCH_QUERY: ['audit.patch', 'field=passage: select one exact Passage and an optional simple --widget name.'],
         PATCH_RULES: ['audit.patch', 'field=rules: provide 1..32 reviewed findString or findRegex checks. No replacements or callbacks.'],
         PATCH_AUDIT_INPUT: ['audit.patch', 'field=input: use one integration-N.json or supply --file with one bounded UTF-8 passage and --rules.'],
@@ -666,7 +672,7 @@ async function main(args = process.argv.slice(2)) {
         console.log(JSON.stringify(await preview.run(options)));
     }
     else if (command === 'audit') {
-        const options = parse(args, [...targetFlags, '--mode', '--endpoint', '--scope', '--out', '--input', '--minimum-css-px', '--detached', '--milliseconds', '--observer-instrumentation', '--file', '--test-environment', '--exclusive-metrics', '--plan', '--passage', '--widget', '--rules', '--property']);
+        const options = parse(args, [...targetFlags, '--mode', '--endpoint', '--scope', '--out', '--input', '--minimum-css-px', '--detached', '--milliseconds', '--observer-instrumentation', '--file', '--test-environment', '--exclusive-metrics', '--plan', '--passage', '--widget', '--rules', '--property', '--model']);
         const mode = options.mode;
         if (!mode || !options.out)
             throw invalid('INVALID_SELECTION');
@@ -677,6 +683,15 @@ async function main(args = process.argv.slice(2)) {
             if (Object.keys(options).some(k => !allowed.includes(k)))
                 throw invalid();
         };
+        if (mode === 'canvas') {
+            requireOnly(['scope', 'model', 'observer-instrumentation', 'test-environment', 'milliseconds']);
+            const trace = require('./lib/canvas-audit.cjs');
+            const result = await trace.run(options, data => console.log(JSON.stringify(data)));
+            console.log(JSON.stringify(result));
+            if (result.status !== 'observed')
+                process.exitCode = result.status === 'partial' ? 2 : 1;
+            return;
+        }
         if (mode === 'patch' || mode === 'cascade') {
             if (options.endpoint !== undefined)
                 throw invalid('INVALID_TARGET');

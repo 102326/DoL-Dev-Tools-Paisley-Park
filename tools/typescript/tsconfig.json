@@ -115,6 +115,7 @@
     "../../scripts/lib/capsule.cts",
     "../../scripts/lib/state-diff.cts",
     "../../scripts/lib/stage.cts",
-    "../../scripts/lib/patch-audit.cts"
+    "../../scripts/lib/patch-audit.cts",
+    "../../scripts/lib/canvas-audit.cts"
   ]
 }
