@@ -1,4 +1,4 @@
-// Generated from cli-host.cts by TypeScript 6.0.2; source-lf-sha256=6f7b419a726875d05a6a2257fd201cefc9beb64a7798d2d64e45cf69129df6c8
+// Generated from cli-host.cts by TypeScript 6.0.2; source-lf-sha256=228b03de1df5b491480ed45418b9c7a05fc04722094078b4bd895a4d03ca101b
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.run = run;
@@ -73,10 +73,12 @@ async function run(command, sub, args) {
     }
     else if (command === 'host' && sub === 'inspect') {
         const options = (0, cli_common_cjs_1.parse)(args, ['--endpoint', '--out']);
-        if (!options.endpoint || !options.out || fs.existsSync(options.out))
-            throw new Error('Provide endpoint and new output');
+        if (!options.endpoint || (options.out !== undefined && !options.out.trim()))
+            throw (0, cli_common_cjs_1.invalid)();
+        if (options.out && fs.existsSync(options.out))
+            throw (0, cli_common_cjs_1.invalid)('OUTPUT_EXISTS');
         const list = await require('./cdp.cjs').targets(options.endpoint);
-        (0, cli_common_cjs_1.write)(options.out, 'caller-specified CDP target inventory; app association unverified', {
+        const inventory = {
             targets: list
                 .filter((t) => t?.type === 'page')
                 .map((raw) => {
@@ -89,19 +91,24 @@ async function run(command, sub, args) {
                     titleAndUrl: 'omitted',
                 };
             }),
-        });
-        console.log('Target inventory saved; select an explicit ID when the default game title is ambiguous.');
+        };
+        if (options.out)
+            (0, cli_common_cjs_1.write)(options.out, 'caller-specified CDP target inventory; app association unverified', inventory);
+        console.log(JSON.stringify({ saved: !!options.out, appAssociation: 'unverified', total: inventory.targets.length,
+            pages: inventory.targets.slice(0, 10).map(({ id, debuggerAvailable }) => ({ id, debuggerAvailable })),
+            truncated: inventory.targets.length > 10 }));
     }
     else if (command === 'doctor') {
         const options = (0, cli_common_cjs_1.parse)(args, ['--out', '--target', '--endpoint', '--serial', '--package']);
-        if (!options.out)
-            throw new Error('Provide a new --out file');
-        if (fs.existsSync(options.out))
-            throw Object.assign(Error('Output exists'), { code: 'OUTPUT_EXISTS' });
+        if (options.out !== undefined && !options.out.trim())
+            throw (0, cli_common_cjs_1.invalid)();
+        if (options.out && fs.existsSync(options.out))
+            throw (0, cli_common_cjs_1.invalid)('OUTPUT_EXISTS');
         if (options.host)
             throw (0, cli_common_cjs_1.invalid)('INVALID_TARGET');
         const report = await doctor(options);
-        (0, cli_common_cjs_1.write)(options.out, 'environment checks', report);
+        if (options.out)
+            (0, cli_common_cjs_1.write)(options.out, 'environment checks', report);
         console.log(`Doctor ${report.status}; no environment repairs performed.`);
         const missing = report.checks.filter((c) => c.required && c.status !== 'available');
         if (missing.length)
@@ -119,9 +126,16 @@ async function run(command, sub, args) {
     else if (command === 'source') {
         const options = (0, cli_common_cjs_1.parse)(args, ['--root', '--file', '--out', '--revision']);
         const { result, cleanup } = await require('./source-find-cli.cjs').run(options);
-        console.log(`Source lookup ${result.outcome}; ${result.candidates.length} candidates. Output stays local and may contain private source.`);
-        if (cleanup !== 'completed')
-            console.log('Temporary cleanup unconfirmed; preserve unknown leftovers.');
+        // Only relative locations and match roles. Keep snippets, queries and absolute roots local.
+        const top = result.candidates.slice(0, 5).map(({ file, line, column, basis }) => ({
+            file: file.length <= 240 && !/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\\]/.test(file) ? file : null,
+            line, column, roles: [...new Set(basis.map(b => b.role))],
+        }));
+        console.log(JSON.stringify({
+            outcome: result.outcome, complete: result.complete, total: result.candidates.length,
+            top, partialReasons: result.partialReasons, source: result.source, saved: !!options.out,
+            ...(cleanup === 'retained-unknown' ? { warning: 'Temporary cleanup unconfirmed. Preserve unknown leftovers.' } : {}),
+        }));
         if (!result.complete)
             process.exitCode = 2;
     }

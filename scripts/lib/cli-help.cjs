@@ -1,4 +1,4 @@
-// Generated from cli-help.cts by TypeScript 6.0.2; source-lf-sha256=79131d27398a14ce9848f48c66873033c22388583c913f707fc7dadbaeeb1957
+// Generated from cli-help.cts by TypeScript 6.0.2; source-lf-sha256=8d801473cfb4db5a4c185798b99450b9ae5a9a007948bcbc65b0fb780135fe82
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.summary = exports.targetHelp = exports.usage = void 0;
@@ -6,7 +6,7 @@ exports.focusedHelp = focusedHelp;
 const cli_common_cjs_1 = require("./cli-common.cjs");
 const { version, displayName } = require('../../package.json');
 exports.usage = {
-    doctor: 'doctor --out NEW_JSON [--target android:SERIAL/PACKAGE] [--endpoint LOCAL_CDP]',
+    doctor: 'doctor [--out NEW_JSON] [--target android:SERIAL/PACKAGE] [--endpoint LOCAL_CDP]',
     install: `install --out NEW_SKILL_DIRECTORY_NAMED_dol-dev-tools-paisley-park
   Check with node .agents/skills/dol-dev-tools-paisley-park/scripts/resolve.cjs --diagnose --skill ABS_SKILL_DIR`,
     host: `host start --file ABS_HTML --chrome ABS_CHROME --port PORT --mode visible|headless --out NEW_DIR
@@ -14,10 +14,10 @@ exports.usage = {
     Keep running. Ctrl+C stops the owned browser and server. Profile retained.
   host pages --target chrome:HOST_JSON
   host bind --target chrome:HOST_JSON --target-id ID --url EXACT_URL --out NEW_HOST_JSON
-  host inspect --endpoint LOCAL_CDP --out NEW_JSON
+  host inspect --endpoint LOCAL_CDP [--out NEW_JSON]
   host android --serial SERIAL --out NEW_DIR --allow-helper yes   (Android CLI capture and layout)`,
-    snapshot: `snapshot --target TARGET --only dom,css,storage,env [--scope SELECTOR] --out NEW_DIR
-    Select one or more. Android also supports lifecycle. Scope defaults to body.
+    snapshot: `snapshot --target TARGET --only dom,css,storage,env [--scope SELECTOR] [--out NEW_DIR]
+    Select one or more. Omit --out for a quick summary. Android lifecycle requires --out. Scope defaults to body.
     For unassociated read-only CDP replace --target with --endpoint LOCAL_CDP --target-id ID.
   snapshot --only state --target TARGET --out NEW_DIR [--paths '$money,$kit'] [--ignore '$clock,$kit.tick']
     Local state.json. Use --show-strings yes only with explicit --paths. Android needs --target-id.
@@ -44,23 +44,25 @@ exports.usage = {
     For reviewed local state keys, --sample-paths yes lists up to three changed paths without values.
     Match two snapshot JSON files, Evidence/Journey directories or PNGs (optional Python + Pillow).
     Check scope, incomplete fields and comparable counts. File changes alone do not prove a fix.`,
-    audit: `audit --mode selector-health|accessibility|overlays|scroll|ownership|hitboxes --target TARGET --scope SELECTOR --out NEW_JSON
-  audit --mode patch --passage NAME --target TARGET [--widget NAME] [--rules JSON] --out NEW_DIR
+    audit: `audit --mode selector-health|accessibility|overlays|scroll|ownership|hitboxes --target TARGET --scope SELECTOR [--out NEW_JSON]
+    Read-only inspections print JSON. Add --out to keep details.
+  audit --mode patch --passage NAME --target TARGET [--widget NAME] [--rules JSON] [--out NEW_DIR]
     Offline use --input INTEGRATION_JSON alone or --file PASSAGE_TEXT --rules JSON in place of target.
-  audit --mode canvas --scope SELECTOR --target TARGET [--model Renderer.current] [--layer-offset N] --out NEW_DIR
-    Optional temporary draw tracing: --observer-instrumentation yes --test-environment yes [--milliseconds 1000]
-  audit --mode cascade --target TARGET --scope SELECTOR --property color --out NEW_DIR
+  audit --mode canvas --scope SELECTOR --target TARGET [--model Renderer.current] [--layer-offset N] [--out NEW_DIR]
+    Temporary draw tracing requires --out NEW_DIR --observer-instrumentation yes --test-environment yes [--milliseconds 1000]
+  audit --mode cascade --target TARGET --scope SELECTOR --property color [--out NEW_DIR]
     Bound audits require --target-id on Android. Partial coverage exits 2. See docs/MOD_AUDIT.md.
   audit --mode overlay --input HITBOX_JSON --out NEW_SVG [--minimum-css-px 44]
-  audit --mode leak --target TARGET --out NEW_JSON [--detached yes]
+  audit --mode leak --target TARGET [--out NEW_JSON]   (--detached yes requires --out)
   audit --mode timeline --target TARGET --scope SELECTOR --milliseconds 1000 --out NEW_JSON [--observer-instrumentation yes]
   audit --mode contact-sheet --target TARGET --out NEW_DIR [--test-environment yes --exclusive-metrics yes] [--plan]
     Owned Chrome needs no extra flags. Use an exclusive page without existing emulation.
-    Android requires both flags and --target-id ID.
-    Three CSS viewports at 100/120/150% root font. PNG assembly uses optional Python and Pillow (DOL_PYTHON).
+    Android requires both flags, --target-id ID and --renderer chrome:HOST_JSON on the computer.
+    Three CSS viewports at 100/120/150% root font. An isolated Chrome page renders the PNG.
   audit --mode viewport --file PLAN_JSON --target TARGET --out NEW_DIR --test-environment yes --exclusive-metrics yes [--plan]
     Standalone inspections also accept --endpoint LOCAL_CDP --target-id ID. No device equivalence.`,
-    source: `source --root ABS_SOURCE --file QUERY_JSON --out NEW_JSON [--revision REVIEWED_REF]
+    source: `source --root ABS_SOURCE --file QUERY_JSON [--out NEW_JSON] [--revision REVIEWED_REF]
+    Prints up to five relative file locations. Add --out to keep matching source excerpts.
     Example QUERY_JSON: {"schemaVersion":1,"clues":[{"kind":"selector","value":"#passages"}]}
     Passage/widget/text/selector/event/symbol/path. Partial result exits 2. See schemas/source-find-query-v1.schema.json.`,
     star: `star watch (--target TARGET | --goal DIR) [--test-environment yes] --out NEW_DIR [--seconds 60]
@@ -76,8 +78,11 @@ exports.usage = {
     Android requires --target-id ID and --test-environment yes.
     Open compare.html locally. Revert only removes the exact style in the same document.`,
     project: 'project live --help for build, preview and verification. project resume --receipt . [--format text] is read-only.',
-    play: `play observe --target TARGET --out NEW_DIR [--gameplay yes] [--shop yes]
+    play: `play observe --target TARGET [--out NEW_DIR]
+    Add --gameplay yes or --shop yes with --out for private details.
   play action | journey --file REVIEWED_JSON --target TARGET --out NEW_DIR --test-environment yes [--plan]
+    web-click checks the center and sends CDP mouse input. web-activate calls DOM click even under a cover.
+    Neither proves Android touch or a business result. Inspect the original receipt before any further input.
     Optional --state-diff yes [--paths '$money,$kit'] [--ignore '$clock'] [--show-strings yes]
     Net state changes for bound web actions. Review coverage in state-diff.json or step-N-state-diff.json.
     Chrome single actions include diff.json. Optional --scope SELECTOR and --probe ABS_REVIEWED_JS.

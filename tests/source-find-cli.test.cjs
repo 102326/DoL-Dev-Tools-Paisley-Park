@@ -27,9 +27,32 @@ function fixture(t) {
   const shim=body=>{const name=path.join(dir,'shim.cjs');fs.writeFileSync(name,body);return ['-r',name]};
   return {dir,root,file,out,args,run,shim};
 }
+test('source prints bounded relative locations without creating output or revealing the clues',t=>{
+  const f=fixture(t);
+  f.args.splice(-2);
+  const only=f.run();
+  assert.equal(only.status,0,only.stderr);
+  const result=JSON.parse(only.stdout);
+  assert.equal(result.outcome,'candidates');
+  assert.equal(result.total,1);
+  assert.deepEqual(result.top[0],{file:'rooms.twee',line:1,column:4,roles:['definition']});
+  assert.equal(result.saved,false);
+  assert.doesNotMatch(only.stdout,/PracticeRoom|umbrella/);
+  assert.ok(!only.stdout.includes(f.dir));
+  assert.deepEqual(fs.readdirSync(f.dir).sort(),['query.json','source']);
+  for(let i=0;i<7;i++)fs.writeFileSync(path.join(f.root,i+'.twee'),':: PracticeRoom\n');
+  const many=JSON.parse(f.run().stdout);
+  assert.equal(many.total,8);assert.equal(many.top.length,5);
+  fs.writeFileSync(f.file,JSON.stringify({schemaVersion:1,clues:[{kind:'passage',value:'PracticeRoom'}],limits:{maxFiles:1}}));
+  const limited=f.run();
+  assert.equal(limited.status,2);
+  assert.ok(JSON.parse(limited.stdout).partialReasons.includes('max-files'));
+  assert.equal(f.run(['--out','']).status,1);
+});
 test('formal CLI uses prebuilt runtime without device/Goal and publishes bounded local candidates',t=>{
   const f=fixture(t),r=f.run();assert.equal(r.status,0,r.stderr);
-  assert.match(r.stdout,/Source lookup candidates/);assert(!r.stdout.includes(f.dir));
+  const result=JSON.parse(r.stdout);
+  assert.equal(result.outcome,'candidates');assert.equal(result.saved,true);assert.equal(result.top[0].file,'rooms.twee');assert(!r.stdout.includes(f.dir));
   const value=JSON.parse(fs.readFileSync(f.out));
   assert.equal(value.schemaVersion,1);assert.equal(value.selection.root,f.root);assert.equal(value.selection.limits.maxFiles,2000);assert.equal(value.data.candidates[0].file,'rooms.twee');
   assert.equal(value.data.candidates[0].basis[0].role,'definition');assert.equal(value.data.complete,true);

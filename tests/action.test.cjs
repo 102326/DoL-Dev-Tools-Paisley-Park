@@ -111,21 +111,21 @@ function png(width = 20, height = 10) {
   return result;
 }
 
-test('ordinary web rejection reports fixed categories without acquiring zero-effect authority',async()=>{
+test('DOM activation and input rejection report fixed categories without acquiring zero-effect authority',async()=>{
   class Element {isConnected=true;matches(){return false}closest(){return null}getClientRects(){return[1]}}
   class Input extends Element {type='password'}
   let nodes=[],marked=0;
   const {ctx}=fixture();ctx.markSideEffect=()=>marked++;
   ctx.ensureWebview=async()=>({evaluate:source=>vm.runInNewContext(source,{document:{querySelectorAll:()=>nodes},HTMLElement:Element,HTMLInputElement:Input,HTMLTextAreaElement:class {},getComputedStyle:()=>({display:'block',visibility:'visible',opacity:'1'})})});
-  for(const [list,type,reason] of [[[],'web-click','missing'],[[new Element(),new Element()],'web-click','ambiguous'],[[new Input()],'web-input','unsupported-type']]){
+  for(const [list,type,reason] of [[[],'web-activate','missing'],[[new Element(),new Element()],'web-activate','ambiguous'],[[new Input()],'web-input','unsupported-type']]){
     nodes=list;
     await assert.rejects(execute(ctx,{type,selector:'#PRIVATE_SELECTOR',...(type==='web-input'?{value:'PRIVATE_INPUT'}:{})}),e=>e.code==='WEB_ACTION_REJECTED'&&e.actionReason===reason&&e.notDispatched!==true&&!e.message.includes('PRIVATE'));
   }
   assert.equal(marked,3);
   ctx.ensureWebview=async()=>({evaluate:async()=>({ok:false,reason:'PRIVATE_PAGE_REASON',notDispatched:true})});
-  await assert.rejects(execute(ctx,{type:'web-click',selector:'#x'}),e=>e.code==='WEB_ACTION_REJECTED'&&e.actionReason===undefined&&e.notDispatched!==true);
+  await assert.rejects(execute(ctx,{type:'web-activate',selector:'#x'}),e=>e.code==='WEB_ACTION_REJECTED'&&e.actionReason===undefined&&e.notDispatched!==true);
   ctx.ensureWebview=async()=>({evaluate:async()=>({ok:false,reason:'missing',notDispatched:true})});
-  await assert.rejects(execute(ctx,{type:'web-click',selector:'#x'}),e=>{
+  await assert.rejects(execute(ctx,{type:'web-activate',selector:'#x'}),e=>{
     const detail=require('../scripts/lib/diagnostics.cjs').describe(e);
     return detail.source==='page-reported'&&detail.hint.includes('page reported')&&e.notDispatched!==true;
   });
@@ -264,7 +264,7 @@ test('web actions require a unique visible enabled target and input-safe element
     getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1',
       get cssText() { throw Error('private CSS'); } }),
   }) });
-  const action = { type: 'web-click', selector: '#x' };
+  const action = { type: 'web-activate', selector: '#x' };
   await assert.rejects(execute(ctx, action), /Web target unavailable/);
   nodes = [new HTMLElement(), new HTMLElement()];
   await assert.rejects(execute(ctx, action), /Web target unavailable/);

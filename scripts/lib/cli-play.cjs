@@ -1,4 +1,4 @@
-// Generated from cli-play.cts by TypeScript 6.0.2; source-lf-sha256=3c7c62476b094ae4d0e662dc865ad7edfe27372d3c3312656ae3881b60e26650
+// Generated from cli-play.cts by TypeScript 6.0.2; source-lf-sha256=ce45084724cbc30d66a6e84f5db1020851267e53d77dd1a9e93009ef3d7d9952
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.run = run;
@@ -121,6 +121,20 @@ async function run(sub, args) {
             throw Error('Invalid shop view');
         options.shop = options.shop === 'yes';
         const site = require('./game-dol-provider.cjs');
+        if (options.out !== undefined && !options.out.trim())
+            throw (0, cli_common_cjs_1.invalid)('OUTPUT_REQUIRED');
+        if (!options.out) {
+            if (options.gameplay || options.shop)
+                throw (0, cli_common_cjs_1.invalid)('OUTPUT_REQUIRED');
+            // Share the bound reader, without asking the persistent task provider
+            // to create a directory or to collect private labels and story text.
+            const observed = await pages.use(options, async (page) => site.project(await page.evaluate(site.expression())));
+            console.log(JSON.stringify({
+                saved: false, status: 'observed', domAgrees: observed.domAgrees,
+                blockingSurface: observed.blockingSurface, originalStateReadable: observed.originalStateReadable,
+            }));
+            return;
+        }
         const report = (await site.observe(options, options.shop
             ? {
                 probeCapabilities: (client) => require('./game-clothing-provider.cjs').observe(client, { kind: 'purchase-one' }),
@@ -132,7 +146,16 @@ async function run(sub, args) {
             report.shop = report.capabilities?.shop;
             fs.writeFileSync(path.join(options.out, 'semantic.json'), JSON.stringify(report, null, 2));
         }
-        console.log(`Experimental game semantic operation ${report.status}; inspect semantic.json and original-state proof limits.`);
+        const flag = (value) => typeof value === 'boolean' ? value : null;
+        console.log(JSON.stringify({
+            saved: true, status: report.status, domAgrees: flag(report.observation?.domAgrees),
+            blockingSurface: flag(report.observation?.blockingSurface),
+            originalStateReadable: flag(report.observation?.originalStateReadable),
+            ...(report.gameplay ? { choices: report.gameplay.choices?.length,
+                choicesTruncated: flag(report.gameplay.choicesTruncated),
+                narrativeTruncated: flag(report.gameplay.narrativeTruncated) } : {}),
+            evidence: 'semantic.json',
+        }));
         if (report.status !== 'observed')
             process.exitCode = 1;
     }
@@ -198,6 +221,7 @@ async function run(sub, args) {
             const report = await pc.capture(options, true);
             console.log(JSON.stringify({
                 status: report.status,
+                input: report.input,
                 businessOutcome: report.businessOutcome,
                 automaticReplay: false,
                 diff: report.diff,

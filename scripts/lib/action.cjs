@@ -1,10 +1,10 @@
-// Generated from action.cts by TypeScript 6.0.2; source-lf-sha256=7746b56bfc2a817303b55ab2c9de0c287598554122bfc4ebe2b2ae5fe17439dc
+// Generated from action.cts by TypeScript 6.0.2; source-lf-sha256=e004cd126506a43ad25f54633beb9946c722786116400cdf2695d5fb7c9680e2
 "use strict";
 const { createHash } = require('node:crypto');
 const { android } = require('./collectors.cjs');
 const diagnostics = require('./diagnostics.cjs');
 const fields = {
-    'web-click': ['selector'], 'web-focus': ['selector'], 'web-input': ['selector', 'value'],
+    'web-click': ['selector'], 'web-activate': ['selector'], 'web-focus': ['selector'], 'web-input': ['selector', 'value'],
     tap: ['x', 'y'], input: ['value'], back: [], home: [], launch: [], restart: [], 'data-reset': [], wake: [], lock: [], unlock: [], rotate: ['degrees'],
 };
 const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
@@ -66,6 +66,8 @@ function summary(raw) {
 const reviewedOperations = new WeakSet();
 function reviewedOperation(name, source) { const value = Object.freeze({ name, source }); reviewedOperations.add(value); return value; }
 function webExpression(action, guard = '', operation, hasGuard = false, invocation = false) {
+    // Reuse the existing DOM primitive for explicit activation and guarded operations.
+    const domType = action.type === 'web-activate' ? 'web-click' : action.type;
     const rejected = hasGuard ? '{ok:false,guardRejected:true}' : '{ok:false}';
     const reject = (reason) => hasGuard ? rejected : `{ok:false,reason:${JSON.stringify(reason)}}`;
     return `(() => {
@@ -85,7 +87,7 @@ function webExpression(action, guard = '', operation, hasGuard = false, invocati
     const operated=(function(){ ${operation.source} })();
     const completed=result=>({...result,guardRejected:${reviewedOperations.has(operation)}&&result?.guardRejected===true&&!operationDispatched});
     return operated&&typeof operated.then==='function'?Promise.resolve(operated).then(completed):completed(operated);` : ''}
-    if (${JSON.stringify(action.type)} === 'web-input') {
+    if (${JSON.stringify(domType)} === 'web-input') {
       const input = node instanceof HTMLInputElement, area = node instanceof HTMLTextAreaElement;
       if (!input && !area) return ${reject('unsupported-type')};
       if (node.readOnly || (input && ['password','file','hidden','button','submit','radio','checkbox'].includes(node.type))) return ${reject('unsupported-type')};
@@ -93,10 +95,64 @@ function webExpression(action, guard = '', operation, hasGuard = false, invocati
       setter.call(node, ${JSON.stringify(action.value || '')});
       node.dispatchEvent(new Event('input', {bubbles:true}));
       node.dispatchEvent(new Event('change', {bubbles:true}));
-    } else if (${JSON.stringify(action.type)} === 'web-click') ${invocation ? 'invokeBoundClick(node)' : 'node.click()'};
+    } else if (${JSON.stringify(domType)} === 'web-click') ${invocation ? 'invokeBoundClick(node)' : 'node.click()'};
     else { node.focus(); if (document.activeElement !== node) return ${hasGuard ? '{ok:false}' : reject('focus-unconfirmed')}; }
     return {ok:true};
   })()`;
+}
+// The public pointer path never falls back to DOM activation. The held receiver
+// survives the hover check, while the host continues to check the document.
+async function pointerClick(client, selector, mark, foreground) {
+    const prepare = require('./browser/pointer.cjs');
+    function reject(reason) {
+        const known = ['missing', 'ambiguous', 'unavailable', 'selector', 'changed', 'outside', 'covered', 'pointer-unconfirmed'];
+        throw Object.assign(Error('Pointer action not confirmed'), { code: 'WEB_ACTION_REJECTED',
+            actionReason: typeof reason === 'string' && known.includes(reason) ? reason : 'pointer-unconfirmed' });
+    }
+    const raw = await client.send('Runtime.evaluate', {
+        expression: '(' + prepare.toString() + ')(' + JSON.stringify(selector) + ')', returnByValue: false
+    });
+    const objectId = raw.result?.objectId;
+    if (raw.exceptionDetails || !objectId)
+        reject(raw.result?.value);
+    async function call(body) {
+        const reply = await client.send('Runtime.callFunctionOn', { objectId, functionDeclaration: 'function(){return this.' + body + '}',
+            awaitPromise: true, returnByValue: true });
+        if (reply.exceptionDetails)
+            reject(null);
+        return reply.result?.value;
+    }
+    let armed = false;
+    try {
+        const point = await call('point');
+        if (!point || ![point.x, point.y].every(v => Number.isSafeInteger(v) && v >= 0 && v < 65536))
+            reject(null);
+        const { x, y } = point;
+        await foreground();
+        // Hover may itself trigger page code, so journal before the first input.
+        mark();
+        await client.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+        const ready = await call('arm()');
+        if (ready !== true)
+            reject(ready);
+        armed = true;
+        await foreground();
+        await client.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
+        await client.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
+        const observed = await call('finish()');
+        armed = false;
+        if (observed !== true)
+            reject('pointer-unconfirmed');
+    }
+    finally {
+        try {
+            if (armed)
+                await call('finish()');
+        }
+        finally {
+            await client.send('Runtime.releaseObject', { objectId });
+        }
+    }
 }
 async function executeWeb(ctx, raw, assertForeground = ctx.assertForeground) {
     const action = validate(raw);
@@ -114,6 +170,17 @@ async function executeWeb(ctx, raw, assertForeground = ctx.assertForeground) {
     if (!client || typeof client.evaluate !== 'function')
         throw new Error('WebView unavailable');
     await assertForeground();
+    if (action.type === 'web-click' && !ctx.webGuard) {
+        try {
+            await pointerClick(client, action.selector, () => ctx.markSideEffect?.(), assertForeground);
+        }
+        catch (e) {
+            if (e?.code === 'WEB_ACTION_REJECTED')
+                throw e;
+            throw sanitized(e, 'Pointer input failed');
+        }
+        return { status: 'completed', ...summary(action), execution: 'cdp-mouse' };
+    }
     let result;
     // Internal reviewed semantic callers may bind a CDP object and a synchronous guard.
     // This is deliberately not an Action JSON field or an arbitrary-JS CLI option.

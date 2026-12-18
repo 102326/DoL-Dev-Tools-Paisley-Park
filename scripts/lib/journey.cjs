@@ -1,4 +1,4 @@
-// Generated from journey.cts by TypeScript 6.0.2; source-lf-sha256=e3c837af11973427007c7300844dce6e0f4222fec7b3647257dd24b88011c2d7
+// Generated from journey.cts by TypeScript 6.0.2; source-lf-sha256=f7bfcb6251f4d4a911882dd25d4351f9957c2de02b91eb1acdc64f2580921539
 "use strict";
 const state = require("./state-diff.cjs");
 const pages = require("./bound-page.cjs");
@@ -110,7 +110,7 @@ async function run(options, loaded, overrides = {}) {
         checkpoint();
         return report;
     }
-    const ctx = execution.create(options, overrides, { started, timeoutMs: plan.timeoutMs, captureEvents: true });
+    const ctx = execution.create(options, overrides, { started, timeoutMs: plan.timeoutMs, captureEvents: true, allowPointer: plan.steps.some(step => step.type === 'web-click') });
     const { assertActive } = ctx;
     async function captureCheckpoint(step, index, entry) {
         const scope = step.scope || plan.scope;

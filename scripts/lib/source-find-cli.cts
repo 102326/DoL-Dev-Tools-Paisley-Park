@@ -55,7 +55,8 @@ function publish(out:string, result:finder.Result, request:finder.Request) {
   }
 }
 async function run(options:Options) {
-  if (!options || !['root','file','out'].every(k=>typeof options[k]==='string'&&(options[k] as string).trim())) throw coded('SOURCE_REQUEST_INVALID');
+  if (!options || !['root','file'].every(k=>typeof options[k]==='string'&&(options[k] as string).trim()) ||
+      (options.out!==undefined && (typeof options.out!=='string'||!options.out.trim()))) throw coded('SOURCE_REQUEST_INVALID');
   if (Number(process.versions.node.split('.')[0]) < 26) throw coded('SOURCE_RUNTIME_UNAVAILABLE');
   let engine:typeof import('./source-find.cjs');
   try { engine = require('./source-find.cjs'); }
@@ -66,7 +67,8 @@ async function run(options:Options) {
   const query = readQuery(options.file as string);
   if (!query || typeof query!=='object' || Array.isArray(query) || Object.keys(query).some(k=>!['schemaVersion','clues','limits'].includes(k))) throw coded('SOURCE_REQUEST_INVALID');
   const request = engine.parseRequest({...query,root:options.root,...(options.revision===undefined?{}:{revision:options.revision})});
-  const out = path.resolve(options.out as string);
+  if (options.out===undefined) return {result:await engine.findSource(request),cleanup:undefined};
+  const out = path.resolve(options.out);
   try { fs.lstatSync(out); throw coded('SOURCE_OUTPUT_EXISTS'); }
   catch (error) {
     if ((error as {code?:unknown}|null|undefined)?.code==='SOURCE_OUTPUT_EXISTS') throw error;

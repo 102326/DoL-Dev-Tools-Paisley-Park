@@ -1,6 +1,14 @@
 # DoL Dev Tools — Gold Experience — 通用检查器与短时观察
 
-所有 DOM 检查都不要求 Soft & Wet；每个输出使用新文件或目录，不覆盖旧证据。显式 CDP endpoint 的 App 关联由调用者核对；需要校验包/PID时使用 Evidence。短时观察不恢复历史。
+只查一次时，先看终端里的 JSON 摘要。以下六项检查均可省略 `--out`，也可用它把详细结果写到一个新文件。只给出 CDP 地址时，请自行核对归属。需要确认应用和进程时使用 [Evidence](EVIDENCE_TOOLS.md)。
+
+```sh
+node scripts/dol-dev.cjs audit --mode hitboxes --target chrome:HOST_JSON --scope "#confirm"
+```
+
+`centerHit` 表示所选节点的中心是否命中它或其子节点，`null` 表示无法判断。`controls` 为检查范围内的控件数，`centerMiss` 和 `unknown` 分别统计中心未命中及无法判断的控件。`firstMisses` 给出前五个未命中控件的结构地址。`truncated` 为真时，只能对已查看的部分作判断。要看完整节点或生成标记图，再加 `--out hits.json`。
+
+下面的 PowerShell 示例展示怎样保留明细。短时观察只覆盖实际采集窗口。
 
 ```powershell
 node scripts/dol-dev.cjs audit --mode selector-health --endpoint http://127.0.0.1:PORT --target-id ID --scope '#passages' --out artifacts/selector.json

@@ -6,6 +6,7 @@ import dom = require('./dom.cjs');
 import css = require('./css.cjs');
 import environment = require('./environment.cjs');
 import inspectors = require('./inspectors.cjs');
+import type inspectorProbe from './browser/inspectors.cjs';
 import fs = require('node:fs');
 import path = require('node:path');
 const { evidence } = require('./evidence.cjs') as typeof import('./evidence.cjs');
@@ -64,13 +65,15 @@ export async function run(command: string, sub: string | undefined, args: string
     const profile = options.profile ?? 'standard';
     if (!profiles.includes(profile)) throw invalid('INVALID_SELECTION');
     if (options.out && fs.existsSync(options.out)) throw invalid('OUTPUT_EXISTS');
-    if (!options.out) throw invalid();
+    if (options.out !== undefined && !options.out.trim()) throw invalid();
+    if (!options.out && command !== 'snapshot') throw invalid();
     if (
       (!options.host && !options.serial && options.endpoint === undefined) ||
       (options.host === 'chrome' && options['target-id'] !== undefined)
     )
       throw invalid('INVALID_TARGET');
     if (command === 'snapshot' && options.only === 'state') {
+      if (!options.out) throw invalid();
       if (options.probe !== undefined || options.scope !== undefined || options.endpoint !== undefined)
         throw invalid('INVALID_TARGET');
       const result = await state.snapshot(options, options.out, state.selection(options));
@@ -81,6 +84,7 @@ export async function run(command: string, sub: string | undefined, args: string
     if (options.ignore !== undefined || options.paths !== undefined || options['show-strings'] !== undefined)
       throw invalid();
     if (command === 'snapshot' && options.only === 'page') {
+      if (!options.out) throw invalid();
       if (options.host !== 'chrome' || options['target-id'] || options.endpoint) throw invalid('INVALID_TARGET');
       const report = await pc.capture(options);
       console.log(JSON.stringify({ status: report.status, businessOutcome: report.businessOutcome }));
@@ -90,7 +94,7 @@ export async function run(command: string, sub: string | undefined, args: string
     if (command === 'snapshot') {
       const only = selectList(options.only, ['dom', 'css', 'storage', 'env', 'lifecycle']);
       if (only.some((k) => ['dom', 'css'].includes(k))) options.scope ??= 'body';
-      if (options.endpoint !== undefined) return standaloneSnapshot(options, only);
+      if (!options.out || options.endpoint !== undefined) return inspectSnapshot(options, only);
       options.only = only;
       options.profile = 'snapshot';
       options.windowMs = 0;
@@ -271,19 +275,26 @@ export async function run(command: string, sub: string | undefined, args: string
     if (result.status !== 'complete') process.exitCode = 1;
   } else throw invalid();
 }
-async function standaloneSnapshot(o: Options, only: string[]) {
-  if (!o.out || only.includes('lifecycle') || (o.scope !== undefined && (!o.scope.trim() || o.scope.length > 256)))
+async function inspectSnapshot(o: Options, only: string[]) {
+  if (only.includes('lifecycle') || (o.scope !== undefined && (!o.scope.trim() || o.scope.length > 256)))
     throw invalid();
   const out = o.out;
+  const summary: Record<string, unknown> = {};
+  const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) ? n : null;
   await pages.inspect(o, async (client) => {
-    fs.mkdirSync(out, { mode: 0o700 });
+    if (out) fs.mkdirSync(out, { mode: 0o700 });
     for (const name of only) {
       const scopeHash = createHash('sha256')
         .update(o.scope ?? 'body')
         .digest('hex');
       let value: unknown;
       if (name === 'env') {
-        const runtime = await client.evaluate('(' + environment.snapshot.toString() + ')()');
+        const runtime = await client.evaluate('(' + environment.snapshot.toString() + ')()') as ReturnType<typeof environment.snapshot>;
+        summary.env = {width: number(runtime.viewport?.width),height: number(runtime.viewport?.height),
+          devicePixelRatio: number(runtime.viewport?.devicePixelRatio),
+          mods: runtime.mods?.status === 'available' && Array.isArray(runtime.mods.items) ? runtime.mods.items.length : null,
+          truncated: runtime.mods?.truncated !== false};
+        if (!out) continue;
         const browser = (await client.send('Browser.getVersion')) as Record<string, unknown>;
         value = {
           schemaVersion: 1,
@@ -296,13 +307,22 @@ async function standaloneSnapshot(o: Options, only: string[]) {
           runtime,
         };
       } else if (name === 'storage') {
-        value = await client.evaluate(inspectors.expression('storage'));
+        const storage = await client.evaluate(inspectors.expression('storage')) as inspectorProbe.StorageResult;
+        summary.storage = {localKeys: number(storage.local?.count),sessionKeys: number(storage.session?.count),
+          databases: Array.isArray(storage.indexedDB?.databases) ? storage.indexedDB.databases.length : null,
+          limited: [storage.local,storage.session,storage.indexedDB].some(s => s?.status !== 'available' || s.omitted !== 0)};
+        value = storage;
       } else {
         const module = name === 'dom' ? dom : css;
-        value = { ...module.contract(await client.evaluate(module.expression(o.scope))), scopeHash };
+        const result = module.contract(await client.evaluate(module.expression(o.scope)));
+        const rect = result.nodes[0]?.rect as Record<string,unknown> | undefined;
+        summary[name] = {nodes: result.nodes.length, truncated: result.truncated !== false,
+          ...(name === 'css' ? {width: number(rect?.width),height: number(rect?.height)} : {})};
+        value = { ...result, scopeHash };
       }
       const file = name === 'env' ? 'environment' : name === 'storage' ? 'storage' : name + '-contract';
-      write(path.join(out, file + '.json'), 'Standalone CDP, unverified host association', value);
+      if (out) write(path.join(out, file + '.json'), 'Standalone CDP, unverified host association', value);
     }
   });
+  console.log(JSON.stringify({ saved: !!out, binding: o.endpoint ? 'unverified' : 'bound', ...summary }));
 }

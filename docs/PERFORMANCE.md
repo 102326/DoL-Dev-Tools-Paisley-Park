@@ -18,7 +18,7 @@ gfxinfo 是累计 App 统计，重复组可能包含同一批帧；不是全部�
 
 Journey checkpoint中`performance`采原生gfxinfo/meminfo，`web-performance`采heap/DOM/listener数值；在已审阅的页面打开关闭动作前后分别选择，保留同一Journey内的动作和采样时间。heap used、DOM节点和listener计数必须全部可用才标available；只有Timestamp或部分数字不冒充完整采样。
 
-`audit --mode leak` checkpoint明确额外请求experimental detached计数；独立命令为：
+用 `audit --mode leak` 可以直接查看当前堆内存、DOM 节点和监听器数量。单次计数无法证明泄漏。独立命令可省略 `--out`，请求额外的 `--detached yes` 计数时须保留文件。多步操作中的泄漏检查点会采集这项额外计数。
 
 ```powershell
 node scripts/dol-dev.cjs audit --mode leak --endpoint http://127.0.0.1:PORT --target-id ID --out artifacts/leak-baseline.json

@@ -1,4 +1,4 @@
-// Generated from cli-audit.cts by TypeScript 6.0.2; source-lf-sha256=3e538f2822f33d2e951c98cf8fcc4320707bee21293c3f2c591f211a0be9ca32
+// Generated from cli-audit.cts by TypeScript 6.0.2; source-lf-sha256=992fd11906c62e5917f4573ac8527682dc5bd433a2d39ec698ca33b0b38ac0d9
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.run = run;
@@ -8,6 +8,42 @@ const timeline = require("./timeline.cjs");
 const inspectors = require("./inspectors.cjs");
 const fs = require('node:fs');
 const node_crypto_1 = require("node:crypto");
+// Keep raw nodes and page strings out of the terminal, even for a very large scope.
+function inspectionSummary(mode, raw) {
+    const data = raw;
+    if (data?.source !== mode || data.schemaVersion !== 1)
+        throw (0, cli_common_cjs_1.invalid)('AUDIT_RESULT');
+    if (mode === 'selector-health') {
+        if (!Number.isSafeInteger(data.count) || !Array.isArray(data.fragilityReasons))
+            throw (0, cli_common_cjs_1.invalid)('AUDIT_RESULT');
+        return { mode, count: data.count, unique: data.count === 1, fragilityHints: data.fragilityReasons.length };
+    }
+    const { nodes, truncated } = data;
+    if (!Array.isArray(nodes) || !nodes.length || nodes.length > 200 || typeof truncated !== 'boolean')
+        throw (0, cli_common_cjs_1.invalid)('AUDIT_RESULT');
+    const base = { mode, nodes: nodes.length, truncated };
+    switch (mode) {
+        case 'hitboxes': {
+            const controls = nodes.filter(n => n.semanticControl === true);
+            const misses = controls.filter(n => n.centerHitWithinNode === false);
+            return {
+                ...base, centerHit: typeof nodes[0].centerHitWithinNode === 'boolean' ? nodes[0].centerHitWithinNode : null,
+                controls: controls.length, centerMiss: misses.length,
+                unknown: controls.filter(n => typeof n.centerHitWithinNode !== 'boolean').length,
+                firstMisses: misses.slice(0, 5).map(n => typeof n.address === 'string' && /^0(?:\/\d{1,8}){0,8}$/.test(n.address) ? n.address : null),
+            };
+        }
+        case 'accessibility':
+            return { ...base, focusable: nodes.filter(n => n.focusable).length,
+                focusableWithoutLabelHint: nodes.filter(n => n.focusable && !n.labelPresent).length };
+        case 'overlays':
+            return { ...base, stackingHints: nodes.filter(n => Array.isArray(n.stackingContextReasons) && n.stackingContextReasons.length).length };
+        case 'scroll':
+            return { ...base, scrollable: nodes.filter(n => n.scrollable).length };
+        default:
+            return { ...base, attribution: 'unknown' };
+    }
+}
 // Only the three local preview commands can infer test flags. Pin the same
 // record for execution. ChromeHost still verifies the live profile and document.
 function previewOptions(options, sheet = false) {
@@ -70,6 +106,7 @@ async function run(command, sub, args) {
             '--file',
             '--test-environment',
             '--exclusive-metrics',
+            '--renderer',
             '--plan',
             '--passage',
             '--widget',
@@ -79,9 +116,9 @@ async function run(command, sub, args) {
             '--layer-offset',
         ]);
         const mode = options.mode;
-        if (!mode || !options.out)
+        if (!mode || (options.out !== undefined && !options.out.trim()))
             throw (0, cli_common_cjs_1.invalid)('INVALID_SELECTION');
-        if (fs.existsSync(options.out))
+        if (options.out && fs.existsSync(options.out))
             throw (0, cli_common_cjs_1.invalid)('OUTPUT_EXISTS');
         const requireOnly = (fields, target = true) => {
             const allowed = [
@@ -120,13 +157,17 @@ async function run(command, sub, args) {
                 process.exitCode = 2;
             return;
         }
+        const timed = mode === 'timeline';
+        const instant = inspectors.domModes.includes(mode);
+        if (!options.out && !instant && mode !== 'leak')
+            throw (0, cli_common_cjs_1.invalid)('INVALID_SELECTION');
         if (mode === 'overlay') {
             requireOnly(['input', 'minimum-css-px'], false);
             require('./hitbox-overlay.cjs').write(options.input, options.out, options['minimum-css-px'] === undefined ? 44 : Number(options['minimum-css-px']));
             return;
         }
         if (mode === 'contact-sheet') {
-            requireOnly(['test-environment', 'exclusive-metrics', 'plan']);
+            requireOnly(['test-environment', 'exclusive-metrics', 'renderer', 'plan']);
             if (options.endpoint !== undefined)
                 throw (0, cli_common_cjs_1.invalid)('INVALID_TARGET');
             const contact = require('./contact-sheet.cjs');
@@ -160,19 +201,28 @@ async function run(command, sub, args) {
             requireOnly(['detached']);
             if (options.detached !== undefined && options.detached !== 'yes')
                 throw (0, cli_common_cjs_1.invalid)();
+            if (options.detached && !options.out)
+                throw (0, cli_common_cjs_1.invalid)('OUTPUT_REQUIRED');
             const data = await pages.inspect(options, (c) => require('./performance-series.cjs').web(c, {
                 detached: options.detached === 'yes',
             }));
-            (0, cli_common_cjs_1.write)(options.out, 'CDP memory observations', data);
+            if (options.out)
+                (0, cli_common_cjs_1.write)(options.out, 'CDP memory observations', data);
+            console.log(JSON.stringify({
+                saved: !!options.out, status: data.status, heapBytes: data.metrics.JSHeapUsedSize ?? null,
+                nodes: data.nodes ?? data.metrics.Nodes ?? null,
+                listeners: data.jsEventListeners ?? data.metrics.JSEventListeners ?? null,
+                ...(typeof data.detachedNodes === 'object' ? { detached: data.detachedNodes.status } : {}),
+                cleanupWarning: !!data.cleanupWarning, leakDiagnosis: data.leakDiagnosis,
+            }));
             if (data.status !== 'available' ||
                 data.cleanupWarning ||
                 (options.detached && data.detachedNodes?.status !== 'available'))
                 process.exitCode = 1;
             return;
         }
-        const timed = mode === 'timeline';
         requireOnly(timed ? ['scope', 'milliseconds', 'observer-instrumentation'] : ['scope']);
-        if ((!timed && !inspectors.domModes.includes(mode)) ||
+        if ((!timed && !instant) ||
             (options['observer-instrumentation'] !== undefined && options['observer-instrumentation'] !== 'yes'))
             throw (0, cli_common_cjs_1.invalid)('INVALID_SELECTION');
         const scope = options.scope ?? 'body', duration = Number(options.milliseconds ?? 1000);
@@ -182,10 +232,14 @@ async function run(command, sub, args) {
             ? timeline.expression(scope, duration, options['observer-instrumentation'] === 'yes')
             : inspectors.expression(mode, scope);
         const data = await pages.inspect(options, (c) => c.evaluate(source), duration + 10000);
-        (0, cli_common_cjs_1.write)(options.out, mode + ' inspection', {
-            ...data,
-            scopeHash: (0, node_crypto_1.createHash)('sha256').update(scope).digest('hex'),
-        });
+        const summary = instant ? inspectionSummary(mode, data) : undefined;
+        if (options.out)
+            (0, cli_common_cjs_1.write)(options.out, mode + ' inspection', {
+                ...data,
+                scopeHash: (0, node_crypto_1.createHash)('sha256').update(scope).digest('hex'),
+            });
+        if (summary)
+            console.log(JSON.stringify({ ...summary, saved: !!options.out }));
         if ((data?.capabilities?.cleanupConflicts ?? 0) > 0)
             process.exitCode = 1;
     }

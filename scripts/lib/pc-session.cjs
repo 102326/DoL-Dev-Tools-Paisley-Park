@@ -1,4 +1,4 @@
-// Generated from pc-session.cts by TypeScript 6.0.2; source-lf-sha256=a0cad18575de7b2e9617f0355813ea43110e361ddc6ebf50e633d7af78475f78
+// Generated from pc-session.cts by TypeScript 6.0.2; source-lf-sha256=24003cac202d51014eaaec40dfcf01a6c5534092ecdc2809e7f5194958fe1015
 "use strict";
 const state = require("./state-diff.cjs");
 const pagesApi = require("./bound-page.cjs");
@@ -165,19 +165,25 @@ async function capture(options, act = false) {
         probeSha256: probe ? createHash('sha256').update(probe).digest('hex') : undefined, artifacts: [], privacy: 'Local; review screenshots, probe results and document URLs before sharing' };
     const checkpoint = () => { save(path.join(output, 'manifest.pending'), report); fs.renameSync(path.join(output, 'manifest.pending'), path.join(output, 'manifest.json')); };
     const artifact = (name, value, binary = false) => { const bytes = binary ? value : Buffer.from(JSON.stringify(value, null, 2)); fs.writeFileSync(path.join(output, name), bytes, { flag: 'wx', mode: 0o600 }); report.artifacts.push({ file: name, sha256: createHash('sha256').update(bytes).digest('hex') }); };
+    const type = action?.type;
+    if (type === 'web-click')
+        report.input = 'cdp-mouse';
+    if (type === 'web-activate')
+        report.input = 'dom-activation';
     checkpoint();
     let host;
     try {
-        host = await new ChromeHost(r.target).open();
+        host = await new ChromeHost(r.target, { allowPointer: type === 'web-click' }).open();
         if (probe)
             artifact('state-before.json', await host.evaluate(probe));
         if (act) {
             const baseline = options.stateSelection ? await state.capture(host, pagesApi.digest(r.target), options.stateSelection) : null;
             const before = await beforeAction(host);
             // Durable intent precedes dispatch. Process death here keeps uncertainty, never an instruction to retry.
-            report.status = 'dispatching-unknown';
-            checkpoint();
-            await require('./action.cjs').executeWeb({ assertForeground: () => host.assertBound(), ensureWebview: async () => host, client: host }, action);
+            await require('./action.cjs').executeWeb({
+                assertForeground: () => host.assertBound(), ensureWebview: async () => host, client: host,
+                markSideEffect() { report.status = 'dispatching-unknown'; checkpoint(); }
+            }, action);
             report.status = 'dispatch-acknowledged';
             checkpoint();
             const { summary, detail } = await afterAction(host, before);
@@ -207,6 +213,9 @@ async function capture(options, act = false) {
     }
     catch (e) {
         report.failure = { code: ['PC_DOCUMENT_CHANGED', 'WEB_ACTION_REJECTED', 'ETIMEDOUT', 'CDP_CONNECTION_CLOSED'].includes(e?.code) ? e.code : 'PC_CAPTURE_FAILED', cause: 'See current target and original action evidence; no automatic retry' };
+        const diagnostic = require('./diagnostics.cjs').describe(e);
+        if (diagnostic?.reason)
+            report.failure.reason = diagnostic.reason;
         if (!act)
             report.status = 'failed';
         checkpoint();

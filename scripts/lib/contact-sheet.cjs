@@ -1,7 +1,7 @@
-// Generated from contact-sheet.cts by TypeScript 6.0.2; source-lf-sha256=5eba672872f100dd203de385239be090829f4cadb9b2a005ad36dace9010cdb8
+// Generated from contact-sheet.cts by TypeScript 6.0.2; source-lf-sha256=ca3903a7aaaeec05cba7a8a7c972328ffe6825682efef0116e79eb7c70634675
 "use strict";
 const path = require("node:path");
-const node_child_process_1 = require("node:child_process");
+const renderer = require("./sheet-renderer.cjs");
 const node_crypto_1 = require("node:crypto");
 const pages = require("./bound-page.cjs");
 const local = require("./local-evidence.cjs");
@@ -59,19 +59,7 @@ async function measure(page, entry, includeControls = false) {
         throw fail('SHEET_SCALE');
     return { ...(includeControls ? { controls: controls(value.review) } : {}), width: value.width, height: value.height, rootPx: value.rootPx, bodyPx: value.bodyPx, overflowPx: value.overflowPx };
 }
-function render(dir, entries) {
-    // Compose locally, never hand private screenshots back to page code.
-    const python = process.env.DOL_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
-    const tool = path.join(__dirname, 'contact-sheet.py');
-    const result = (0, node_child_process_1.spawnSync)(python, [tool, ...(entries ? [] : ['--check'])], {
-        cwd: dir, windowsHide: true, timeout: 30000, maxBuffer: 10 * 1024 * 1024,
-        input: entries ? Buffer.from(JSON.stringify(entries.map(e => e.samples))) : undefined
-    });
-    if (result.status !== 0 || result.error)
-        throw fail(entries ? 'SHEET_COMPOSE' : 'SHEET_PILLOW');
-    return result.stdout;
-}
-function sheet(out, page, check) {
+function sheet(out, page, rendererTarget) {
     return {
         scales, documentHash: page?.documentHash,
         async sample(entry, save) {
@@ -80,7 +68,7 @@ function sheet(out, page, check) {
             const base = await measure(page, entry);
             entry.samples = [];
             for (const percent of scales) {
-                await check?.();
+                await page.assertBound();
                 const requestedRootPx = base.rootPx * percent / 100;
                 const sample = { percent, requestedRootPx, status: 'pending', cleanup: 'none' };
                 entry.samples.push(sample);
@@ -137,16 +125,19 @@ function sheet(out, page, check) {
                 }
             }
         },
-        compose(entries) {
-            const bytes = render(out, entries);
-            const size = local.png(bytes);
+        async compose(entries) {
+            if (!page || !rendererTarget)
+                throw fail('SHEET_COMPOSE');
+            await page.assertBound();
+            const html = renderer.grid(out, entries, plan, scales);
+            const { bytes, ...size } = await renderer.render(rendererTarget, html);
+            await page.assertBound();
             return { ...local.write(path.join(out, 'contact-sheet.png'), bytes), ...size, requiresPrivacyReview: true };
         }
     };
 }
-function preflight(out) { render(path.dirname(out)); }
-async function onPage(page, out, check) {
-    const report = await viewport.run({ out, testEnvironment: true, exclusiveMetrics: true }, { plan, sha256: pages.digest(plan) }, { bound: page, sheet: sheet(out, page, check) });
+async function onPage(page, out, rendererTarget) {
+    const report = await viewport.run({ out, testEnvironment: true, exclusiveMetrics: true }, { plan, sha256: pages.digest(plan) }, { bound: page, sheet: sheet(out, page, rendererTarget) });
     if (report.status !== 'complete')
         throw fail(report.reason?.startsWith('SHEET_') ? report.reason : 'SHEET_INCOMPLETE');
     return report;
@@ -159,8 +150,16 @@ async function run(o) {
         throw fail('TEST_ONLY');
     if (o.endpoint !== undefined || o.host !== 'chrome' && !o['target-id'])
         throw fail('INVALID_TARGET');
-    preflight(out);
-    return pages.use(o, page => onPage(page, out), { allowMetrics: true });
+    if (o.host === 'chrome') {
+        if (o.renderer !== undefined)
+            throw fail('INVALID_TARGET');
+        return pages.use(o, page => onPage(page, out, page.context.options.chromeRecord.target), { allowMetrics: true });
+    }
+    // Android WebView has no desktop browser context. Use an independently
+    // owned Chrome for local composition and verify it before changing metrics.
+    if (typeof o.renderer !== 'string' || !o.renderer.startsWith('chrome:') || !o.renderer.slice(7).trim())
+        throw fail('SHEET_RENDERER');
+    return pages.use({ host: 'chrome', 'host-file': path.resolve(o.renderer.slice(7)) }, rendererPage => pages.use(o, page => onPage(page, out, rendererPage.context.options.chromeRecord.target), { allowMetrics: true }));
 }
 function summary(report) {
     const review = [];
@@ -178,5 +177,5 @@ function summary(report) {
     return { status: report.status, sheet: report.sheet?.filename, profiles: report.profiles.length, scales: report.fontScales,
         ...(report.status === 'planned' ? {} : { review, scrolledOrOutside, limited, evidence: 'manifest.json' }) };
 }
-const contact = { run, onPage, preflight, summary };
+const contact = { run, summary };
 module.exports = contact;

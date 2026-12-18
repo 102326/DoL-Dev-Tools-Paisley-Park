@@ -1,4 +1,4 @@
-// Generated from cli-capture.cts by TypeScript 6.0.2; source-lf-sha256=806d66c7d554643dfe34fa833155ecf4b506f6672e36f8e20563ab6fad675c4f
+// Generated from cli-capture.cts by TypeScript 6.0.2; source-lf-sha256=16ae36b218a471c0529965c4588d0943749195ffef9ceb0a39d6c23fef5ac5f4
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.run = run;
@@ -66,12 +66,16 @@ async function run(command, sub, args) {
             throw (0, cli_common_cjs_1.invalid)('INVALID_SELECTION');
         if (options.out && fs.existsSync(options.out))
             throw (0, cli_common_cjs_1.invalid)('OUTPUT_EXISTS');
-        if (!options.out)
+        if (options.out !== undefined && !options.out.trim())
+            throw (0, cli_common_cjs_1.invalid)();
+        if (!options.out && command !== 'snapshot')
             throw (0, cli_common_cjs_1.invalid)();
         if ((!options.host && !options.serial && options.endpoint === undefined) ||
             (options.host === 'chrome' && options['target-id'] !== undefined))
             throw (0, cli_common_cjs_1.invalid)('INVALID_TARGET');
         if (command === 'snapshot' && options.only === 'state') {
+            if (!options.out)
+                throw (0, cli_common_cjs_1.invalid)();
             if (options.probe !== undefined || options.scope !== undefined || options.endpoint !== undefined)
                 throw (0, cli_common_cjs_1.invalid)('INVALID_TARGET');
             const result = await state.snapshot(options, options.out, state.selection(options));
@@ -83,6 +87,8 @@ async function run(command, sub, args) {
         if (options.ignore !== undefined || options.paths !== undefined || options['show-strings'] !== undefined)
             throw (0, cli_common_cjs_1.invalid)();
         if (command === 'snapshot' && options.only === 'page') {
+            if (!options.out)
+                throw (0, cli_common_cjs_1.invalid)();
             if (options.host !== 'chrome' || options['target-id'] || options.endpoint)
                 throw (0, cli_common_cjs_1.invalid)('INVALID_TARGET');
             const report = await pc.capture(options);
@@ -95,8 +101,8 @@ async function run(command, sub, args) {
             const only = (0, cli_common_cjs_1.selectList)(options.only, ['dom', 'css', 'storage', 'env', 'lifecycle']);
             if (only.some((k) => ['dom', 'css'].includes(k)))
                 options.scope ??= 'body';
-            if (options.endpoint !== undefined)
-                return standaloneSnapshot(options, only);
+            if (!options.out || options.endpoint !== undefined)
+                return inspectSnapshot(options, only);
             options.only = only;
             options.profile = 'snapshot';
             options.windowMs = 0;
@@ -281,12 +287,15 @@ async function run(command, sub, args) {
     else
         throw (0, cli_common_cjs_1.invalid)();
 }
-async function standaloneSnapshot(o, only) {
-    if (!o.out || only.includes('lifecycle') || (o.scope !== undefined && (!o.scope.trim() || o.scope.length > 256)))
+async function inspectSnapshot(o, only) {
+    if (only.includes('lifecycle') || (o.scope !== undefined && (!o.scope.trim() || o.scope.length > 256)))
         throw (0, cli_common_cjs_1.invalid)();
     const out = o.out;
+    const summary = {};
+    const number = (n) => typeof n === 'number' && Number.isFinite(n) ? n : null;
     await pages.inspect(o, async (client) => {
-        fs.mkdirSync(out, { mode: 0o700 });
+        if (out)
+            fs.mkdirSync(out, { mode: 0o700 });
         for (const name of only) {
             const scopeHash = (0, node_crypto_1.createHash)('sha256')
                 .update(o.scope ?? 'body')
@@ -294,6 +303,12 @@ async function standaloneSnapshot(o, only) {
             let value;
             if (name === 'env') {
                 const runtime = await client.evaluate('(' + environment.snapshot.toString() + ')()');
+                summary.env = { width: number(runtime.viewport?.width), height: number(runtime.viewport?.height),
+                    devicePixelRatio: number(runtime.viewport?.devicePixelRatio),
+                    mods: runtime.mods?.status === 'available' && Array.isArray(runtime.mods.items) ? runtime.mods.items.length : null,
+                    truncated: runtime.mods?.truncated !== false };
+                if (!out)
+                    continue;
                 const browser = (await client.send('Browser.getVersion'));
                 value = {
                     schemaVersion: 1,
@@ -307,14 +322,24 @@ async function standaloneSnapshot(o, only) {
                 };
             }
             else if (name === 'storage') {
-                value = await client.evaluate(inspectors.expression('storage'));
+                const storage = await client.evaluate(inspectors.expression('storage'));
+                summary.storage = { localKeys: number(storage.local?.count), sessionKeys: number(storage.session?.count),
+                    databases: Array.isArray(storage.indexedDB?.databases) ? storage.indexedDB.databases.length : null,
+                    limited: [storage.local, storage.session, storage.indexedDB].some(s => s?.status !== 'available' || s.omitted !== 0) };
+                value = storage;
             }
             else {
                 const module = name === 'dom' ? dom : css;
-                value = { ...module.contract(await client.evaluate(module.expression(o.scope))), scopeHash };
+                const result = module.contract(await client.evaluate(module.expression(o.scope)));
+                const rect = result.nodes[0]?.rect;
+                summary[name] = { nodes: result.nodes.length, truncated: result.truncated !== false,
+                    ...(name === 'css' ? { width: number(rect?.width), height: number(rect?.height) } : {}) };
+                value = { ...result, scopeHash };
             }
             const file = name === 'env' ? 'environment' : name === 'storage' ? 'storage' : name + '-contract';
-            (0, cli_common_cjs_1.write)(path.join(out, file + '.json'), 'Standalone CDP, unverified host association', value);
+            if (out)
+                (0, cli_common_cjs_1.write)(path.join(out, file + '.json'), 'Standalone CDP, unverified host association', value);
         }
     });
+    console.log(JSON.stringify({ saved: !!out, binding: o.endpoint ? 'unverified' : 'bound', ...summary }));
 }

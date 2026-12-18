@@ -1,10 +1,20 @@
 # DoL Dev Tools — Gold Experience
 
+> **让模型自由选择解决问题的方法，让开发包负责提供可以被验证的事实。**
+
 [**下载 8.1.1 ZIP**](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/download/v8.1.1/DoL-Dev-Tools-8.1.1.zip) · [English](README.en.md) · [更新说明](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.1.1) · [从旧版升级](#从旧版升级) · [反馈](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/issues/new?template=feedback.md)
 
-Gold Experience 是给 DoL Mod 作者用的本地开发工具。假如玩家说「字号调大后，按钮看得见却点不到」，你可以查它被什么挡住，留在当前页面调样式，再核对点击后游戏里的数值变了没有。
+Gold Experience 是给 DoL Mod 作者用的本地工具箱。查一条 CSS、截张图、搜一段源码，直接用浏览器或编辑器就好。遇到下面三类问题，再打开开发包。
 
-你可以自己用命令行，也可以让 [Agent 协助开发](#让-agent-使用)。还没写过代码？[创作指南](docs/CREATOR.md)用一家雨夜咖啡店举例，带你把一个想法变成玩家能试玩的一段剧情。
+| 你想确认什么 | 从这里开始 |
+| --- | --- |
+| 连的是哪一页？结束后怎么清理？ | [独立 Chrome](docs/PC_RUNTIME.md) 或 [Android WebView](docs/DIAGNOSTICS.md#快速入口) |
+| 改过的代码打进包、加载到页面了吗？ | [核对源码、构建包和页面里的脚本](docs/DEV_RECEIPT.md)，再验证实际行为 |
+| 按钮为什么点不到？哪个 Mod 改了画面或数值？ | [查遮挡](docs/INSPECTORS.md)、[查样式和图层](docs/MOD_AUDIT.md)、[对照游戏变量](docs/STATE_DIFF.md) |
+
+可以自己用命令行，也可以[交给 Agent](#让-agent-使用)。跨会话试玩、需要避免重复操作时，再启用[持久任务（GER）](docs/GAMEPLAY.md)。从故事创意开始可看[创作指南](docs/CREATOR.md)。
+
+**当前源码的变化**　下面的坐标点击、免 Python 九宫格和免落盘查询适用于这个开发分支。上方的 8.1.1 下载包保留旧行为，见[差异说明](docs/CURRENT_STATUS.md#开发分支与下载包的区别)。
 
 ## 快速开始
 
@@ -42,12 +52,21 @@ node examples/workshop/verify.cjs artifacts/workshop-001
 
 在命令后加 `--help` 查看参数，例如 `node scripts/dol-dev.cjs host start --help`。用 `--help all` 查看完整清单。
 
+例如，在独立 Chrome 中查按钮的实际宽度和中心命中情况。把 `HOST_JSON` 换成启动时给出的文件路径，选择器换成你的按钮。
+
+```sh
+node scripts/dol-dev.cjs audit --mode cascade --target chrome:HOST_JSON --scope "#confirm" --property width
+node scripts/dol-dev.cjs audit --mode hitboxes --target chrome:HOST_JSON --scope "#confirm"
+```
+
+终端会显示计算值和 `centerHit`。`false` 代表中心点没命中，`null` 代表无法判断。要保留明细，给第一条加 `--out style-check`，第二条加 `--out hits.json`。
+
 ### 调界面
 
 | 遇到的问题 | 可以怎么查 |
 | --- | --- |
-| 按钮点不到 | 用 [`audit --mode hitboxes`](docs/INSPECTORS.md) 查按钮中心命中了哪个元素，用 `snapshot --only dom,css` 查看节点和样式。 |
-| 小屏或大字号下排版错乱 | [九宫格](docs/VIEWPORT.md#一张图检查九种布局)用 `audit --mode contact-sheet` 对照三种窗口尺寸和三档字号。需要 Python 3 和 Pillow，触摸效果还要在手机上试。 |
+| 按钮点不到 | 用 [`audit --mode hitboxes`](docs/INSPECTORS.md) 看中心点是否命中按钮，再用 [`web-click`](docs/ACTIONS.md#固定动作) 验证鼠标点击。`web-activate` 会直接触发逻辑，不能用来证明玩家点得到。 |
+| 小屏或大字号下排版错乱 | [九宫格](docs/VIEWPORT.md#一张图检查九种布局)用 `audit --mode contact-sheet` 对照三种窗口尺寸和三档字号。Chrome 直接拼图，触摸效果还要在手机上试。 |
 | 每改一次样式都要重走剧情 | 用 [`inject`](docs/PREVIEW.md) 生成对比页，拖动分隔线对照前后截图。在独立 Chrome 里加 [`--watch 300`](docs/PREVIEW.md#边改边看)，五分钟内保存指定的 CSS、PNG 或 WebP 文件就能在原页预览。 |
 
 ### 试玩和查错
@@ -57,7 +76,7 @@ node examples/workshop/verify.cjs artifacts/workshop-001
 | 选完以后，数值对吗？ | [`play action --state-diff yes`](docs/STATE_DIFF.md) 对比对象字段和数组项。中途改过又恢复的值不会显示。 |
 | 偶尔报错，之前做了什么？ | 试玩前启动 [`star watch`](docs/STAR.md)。第一次捕获异常时会记录最近的操作并尝试截图。 |
 | 为什么两个 Mod 一起用才出问题？ | [检查补丁、样式和画布图层](docs/MOD_AUDIT.md)，用 [`source`](docs/GAME_SOURCE.md) 查本地源码，再分别启用两个 Mod 做对照。 |
-| 能再走一遍同一条路线吗？ | 用 `play observe` 看当前状态，需要读取选项时再加 `--gameplay yes`。用 [`play journey`](docs/ACTIONS.md) 复现一组操作，再回到游戏核对结果。 |
+| 能再走一遍同一条路线吗？ | 用 `play observe` 看当前状态，需要读取选项时再加 `--gameplay yes --out NEW_DIR`。用 [`play journey`](docs/ACTIONS.md) 复现一组操作，再回到游戏核对结果。 |
 
 ### 验证修改和接手项目
 
@@ -67,9 +86,7 @@ node examples/workshop/verify.cjs artifacts/workshop-001
 
 ## 从旧版升级
 
-保留原工具、Skill 和任务记录。**从 8.1.0 升级**可以沿用原命令。用 `host start` 启动的独立 Chrome 现在能[少写几个参数](docs/CURRENT_STATUS.md#从-810-升级)。使用全局 Skill 时，解压后还需[更新 Skill](docs/SKILL_INSTALL.md#从旧版升级)。
-
-**从 [8.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.0.0) 升级**请按[命令对照表](docs/CURRENT_STATUS.md#从-80-迁移)更新脚本。Windows 启动脚本改为 `DoL-Dev.cmd`，`pc-start` 改为 `host start`，`animation-frames` 和 `network-scenario` 已移除。
+保留原工具、Skill 和任务记录。按[版本差异与命令对照](docs/CURRENT_STATUS.md)核对旧脚本。如果安装过全局 Skill，解压后还需[更新 Skill](docs/SKILL_INSTALL.md#从旧版升级)。
 
 ## 让 Agent 使用
 

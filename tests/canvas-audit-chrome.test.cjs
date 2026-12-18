@@ -29,6 +29,12 @@ const watch=['--observer-instrumentation','yes','--test-environment','yes','--mi
 test('canvas reads selected model and HTTP status without raw assets, invoking accessors or creating a context',options,async t=>{
   const f=await browser(t,fixture);
   await f.evaluate('Promise.all([good.decode(),broken.decode().catch(()=>null)]).then(()=>true)');
+  const query=['audit',...f.target,'--mode','canvas','--scope','#chart'];
+  const quick=f.run(query);
+  assert.equal(JSON.parse(quick.stdout).layers,2);
+  assert.doesNotMatch(quick.stdout,/PRIVATE|missing\.png|data:image|127\.0\.0\.1|canvas\.json/);
+  assert.match(f.run([...query,...watch],1).stderr,/--out/);
+  assert.equal(await f.evaluate('initialDraw===ctx.drawImage'),true);
   f.run(args(f,'read'));
   const a=json(f.file('read','canvas.json'));
   assert.equal(a.model,'bound');assert.equal(a.layers.length,2);assert.equal(a.draws,null);

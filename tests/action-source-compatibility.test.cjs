@@ -8,14 +8,17 @@ const original=baseline.exports,current=require('../scripts/lib/action.cjs');
 async function emitted(api,kind){
  const frames=[],client={async evaluate(expression){frames.push({expression});return {ok:true}},async send(method,params){frames.push({method,params});return {result:{value:{ok:true,receipt:{synthetic:true}}}}}};
  const ctx={options:{host:'chrome'},assertForeground:async()=>{},ensureWebview:async()=>client,client};
- let action={type:'web-click',selector:'#fixture'};
+ // The old unguarded DOM primitive is now named web-activate. Pointer inputs have their own Chrome regression.
+ let action={type:kind==='plain'&&api===current?'web-activate':'web-click',selector:'#fixture'};
  if(kind!=='plain')ctx.webGuard={objectId:'root',source:'if(node!==observedRoot)return {ok:false,guardRejected:true};',arguments:[{objectId:'owned'}]};
  if(kind==='input')action={type:'web-input',selector:'#fixture',value:'synthetic'};
  if(['unreviewed','reviewed','invocation'].includes(kind)){const source='markOperationDispatch();return {ok:true,receipt:{synthetic:true}};';ctx.webGuard.operation=kind==='unreviewed'?{name:'fixture-operation',source}:api.reviewedOperation('fixture-operation',source)}
  if(kind==='invocation')ctx.webGuard.invocation={receiverId:'receiver',callableId:'callable'};
- const result=await api.execute(ctx,action);return {frames,result};
+ const result=await api.execute(ctx,action);
+ if(kind==='plain'&&api===current){assert.equal(result.type,'web-activate');result.type='web-click'}
+ return {frames,result};
 }
-test('typed Action emits identical reviewed/ordinary browser sources and arguments to its fixed pre-TS oracle',async()=>{
+test('typed Action emits identical reviewed/explicit DOM browser sources and arguments to its fixed pre-TS oracle',async()=>{
  for(const kind of ['plain','input','unreviewed','reviewed','invocation'])assert.deepEqual(await emitted(current,kind),await emitted(original,kind),kind);
  assert.deepEqual(Reflect.ownKeys(current),Reflect.ownKeys(original));
 });

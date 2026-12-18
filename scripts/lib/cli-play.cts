@@ -126,6 +126,18 @@ export async function run(sub: string | undefined, args: string[]) {
     if (options.shop !== undefined && options.shop !== 'yes') throw Error('Invalid shop view');
     options.shop = options.shop === 'yes';
     const site = require('./game-dol-provider.cjs') as typeof import('./game-dol-provider.cjs');
+    if (options.out !== undefined && !options.out.trim()) throw invalid('OUTPUT_REQUIRED');
+    if (!options.out) {
+      if (options.gameplay || options.shop) throw invalid('OUTPUT_REQUIRED');
+      // Share the bound reader, without asking the persistent task provider
+      // to create a directory or to collect private labels and story text.
+      const observed = await pages.use(options, async page => site.project(await page.evaluate(site.expression())));
+      console.log(JSON.stringify({
+        saved: false, status: 'observed', domAgrees: observed.domAgrees,
+        blockingSurface: observed.blockingSurface, originalStateReadable: observed.originalStateReadable,
+      }));
+      return;
+    }
     const report = (await site.observe(
       options as Parameters<typeof site.observe>[0],
       options.shop
@@ -137,16 +149,25 @@ export async function run(sub: string | undefined, args: string[]) {
               ),
           }
         : {}
-    )) as { status: string; shop?: unknown; capabilities?: { shop?: unknown } };
+    )) as { status: string; shop?: unknown; capabilities?: { shop?: unknown };
+      observation?: {domAgrees?:unknown; blockingSurface?:unknown; originalStateReadable?:unknown};
+      gameplay?: {choices?:unknown[];choicesTruncated?:boolean;narrativeTruncated?:boolean} };
     // Preserve the explicit domain CLI view while the shared collector uses a
     // generic provider hook instead of importing shop semantics itself.
     if (options.shop) {
       report.shop = report.capabilities?.shop;
       fs.writeFileSync(path.join(options.out!, 'semantic.json'), JSON.stringify(report, null, 2));
     }
-    console.log(
-      `Experimental game semantic operation ${report.status}; inspect semantic.json and original-state proof limits.`
-    );
+    const flag = (value: unknown) => typeof value === 'boolean' ? value : null;
+    console.log(JSON.stringify({
+      saved: true, status: report.status, domAgrees: flag(report.observation?.domAgrees),
+      blockingSurface: flag(report.observation?.blockingSurface),
+      originalStateReadable: flag(report.observation?.originalStateReadable),
+      ...(report.gameplay ? { choices: report.gameplay.choices?.length,
+        choicesTruncated: flag(report.gameplay.choicesTruncated),
+        narrativeTruncated: flag(report.gameplay.narrativeTruncated) } : {}),
+      evidence: 'semantic.json',
+    }));
     if (report.status !== 'observed') process.exitCode = 1;
   } else if (sub === 'matrix') {
     const options = parse(args, ['--file', '--out', '--plan', '--test-environment']);
@@ -208,6 +229,7 @@ export async function run(sub: string | undefined, args: string[]) {
       console.log(
         JSON.stringify({
           status: report.status,
+          input: report.input,
           businessOutcome: report.businessOutcome,
           automaticReplay: false,
           diff: report.diff,

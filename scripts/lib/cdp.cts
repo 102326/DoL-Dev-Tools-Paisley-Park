@@ -33,6 +33,17 @@ async function connect(endpoint:string|URL, timeoutMs = 10000, onEvent:cdp.OnEve
   if (pages.length !== 1) throw Object.assign(new Error(`Expected one game page, found ${pages.length}`),
     {code:pages.length === 0 ? 'CDP_TARGET_MISSING' : 'CDP_TARGET_AMBIGUOUS'});
   const socketUrl = new URL(pages[0]!.webSocketDebuggerUrl as string);
+  return attach(socketUrl, timeoutMs, onEvent);
+}
+// The caller has verified the owned browser and profile. Never take a debugger
+// WebSocket URL from command input or select a tab by title for composition.
+async function browser(endpoint:string,browserId:string):Promise<cdp.Client> {
+  const url=new URL(endpoint);
+  if(url.protocol!=='http:'||url.hostname!=='127.0.0.1'||!url.port||url.origin!==endpoint||
+     !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(browserId))throw Error('Invalid local browser');
+  return attach(new URL('ws://'+url.host+'/devtools/browser/'+browserId),10000,()=>{});
+}
+async function attach(socketUrl:URL,timeoutMs:number,onEvent:cdp.OnEvent):Promise<cdp.Client> {
   if (!['127.0.0.1', 'localhost', '[::1]'].includes(socketUrl.hostname) || socketUrl.protocol !== 'ws:' || socketUrl.username || socketUrl.password) {
     throw new Error('CDP WebSocket must be local');
   }
@@ -114,5 +125,5 @@ async function connect(endpoint:string|URL, timeoutMs = 10000, onEvent:cdp.OnEve
     return value?.result?.value;
   } };
 }
-const cdp={connect,targets};
+const cdp={connect,targets,browser};
 export = cdp;

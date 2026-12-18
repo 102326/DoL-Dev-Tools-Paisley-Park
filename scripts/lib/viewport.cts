@@ -21,7 +21,7 @@ declare namespace viewportAPI {
    scales:readonly number[];
    documentHash?:string;
    sample(entry:Entry & {artifacts:Artifact[]},save:()=>void):Promise<void>;
-   compose(entries:Entry[]):Artifact;
+   compose(entries:Entry[]):Promise<Artifact>;
  }
  interface Overrides {sheet?:Sheet;bound?:Pick<Client,'send'|'evaluate'>;connect?(endpoint:string,timeout:number,event:cdp.OnEvent,targetId:unknown):Promise<Client>}
  interface Viewport {width:number;height:number;devicePixelRatio:number}
@@ -95,8 +95,11 @@ async function run(options:viewportAPI.Options,loaded:viewportAPI.Loaded,overrid
   }
   report.captureEnd=new Date().toISOString();
   if(sheet&&report.status==='complete'){
-    try{report.sheet=sheet.compose(report.profiles)}
-    catch{report.status='partial';report.reason='SHEET_COMPOSE'}
+    try{report.sheet=await sheet.compose(report.profiles)}
+    catch(error){
+      report.status='partial';
+      report.reason=(error as {code?:unknown})?.code==='SHEET_RENDERER_CLEANUP'?'SHEET_RENDERER_CLEANUP':'SHEET_COMPOSE';
+    }
   }
   save();
  }

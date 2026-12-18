@@ -1,6 +1,6 @@
 # PC 本地测试入口
 
-Gold Experience 8.1 沿用 7.0 引入的独立 Chrome。调试时用 `snapshot --only page` 看现场，用 `play action` 查看[单步变化](#动作与结果)。需要反复复现时用 Action/Journey。持久预算、受保护业务动作和原回执恢复由共享 GER 处理，不能把普通点击补记成 GER 派发。
+使用独立 Chrome 检查问题。查一个按钮的宽度或遮挡，直接用 [`audit`](INSPECTORS.md)。要保留整页截图和事件，用 `snapshot --only page`。需要重复操作时用 [`play action` 或 `play journey`](#动作与结果)。
 
 ## 启动与资源
 
@@ -57,7 +57,7 @@ node scripts/dol-dev.cjs snapshot --only page --target "chrome:$NEW_HOST_JSON" -
 node scripts/dol-dev.cjs play action --target "chrome:$NEW_HOST_JSON" --file "$REVIEWED_ACTION_JSON" --out "$NEW_ACTION_EVIDENCE" --test-environment yes
 ```
 
-Action 格式复用 `web-click`、`web-focus`、`web-input`，例如 `{"type":"web-click","selector":"#purchase"}`。不支持 Android 原生动作。按目标串行调用，避免与 CUA、手动操作或另一个进程同时派发。普通 Debug 没有跨进程业务锁或去重；重复调用可以重复点击。需要预算和未决效果仲裁时使用下述 GER，不用本命令替代。
+例如 `{"type":"web-click","selector":"#purchase"}` 会检查目标中心并发送鼠标输入。要直接触发 DOM 逻辑时才用 `web-activate`。它可能绕过遮挡。[完整动作说明](ACTIONS.md#固定动作)还包括 `web-focus` 和 `web-input`。不支持 Android 原生动作。按目标串行调用，避免与 CUA、手动操作或另一个进程同时派发。普通 Debug 没有跨进程业务锁或去重；重复调用可以重复点击。需要预算和未决效果仲裁时使用下述 GER，不用本命令替代。
 
 `play action` 在同一文档内对比派发前和收到回执后的现场。无需写探针，命令会返回简报，详情保存在本次目录的 `diff.json`。
 
@@ -91,7 +91,7 @@ node scripts/dol-dev.cjs play dispatch --goal "$NEW_GOAL" --test-environment yes
 node scripts/dol-dev.cjs evidence --target "chrome:$HOST_JSON" --out "$NEW_EVIDENCE" --scope main --css yes --storage yes --environment yes --web-performance yes
 ```
 
-GER 依赖根目录锁定的 XState/Node SQLite，沿用 [GAMEPLAY](GAMEPLAY.md) 的完整 Decision、预算、fencing、Memory、Effect Ledger 与原终态规则。Session 存储最初的 target/document；后续 request/resume/reconcile 不重新读取 host-file，不自动接受新文档。刷新、hash、导航、重启或更换标签后旧 Session 安全拒绝，旧 pending 保留。新 Session 仍共享整个 Profile 的 targetKey；换标签、origin、浏览器实例或绑定不能解除同 Store 中的未决效果，换 Store 也不是隔离证明。
+[持久任务](GAMEPLAY.md)使用根目录锁定的 XState 和 Node SQLite，保存决策、预算、工作记忆及操作记录，并阻止已失去执行权的会话继续写入。Session 存储最初的 target/document；后续 request/resume/reconcile 不重新读取 host-file，不自动接受新文档。刷新、hash、导航、重启或更换标签后旧 Session 安全拒绝，旧 pending 保留。新 Session 仍共享整个 Profile 的 targetKey；换标签、origin、浏览器实例或绑定不能解除同 Store 中的未决效果，换 Store 也不是隔离证明。
 
 Chrome 的 Profile 路径摘要和资源摘要不是数据世代证明；不填充 Android nativeIdentity/resourceGeneration，也不声称识别所有原地清存储或游戏数据重置。当前合同限定最初的 live browser/document，不能把 Android pending 迁移到 PC。已持久结算的页面回执仅在所属 Chrome 执行上下文的批次中回收，其他标签不能代为确认；未决回执不参与回收。
 

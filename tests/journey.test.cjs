@@ -138,7 +138,7 @@ test('Chrome Journey executes shared web actions, waits and checkpoints without 
  const f=chromeFixture(t),calls=[];
  const png=Buffer.alloc(24);Buffer.from([137,80,78,71,13,10,26,10]).copy(png);png.writeUInt32BE(1,16);png.writeUInt32BE(1,20);
  const mock=fakeChrome({evaluate:async source=>{calls.push(source);if(source.includes('waitProbe'))return {satisfied:true};if(source.includes('querySelectorAll')&&source.includes('node.click()'))return {ok:true};return {}},send:async method=>method==='Page.captureScreenshot'?{data:png.toString('base64')}: {}});
- const r=await journey.run(f.options(path.join(f.root,'run')),load([{type:'wait',selector:'#a',condition:'exists',timeoutMs:100},{type:'web-click',selector:'#a'},{type:'checkpoint',scope:'body',capture:['screenshot','dom','css','console','network']}]),{chromeHostFactory:()=>mock.host,adb:async()=>{throw Error('Android called')}});
+ const r=await journey.run(f.options(path.join(f.root,'run')),load([{type:'wait',selector:'#a',condition:'exists',timeoutMs:100},{type:'web-activate',selector:'#a'},{type:'checkpoint',scope:'body',capture:['screenshot','dom','css','console','network']}]),{chromeHostFactory:()=>mock.host,adb:async()=>{throw Error('Android called')}});
  assert.equal(r.status,'complete');assert.equal(r.host,'chrome');assert.equal(r.steps.length,3);assert.equal(r.steps[2].artifacts.length,5);assert.equal(mock.closes,1);assert.equal(r.cleanup[0].status,'completed');assert.ok(calls.some(s=>s.includes('node.click()')));
 });
 test('Chrome Journey rejects native action before output and preserves unsupported checkpoint before stopping',async t=>{
@@ -153,7 +153,7 @@ test('Chrome deadline closes transport and preserves uncertain action without di
  t.mock.timers.enable({apis:['setTimeout','Date'],now:Date.now()});
  const f=chromeFixture(t);let attempts=0;
  const mock=fakeChrome({evaluate:async()=>{attempts++;assert.equal(mock.closes,0);await new Promise(r=>{setTimeout(r,50);t.mock.timers.tick(50)});assert.ok(mock.closes>=1);return {ok:true}}});
- const loaded=load([{type:'web-click',selector:'#a'},{type:'web-click',selector:'#a'}]);loaded.plan.timeoutMs=20;
+ const loaded=load([{type:'web-activate',selector:'#a'},{type:'web-click',selector:'#a'}]);loaded.plan.timeoutMs=20;
  const r=await journey.run(f.options(path.join(f.root,'deadline')),loaded,{chromeHostFactory:()=>mock.host});
  assert.equal(attempts,1);assert.equal(r.steps.length,1);assert.match(r.steps[0].outcome,/unknown/);assert.ok(mock.closes>=1);
 });
@@ -175,7 +175,7 @@ test('Chrome records uncertainty before an action can dispatch',async t=>{
  const f=chromeFixture(t),out=path.join(f.root,'intent');const mock=fakeChrome({evaluate:async()=>{
   const pending=JSON.parse(fs.readFileSync(path.join(out,'manifest.json')));assert.match(pending.steps[0].outcome,/unknown/);return {ok:true};
  }});
- const r=await journey.run(f.options(out),load([{type:'web-click',selector:'#a'}]),{chromeHostFactory:()=>mock.host});
+ const r=await journey.run(f.options(out),load([{type:'web-activate',selector:'#a'}]),{chromeHostFactory:()=>mock.host});
  assert.equal(r.status,'complete');assert.equal(r.steps[0].outcome,undefined);
 });
 test('CLI Chrome plan accepts the owned host and rejects mixed Android options',async t=>{

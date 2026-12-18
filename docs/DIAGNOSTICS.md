@@ -1,13 +1,14 @@
 # DoL Dev Tools — Gold Experience — 诊断工作流
 
-8.1 沿用通用诊断/Schema 1、共享 [Gameplay Runtime](GAMEPLAY.md) 和 7.0 引入的 PC Chrome 入口，当前范围见[版本说明](CURRENT_STATUS.md)。[7.0 收口](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/381cc56392f4d66b42a196be858a37a518f94edc/docs/CLOSEOUT_7_0.md)与[5.0 收口](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/d85b7e275881b8c78ce66432b4e988511f748655/docs/CLOSEOUT_5_0.md)保留原版本证据。通用核心不要求 Soft & Wet 或 Gameplay 依赖；Integration 为可选增强，业务 Scene/Memory 不自动进入 Evidence/Support。历史记录不改写为本轮实测。
-历史首批说明见 [0.3.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cf405fdf132468a8ca9dbb8a3a2c7efbf8e874b1/docs/FIRST_BATCH.md)，长期约束见 [架构](ARCHITECTURE.md)。本文描述当前入口。
+想知道按钮能不能点，先查[控件中心的遮挡](INSPECTORS.md)。想知道哪条样式在起作用，查[计算值和候选规则](MOD_AUDIT.md)。只做这些检查，无需启动持久试玩、安装额外的 Mod 或配置项目集成。
 
-仓库Skill可通过`install --out NEW_DIRECTORY_NAMED_dol-dev-tools-paisley-park`独立安装；已有安装不覆盖，位置解析器指向同一份Tools。见[安装与搬迁](SKILL_INSTALL.md)。
+需要保留截图、错误计数或性能数据时，再用 [Evidence](EVIDENCE_TOOLS.md)。它默认不包含试玩文本和任务记忆。另见[安装与搬迁](SKILL_INSTALL.md)、[版本差异](CURRENT_STATUS.md)和[工具结构](ARCHITECTURE.md)。
 
 ## 快速入口
 
 只用桌面浏览器时，直接看 [PC Chrome](PC_RUNTIME.md) 的 `host start`。`doctor` 会检查 ADB 和 Android 设备。缺少这两项中的任一项都会返回 `partial` 和退出码 1，PC 入口仍可单独使用。
+
+先看终端结果时，`doctor`、`host inspect` 和 `snapshot --only dom,css,storage,env` 都可以省略 `--out`。快照可任选其中一项或多项。只提供调试端口时要指定页面 ID，工具无法确认它属于哪个应用。下面的例子保留详细记录。
 
 在 PowerShell 中传递含 `>`、`&` 等符号的 CSS 选择器时，用 `node scripts/dol-dev.cjs` 并给选择器加单引号。`.cmd` 启动器会经过命令解释器，符号可能被当成重定向，导致命令尚未到达工具就失败。
 
@@ -297,3 +298,7 @@ Perfetto (`evidence --profile performance --deep`) needs a reviewed official rec
 - Live Site First: for a runtime issue, inspect the current device screen, actual WebView via CDP and Android/App via ADB as needed before guessing from source. Android CLI shows annotated device screen/layout; Chrome Inspect/CDP is the core bridge connecting agents to the live WebView, with scoped DOM/CSS, Console/exception and Network metadata, Storage/Performance observations and optional integrations; ADB exposes Android/App system state. Chrome DevTools also supports interactive investigation. Choose the smallest necessary sources and respect collector privacy limits.
 
 - Evidence/record create temporary transport or capture resources; acknowledge their scope. `doctor` checks environment and must not repair it. Original Android CLI layout may install a helper APK; do not silently substitute it for a failed read-only collector.
+
+## 以前版本的验证记录
+
+[7.0 收口](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/381cc56392f4d66b42a196be858a37a518f94edc/docs/CLOSEOUT_7_0.md) · [5.0 收口](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/d85b7e275881b8c78ce66432b4e988511f748655/docs/CLOSEOUT_5_0.md) · [0.3.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cf405fdf132468a8ca9dbb8a3a2c7efbf8e874b1/docs/FIRST_BATCH.md)。这些记录只覆盖各自版本运行过的项目。

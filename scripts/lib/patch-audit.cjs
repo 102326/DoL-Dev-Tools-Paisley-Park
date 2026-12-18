@@ -1,4 +1,4 @@
-// Generated from patch-audit.cts by TypeScript 6.0.2; source-lf-sha256=28b785cb31c7d2ac215d169e26aee3ea45f90a8b1270cc3d254844f07809c8fd
+// Generated from patch-audit.cts by TypeScript 6.0.2; source-lf-sha256=67f7975773ef1dd1150d961f1fab16cfa3f2c14791f6e9114094087b048bca7a
 "use strict";
 const path = require("node:path");
 const vm = require("node:vm");
@@ -156,7 +156,7 @@ function selectedWidget(text, widget, registered, handlerHash) {
     return { nameHash: sha(widget), declarations, registered, handlerHash, definitionBinding: 'unknown' };
 }
 async function patch(o) {
-    const out = local.fresh(o.out), name = o.passage, widget = o.widget ?? null;
+    const out = o.out === undefined ? null : local.fresh(o.out), name = o.passage, widget = o.widget ?? null;
     if (!name || name.trim() !== name || name.length > 160 || /[\u0000-\u001f\u007f]/.test(name) ||
         widget !== null && !/^[A-Za-z][\w-]{0,79}$/.test(widget))
         throw fail('PATCH_QUERY');
@@ -218,15 +218,17 @@ async function patch(o) {
         ruleExecutions: null, lastPublicationMatches: history?.lastPublicationMatches ?? null,
         ...(widgetResult ? { declarations: widgetResult.declarations, registered, handlerObserved: !!handlerHash } : {})
     };
-    const result = { status: partial ? 'partial' : 'observed', events: history?.events.length ?? 0, observations, evidence: 'patch.json',
+    const result = { status: partial ? 'partial' : 'observed', events: history?.events.length ?? 0, observations, ...(out ? { evidence: 'patch.json' } : {}),
         zeroOnSelectedText: tests.filter(t => t.occurrences === 0).map(t => t.index) };
+    if (!out)
+        return result;
     local.directory(out);
     local.save(path.join(out, 'patch.json'), { schemaVersion: 1, ...result, source, documentHash: doc, inputHash,
         passage: { nameHash: sha(name), status, textHash }, chain: history, widget: widgetResult, rules: tests, requiresPrivacyReview: true });
     return result;
 }
 async function cascade(o) {
-    const out = local.fresh(o.out);
+    const out = o.out === undefined ? null : local.fresh(o.out);
     if (!o.scope || o.scope.length > 512)
         throw fail('AUDIT_SCOPE');
     if (!o.property || !/^[a-z][a-z-]{0,63}$/.test(o.property))
@@ -246,10 +248,13 @@ async function cascade(o) {
     const flag = (v) => typeof v === 'boolean' ? v : null;
     const surface = { hasArea: flag(hasArea), cssVisible: flag(cssVisible), inViewport: flag(inViewport), centerHit: flag(centerHit) };
     const result = { status: data.gaps.length ? 'partial' : 'observed', candidates: candidates.length,
-        likelyDeclaration: data.likelyDeclaration, surface, evidence: 'cascade.json' };
+        property: o.property, computed: data.computed, gaps: data.gaps,
+        likelyDeclaration: data.likelyDeclaration, surface, ...(out ? { evidence: 'cascade.json' } : {}) };
+    if (!out)
+        return result;
     local.directory(out);
-    local.save(path.join(out, 'cascade.json'), { schemaVersion: 1, ...result, scopeHash: sha(o.scope), property: o.property, documentHash,
-        computed: data.computed, gaps: data.gaps, candidates, responsibleMod: null, requiresPrivacyReview: true });
+    local.save(path.join(out, 'cascade.json'), { schemaVersion: 1, ...result, scopeHash: sha(o.scope), documentHash,
+        candidates, responsibleMod: null, requiresPrivacyReview: true });
     return result;
 }
 const audit = { rules, scan, chain, patch, cascade };

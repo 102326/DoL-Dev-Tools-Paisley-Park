@@ -1,4 +1,4 @@
-// Generated from execution-context.cts by TypeScript 6.0.2; source-lf-sha256=9ae354827d68ef02a62913f6f94c73d6d7ec7cb05f4330bdba8451d68175e15b
+// Generated from execution-context.cts by TypeScript 6.0.2; source-lf-sha256=2c135980785204dd98f8a1884fe1eb1a499696449c150cda73738e808602f08f
 "use strict";
 const collectors = require('./collectors.cjs');
 const { connect } = require('./cdp.cjs');
@@ -283,7 +283,7 @@ function create(options, overrides = {}, settings = {}) {
             opened = true;
             ctx.cdpCaptureStart = new Date().toISOString();
             const chrome = overrides.chromeHostFactory ? overrides.chromeHostFactory(options.chromeRecord.target) : new (require('./chrome-host.cjs').ChromeHost)(options.chromeRecord.target, {
-                assertActive, allowMetrics: settings.allowMetrics, onDocumentEvent: settings.onDocumentEvent,
+                assertActive, allowPointer: settings.allowPointer, allowMetrics: settings.allowMetrics, onDocumentEvent: settings.onDocumentEvent,
                 timeoutMs: Math.max(1, Math.min(5000, deadline - Date.now())),
                 // Timed recorder/timeline probes can legitimately outlive a normal command.
                 operationTimeoutMs: Math.max(1, Math.min(settings.connectTimeoutMs ?? 5000, deadline - Date.now()))

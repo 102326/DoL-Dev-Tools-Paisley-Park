@@ -13,6 +13,10 @@ test('patch associates the existing reviewed observer and the current passage; m
   })()`);
   const rules=f.write('rules.json',[{findRegex:'a\\d'},{findString:'old'}]);
   const extra=['--widget','meter','--rules',rules];
+  const quick=f.run(['audit','--mode','patch',...f.target,'--passage','Station',...extra],2);
+  assert.doesNotMatch(quick.stdout,/PRIVATE_|Station|meter|patch\.json/);
+  assert.equal(JSON.parse(quick.stdout).status,'partial');
+  assert.deepEqual(JSON.parse(quick.stdout).zeroOnSelectedText,[1]);
   patch(f,'bare',extra,2);
   const bare=json(f.file('bare','patch.json'));
   assert.deepEqual(bare.rules.map(v=>v.occurrences),[3,0]);
@@ -81,13 +85,41 @@ test('patch can inspect a live neutral SugarCube passage even without a diagnost
     assert.equal(m.widget.definitionBinding,'unknown');
     assert.match(m.widget.handlerHash,/^[0-9a-f]{64}$/);
   });
+test('quick inspections return scoped, small answers with or without local evidence',options,async t=>{
+  const f=await browser(t,`<style>button{width:164px;background-image:url("data:,PRIVATE_URL")}
+    i{position:fixed;inset:0}</style><button id="PRIVATE_BUTTON">PRIVATE_TEXT</button><i></i>`);
+  const read=(mode,extra=[],exit=0)=>{
+    const r=f.run(['audit','--mode',mode,...f.target,'--scope','#PRIVATE_BUTTON',...extra],exit);
+    assert.doesNotMatch(r.stdout,/PRIVATE|data:,/); assert.ok(r.stdout.length<1024);
+    return JSON.parse(r.stdout);
+  };
+  const width=read('cascade',['--property','width']);
+  assert.equal(width.computed,'164px');assert.equal(width.surface.centerHit,false);
+  assert.equal(width.evidence,undefined);
+  const secret=read('cascade',['--property','background-image'],2);
+  assert.equal(secret.computed,null);assert.ok(secret.gaps.includes('value-omitted'));
+  const hit=read('hitboxes');
+  assert.equal(hit.centerMiss,1);assert.equal(hit.centerHit,false);
+  assert.equal(hit.controls,1);assert.equal(hit.truncated,false);
+  const boxes=f.file('hitboxes.json'),saved=read('hitboxes',['--out',boxes]);
+  assert.equal(saved.saved,true);assert.equal(saved.centerMiss,hit.centerMiss);
+  assert.equal(json(boxes).data.nodes[0].centerHitWithinNode,false);
+  assert.match(f.run(['audit','--mode','hitboxes',...f.target,'--out',boxes],1).stderr,/OUTPUT_EXISTS/);
+  assert.equal(read('selector-health').count,1);
+  for(const mode of ['accessibility','overlays','scroll','ownership'])assert.equal(read(mode).nodes,1);
+  await f.evaluate('document.querySelector("i").remove()');
+  assert.equal(read('hitboxes').centerHit,true);
+  await f.evaluate('document.querySelector("button").innerHTML="<span></span>".repeat(207)');
+  assert.equal(read('hitboxes').truncated,true);
+});
 test('cascade keeps computed style separate from matched source order and fails closed on layers and secrets',options,async t=>{
   const f=await browser(t,`<style data-mod="PRIVATE_LABEL">
   .tile{color:red!important;background-image:url("data:,PRIVATE_URL")}
   @media(max-width:0px){.tile{color:orange!important}}
   </style><style>.tile{color:blue}</style><div class="tile">Test</div>`);
   const run=(id,property,code=0,scope='.tile')=>f.run(['audit','--mode','cascade',...f.target,'--property',property,'--scope',scope,'--out',f.file(id)],code);
-  run('early','color');
+  const saved=JSON.parse(run('early','color').stdout);
+  assert.equal(saved.evidence,'cascade.json');assert.equal(saved.computed,'rgb(255, 0, 0)');
   const r=json(f.file('early','cascade.json'));
   assert.equal(r.computed,'rgb(255, 0, 0)');assert.deepEqual(r.candidates.map(v=>v.value),['red','blue']);
   assert.equal(r.candidates[0].ownerHash,sha('PRIVATE_LABEL'));

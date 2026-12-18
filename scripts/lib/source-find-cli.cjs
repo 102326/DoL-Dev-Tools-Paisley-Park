@@ -1,4 +1,4 @@
-// Generated from source-find-cli.cts by TypeScript 6.0.2; source-lf-sha256=f9cc330ad3f0185819b25bd19296cc17051549ff479ab85e0a6aca1bf3e8b725
+// Generated from source-find-cli.cts by TypeScript 6.0.2; source-lf-sha256=9f7d75c28e77f047b1d7c0d239b2432d66f632b5d23e5b436c21945b6e8a36c3
 "use strict";
 // CLI I/O only. The typed finder owns request normalization, search and source identity.
 const fs = require('node:fs');
@@ -82,7 +82,8 @@ function publish(out, result, request) {
     }
 }
 async function run(options) {
-    if (!options || !['root', 'file', 'out'].every(k => typeof options[k] === 'string' && options[k].trim()))
+    if (!options || !['root', 'file'].every(k => typeof options[k] === 'string' && options[k].trim()) ||
+        (options.out !== undefined && (typeof options.out !== 'string' || !options.out.trim())))
         throw coded('SOURCE_REQUEST_INVALID');
     if (Number(process.versions.node.split('.')[0]) < 26)
         throw coded('SOURCE_RUNTIME_UNAVAILABLE');
@@ -99,6 +100,8 @@ async function run(options) {
     if (!query || typeof query !== 'object' || Array.isArray(query) || Object.keys(query).some(k => !['schemaVersion', 'clues', 'limits'].includes(k)))
         throw coded('SOURCE_REQUEST_INVALID');
     const request = engine.parseRequest({ ...query, root: options.root, ...(options.revision === undefined ? {} : { revision: options.revision }) });
+    if (options.out === undefined)
+        return { result: await engine.findSource(request), cleanup: undefined };
     const out = path.resolve(options.out);
     try {
         fs.lstatSync(out);

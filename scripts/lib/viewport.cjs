@@ -1,4 +1,4 @@
-// Generated from viewport.cts by TypeScript 6.0.2; source-lf-sha256=b7edce36a4d223365cd2f7a21137999f93e85aadd784e8b98498fd8748a13169
+// Generated from viewport.cts by TypeScript 6.0.2; source-lf-sha256=2f3c1e526263ce91195c4cdf384eab69c4efc5016806456512791a086bbb87e9
 "use strict";
 const local = require("./local-evidence.cjs");
 const fs = require('node:fs'), path = require('node:path'), { createHash, randomUUID } = require('node:crypto');
@@ -107,11 +107,11 @@ async function run(options, loaded, overrides = {}) {
         report.captureEnd = new Date().toISOString();
         if (sheet && report.status === 'complete') {
             try {
-                report.sheet = sheet.compose(report.profiles);
+                report.sheet = await sheet.compose(report.profiles);
             }
-            catch {
+            catch (error) {
                 report.status = 'partial';
-                report.reason = 'SHEET_COMPOSE';
+                report.reason = error?.code === 'SHEET_RENDERER_CLEANUP' ? 'SHEET_RENDERER_CLEANUP' : 'SHEET_COMPOSE';
             }
         }
         save();

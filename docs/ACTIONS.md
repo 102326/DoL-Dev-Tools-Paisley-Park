@@ -1,6 +1,6 @@
 # DoL Dev Tools — Gold Experience — Action / Journey：固定动作与复现实验
 
-后续开发修改与实机验收另行记录，不按每批修改发布。
+想测试玩家能否点到按钮，选 `web-click`。只想直接触发控件逻辑，选 `web-activate`。这是[开发分支的变化](CURRENT_STATUS.md#开发分支与下载包的区别)，旧版的 `web-click` 可能绕过遮挡。
 
 ## 使用
 
@@ -20,7 +20,9 @@ Action 文件是单个对象，例如 `{"type":"web-focus","selector":"#your-tes
 
 | type | 字段与范围 |
 | --- | --- |
-| web-click / web-focus | selector，1..256 字符；唯一、连接、可见、可操作的 HTMLElement；focus 检查 activeElement |
+| web-click | `selector`，1..256 字符。向控件中心发送浏览器鼠标输入，并检查点击事件是否经过原控件 |
+| web-activate | 相同的选择器要求。直接调用 DOM `click()`，被遮挡或在屏外时也可能改变状态 |
+| web-focus | 将焦点移到唯一可用的控件，检查 `activeElement` |
 | web-input | selector、value ≤1024 字符；原生 input/textarea setter，派发 input/change；拒绝 password/file/hidden/button/submit/radio/checkbox、disabled/readOnly |
 | tap | x/y 非负整数；按本次 PNG 屏幕尺寸检查；坐标的业务含义仍由调用者核对 |
 | input | value ≤256，限定 ASCII 字母数字、空格与 `.,_@:+-`；空格编码 %s，不允许任意远端 shell 字符；中文 WebView 输入使用 web-input |
@@ -32,6 +34,15 @@ Action 文件是单个对象，例如 `{"type":"web-focus","selector":"#your-tes
 | rotate | degrees=0/90/180/270；临时系统旋转设置，在 Journey 清理中恢复。App 可能锁定方向，写设置成功不等于画面实际旋转 |
 
 交互动作在准备截图/连接后、派发前再次检查精确 foreground package/user 和窗口焦点，系统弹窗或其它 App 焦点导致拒绝。检查与操作不能跨进程原子化，不能消除最后一次核对后系统再切换的所有竞态。
+
+### 验证一次点击
+
+例如保存 `{"type":"web-click","selector":"button[data-item='sample']"}`，通过 `play action` 或 `play journey` 执行。先确认对象键，避免列表重绘后同一位置指向别的物品。
+
+- 选择器必须唯一。控件不可用、中心在屏外或被其他元素挡住时，停止并说明原因。用 [`audit --mode hitboxes`](INSPECTORS.md) 查中心命中情况。中心不通并不表示整个控件都不能操作。
+- 工具移入鼠标后，在连续两帧核对原节点、中心和命中情况。按下、松开后检查原控件是否收到对应的浏览器点击事件。动态页面仍可能在检查和派发之间变化。悬停、按下都可能触发页面代码。若结果不明，保留原记录并先查现场，不要自动补点。
+- `web-activate` 只用于明确获准的逻辑测试。它不会作为坐标点击失败后的后备动作。两种动作都要另查游戏状态。实际 Android 触摸请在设备上验证，不能从浏览器鼠标输入推断。
+- 本次改动覆盖普通动作和多步复现。持久任务里经审查的业务操作继续绑定原对象、调用方法和结果，不用普通输入替代。
 
 ## Wait 与 checkpoint
 

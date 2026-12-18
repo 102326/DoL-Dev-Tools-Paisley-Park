@@ -13,6 +13,10 @@ test('sheet plan is offline and actual overrides need an isolated, exclusive tar
   assert.equal(report.status,'planned');
   assert.deepEqual(report.profiles.map(p=>p.name),['phone','tablet','desktop']);
   assert.deepEqual(report.fontScales,[100,120,150]);
+  const android=[...cmd,'--target','android:TEST/com.example.app','--target-id','exact',
+    '--test-environment','yes','--exclusive-metrics','yes','--out',out];
+  assert.match(run(android,1).stderr,/SHEET_RENDERER.*--renderer chrome:HOST_JSON/);
+  assert.equal(fs.existsSync(out),false);
   for(const args of [['--target','chrome:PRIVATE'],['--test-environment','yes','--target','chrome:PRIVATE'],
     ['--test-environment','yes','--exclusive-metrics','yes','--endpoint','http://127.0.0.1:1'],
     ['--test-environment','yes','--exclusive-metrics','yes','--target','android:TEST/com.example.app']]){
@@ -22,12 +26,18 @@ test('sheet plan is offline and actual overrides need an isolated, exclusive tar
   }
 });
 test('sheet has nine real CSS samples, renders a single bounded PNG and restores the original document',options,async t=>{
+  const python=process.env.DOL_PYTHON;
+  t.after(()=>{if(python===undefined)delete process.env.DOL_PYTHON;else process.env.DOL_PYTHON=python});
+  process.env.DOL_PYTHON=path.resolve('no-python-for-this-test');
   const {run,file,target,evaluate}=await browser(t,fs.readFileSync(example('panel.html'),'utf8'));
   const read=()=>evaluate('[innerWidth,innerHeight,devicePixelRatio,getComputedStyle(document.documentElement).fontSize,document.querySelectorAll("[data-ge-preview]").length]');
   const old=await read();
   const args = [...cmd, ...target, '--out', file('grid')];
   assert.match(run([...args, '--exclusive-metrics', 'no'], 1).stderr, /TEST_ONLY/);
+  const pages=()=>JSON.parse(run(['host','pages',...target]).stdout).map(t=>t.targetId).sort();
+  const original=pages();
   run(args);
+  assert.deepEqual(pages(),original);
   assert.deepEqual(await read(),old);
   const result=json(file('grid','manifest.json'));
   assert.equal(result.status,'complete');
@@ -38,7 +48,7 @@ test('sheet has nine real CSS samples, renders a single bounded PNG and restores
   assert.equal(require('node:crypto').createHash('sha256').update(png).digest('hex'),result.sheet.sha256);
   assert.equal(png.readUInt32BE(16),result.sheet.width);
   assert.equal(png.readUInt32BE(20),result.sheet.height);
-  assert.ok(result.sheet.width>1800&&result.sheet.height>1700);
+  assert.deepEqual([result.sheet.width,result.sheet.height],[2120,2190]);
   for(const p of result.profiles){
     assert.deepEqual(p.samples.map(r=>r.percent),[100,120,150]);
     for(const r of p.samples){
@@ -50,6 +60,17 @@ test('sheet has nine real CSS samples, renders a single bounded PNG and restores
       assert.equal(require('node:crypto').createHash('sha256').update(shot).digest('hex'),r.sha256);
     }
   }
+  const renderer=require('../scripts/lib/sheet-renderer.cjs');
+  const plan={profiles:result.profiles};
+  const grid=()=>renderer.grid(file('grid'),result.profiles,plan,result.fontScales);
+  assert.equal(grid().match(/<img src=/g).length,9);
+  const first=result.profiles[0].samples[0];
+  first.cleanup='unknown';assert.throws(grid,/SHEET_COMPOSE/);
+  first.cleanup='none';
+  const originalFile=file('grid',first.filename);
+  const changed=fs.readFileSync(originalFile);changed[changed.length-14]^=1;
+  fs.writeFileSync(originalFile,changed);
+  assert.throws(grid,/SHEET_COMPOSE/);
 });
 test('an unchangeable inline root size is partial, leaves the baseline intact and cannot produce a misleading sheet',options,async t=>{
   const {run,file,isolated,evaluate}=await browser(t,'<!doctype html><html style="font-size:17px!important"><body>Fixed size</body></html>');

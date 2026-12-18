@@ -8,7 +8,7 @@ declare namespace diagnostics {
 // Public diagnostic metadata is finite; page messages, input and paths never pass through.
 
 
-const methods = new Set(['Runtime.evaluate','Runtime.callFunctionOn','Runtime.getProperties','Runtime.enable',
+const methods = new Set(['Input.dispatchMouseEvent','Runtime.evaluate','Runtime.callFunctionOn','Runtime.getProperties','Runtime.enable',
   'DOM.getDocument','DOM.querySelector','DOM.getDetachedDomNodes','CSS.getComputedStyleForNode',
   'Page.getFrameTree','Page.getNavigationHistory','Page.navigate','Page.reload','Page.captureScreenshot','Network.enable']);
 const cdpStages = ['cdp.discovery','cdp.connect','cdp.command'];
@@ -52,6 +52,11 @@ const entries = {
 } as const;
 /** @type {Record<string,string>} */
 const rejections: Record<string,string> = {
+  selector: 'Invalid selector. Check the CSS syntax on the bound page.',
+  covered: 'Another element receives the center hit. Check audit --mode hitboxes and clear the obstruction before testing reachability.',
+  outside: 'The target center is outside the viewport. Check the scroll position and the visible target.',
+  changed: 'The control moved or changed during hover. Check the current item and any hover effects.',
+  'pointer-unconfirmed': 'The intended click could not be confirmed. Check the target and the result before any further input.',
   missing: 'The page reported no matching node. Independently inspect the selector and current document before a new reviewed action.',
   ambiguous: 'The page reported multiple matching nodes. Narrow the selector using current identity and ownership evidence.',
   unavailable: 'The page reported an availability guard rejection. Inspect connected, disabled, inert and visible state; do not force a click.',

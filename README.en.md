@@ -1,10 +1,20 @@
 # DoL Dev Tools — Gold Experience
 
+> **Let the model choose how to solve the problem. Let the toolkit provide facts you can verify.**
+
 [**Download 8.1.1 ZIP**](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/download/v8.1.1/DoL-Dev-Tools-8.1.1.zip) · [中文](README.md) · [Release notes](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.1.1) · [Upgrading](#upgrade-or-connect-codex) · [Feedback](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/issues/new?template=feedback.md)
 
-Gold Experience is a desktop toolkit for DoL mod authors. If a button stops responding at larger font sizes, you can see what’s covering it, try a CSS fix without replaying the scene and check which game values changed after a click.
+Gold Experience is a local toolkit for DoL mod authors. For a CSS value, a screenshot or a text search, use your browser or editor directly. Reach for this toolkit when you need to answer one of these questions.
 
-Use the command line or [work with an agent](#upgrade-or-connect-codex). Starting with a story idea? The [creator guide](docs/CREATOR.md) shows how to turn a choice at a café into a playable scene. Most linked guides are in Chinese.
+| Question | Start here |
+| --- | --- |
+| Which page am I testing? How do I clean up? | [Dedicated Chrome](docs/PC_RUNTIME.md) or [Android WebView](docs/DIAGNOSTICS.md#快速入口) |
+| Did my build include the change? Did the page load it? | [Check the source, packages and loaded scripts](docs/DEV_RECEIPT.md), then test the behavior |
+| What blocked a button or changed a layer or game variable? | [Hit testing](docs/INSPECTORS.md), [mod diagnostics](docs/MOD_AUDIT.md) and [state changes](docs/STATE_DIFF.md) |
+
+Use the CLI or [work with an agent](#upgrade-or-connect-codex). Enable [persistent playtests (GER)](docs/GAMEPLAY.md) when work spans sessions or an action must not be repeated. For a story idea, start with the [creator guide](docs/CREATOR.md). Most linked guides are in Chinese.
+
+**Development checkout** — Pointer clicks, Chrome-only sheet assembly and optional files for quick queries apply to this branch. The 8.1.1 download above retains its [previous behavior](docs/CURRENT_STATUS.md#开发分支与下载包的区别).
 
 ## Get started
 
@@ -40,14 +50,21 @@ Use a fresh name such as `workshop-002` each time. For [another Chromium browser
 
 ## Work on your mod
 
-For options, add `--help` to a command, e.g. `node scripts/dol-dev.cjs host start --help`. Use `--help all` for the full list.
+For options, add `--help` to a command, e.g. `node scripts/dol-dev.cjs host start --help`. Use `--help all` for the full list. On a bound Chrome page, replace `HOST_JSON` and the button selector to try a quick query.
+
+```sh
+node scripts/dol-dev.cjs audit --mode cascade --target chrome:HOST_JSON --scope "#confirm" --property width
+node scripts/dol-dev.cjs audit --mode hitboxes --target chrome:HOST_JSON --scope "#confirm"
+```
+
+Read the computed value and `centerHit` in the terminal. To keep details, add `--out style-check` to the first command or `--out hits.json` to the second.
 
 ### Fix the interface
 
 | Problem | What to try |
 | --- | --- |
-| A visible button won’t respond | [`audit --mode hitboxes`](docs/INSPECTORS.md) checks which element is at the button’s center. Inspect styles with `snapshot --only dom,css`. |
-| The layout breaks with larger text | [`audit --mode contact-sheet`](docs/VIEWPORT.md#一张图检查九种布局) compares three viewport sizes at three font scales. Requires Python 3 and Pillow. Test touch on a real phone. |
+| A visible button won’t respond | [`audit --mode hitboxes`](docs/INSPECTORS.md) checks the center. [`web-click`](docs/ACTIONS.md#固定动作) sends mouse input. `web-activate` can trigger a covered control and cannot prove reachability. |
+| The layout breaks with larger text | [`audit --mode contact-sheet`](docs/VIEWPORT.md#一张图检查九种布局) compares three viewport sizes at three font scales. Chrome assembles the image. Test touch on a real phone. |
 | Replaying a scene takes too long | [`inject`](docs/PREVIEW.md) creates a before-and-after slider. In a dedicated Chrome window, add [`--watch 300`](docs/PREVIEW.md#边改边看) for five minutes of live CSS, PNG or WebP previews. |
 
 ### Playtest and troubleshoot
@@ -57,7 +74,7 @@ For options, add `--help` to a command, e.g. `node scripts/dol-dev.cjs host star
 | Did the choice change the right values? | [`play action --state-diff yes`](docs/STATE_DIFF.md) compares nested fields and array entries. Changes that revert between observations won’t show up. |
 | What led up to an error? | Start [`star watch`](docs/STAR.md) before playing. On the first error it saves recent actions and tries to take a screenshot. |
 | Why does it only break with two mods enabled? | [Inspect patches, CSS rules and canvas layers](docs/MOD_AUDIT.md). Search your local code with [`source`](docs/GAME_SOURCE.md) and test each mod separately. |
-| How can I repeat a route? | Check the current state with `play observe`. Add `--gameplay yes` if you need the choices. Replay steps with [`play journey`](docs/ACTIONS.md) and check the result in the game. |
+| How can I repeat a route? | Check the current state with `play observe`. Add `--gameplay yes --out NEW_DIR` if you need the choices. Replay steps with [`play journey`](docs/ACTIONS.md) and check the result in the game. |
 
 ### Verify a fix or pick up a project
 
@@ -67,20 +84,7 @@ For options, add `--help` to a command, e.g. `node scripts/dol-dev.cjs host star
 
 ## Upgrade or connect Codex
 
-Keep your old tools, Skill and task records. **Upgrading from 8.1.0?** Your commands still work. On a dedicated Chrome page started with `host start`, you can now omit `--test-environment yes` for `inject`, `star watch --target` and `audit --mode contact-sheet`. The grid also lets you omit `--exclusive-metrics yes`. Use a page with no other viewport emulation running. If you installed the Skill globally, [update it](docs/SKILL_INSTALL.md#从旧版升级) to use the new folder.
-
-**Moving from [8.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.0.0)?** Update your scripts first. These old commands no longer work.
-
-| 8.0 | 8.1 |
-| --- | --- |
-| `Paisley-Park.cmd` | `DoL-Dev.cmd` |
-| `pc-start` | `host start` |
-| `pc-action --host-file FILE` | `play action --target chrome:FILE` |
-| `source-find` | `source` |
-| `dev-receipt resume` | `project resume` |
-| `animation-frames`, `network-scenario` | Removed |
-
-See the [full migration table](docs/CURRENT_STATUS.md#从-80-迁移) for more examples. The 8.1 beta commands still work.
+Keep your original tools and records. Check the [migration table](docs/CURRENT_STATUS.md) before reusing scripts. If you installed the Skill globally, [update it](docs/SKILL_INSTALL.md#从旧版升级) to use the new folder.
 
 Point your agent at the [bundled Skill](.agents/skills/dol-dev-tools-paisley-park/SKILL.md) or [install it in a new directory](docs/SKILL_INSTALL.md). Verify which copy your agent loaded. You can install the Skill, run diagnostics and search code without `npm ci`.
 

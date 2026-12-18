@@ -1,4 +1,4 @@
-// Generated from evidence-tools.cts by TypeScript 6.0.2; source-lf-sha256=e059a3eb2ff57764b79f50c325e97777ef7f51c2dfe512c93907ec3b23d9add9
+// Generated from evidence-tools.cts by TypeScript 6.0.2; source-lf-sha256=a49f49f330452aadfb3fbd6fd075a422efed1f568e23c0dc16dfb922c57afdaa
 "use strict";
 const fs = require('node:fs');
 const path = require('node:path');
@@ -582,7 +582,7 @@ function timelineReport(fromDir, outDir) {
         }
         entries.push({ kind, atMs: unixMs - origin, clockBasis: basis, uncertaintyMs: errorMs, ...fields });
     }
-    const types = ['web-click', 'web-input', 'web-focus', 'tap', 'input', 'back', 'home', 'launch', 'restart', 'wake', 'rotate', 'wait', 'checkpoint'];
+    const types = ['web-click', 'web-activate', 'web-input', 'web-focus', 'tap', 'input', 'back', 'home', 'launch', 'restart', 'wake', 'rotate', 'wait', 'checkpoint'];
     for (const [index, step] of m.steps.entries()) {
         if (step.captureStart)
             put(loaded.journey ? 'journey-step' : 'collector', Date.parse(step.captureStart), { stepIndex: index, type: loaded.journey && types.includes(step.type) ? step.type : 'collection', phase: 'start', status: step.status });

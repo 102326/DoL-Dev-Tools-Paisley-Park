@@ -128,7 +128,7 @@ function selectedWidget(text:string|null,widget:string,registered:boolean|null,h
 }
 
 async function patch(o:Options){
-  const out=local.fresh(o.out),name=o.passage,widget=o.widget??null;
+  const out=o.out===undefined?null:local.fresh(o.out),name=o.passage,widget=o.widget??null;
   if(!name||name.trim()!==name||name.length>160||/[\u0000-\u001f\u007f]/.test(name)||
      widget!==null&&!/^[A-Za-z][\w-]{0,79}$/.test(widget))throw fail('PATCH_QUERY');
   const checks=o.rules===undefined?[]:rules(local.json(o.rules,32768,'PATCH_RULES'));
@@ -172,15 +172,16 @@ async function patch(o:Options){
     ruleExecutions:null,lastPublicationMatches:history?.lastPublicationMatches??null,
     ...(widgetResult?{declarations:widgetResult.declarations,registered,handlerObserved:!!handlerHash}:{})
   };
-  const result={status:partial?'partial':'observed',events:history?.events.length??0,observations,evidence:'patch.json',
+  const result={status:partial?'partial':'observed',events:history?.events.length??0,observations,...(out?{evidence:'patch.json'}:{}),
     zeroOnSelectedText:tests.filter(t=>t.occurrences===0).map(t=>t.index)};
+  if(!out)return result;
   local.directory(out);
   local.save(path.join(out,'patch.json'),{schemaVersion:1,...result,source,documentHash:doc,inputHash,
     passage:{nameHash:sha(name),status,textHash},chain:history,widget:widgetResult,rules:tests,requiresPrivacyReview:true});
   return result;
 }
 async function cascade(o:Options){
-  const out=local.fresh(o.out);
+  const out=o.out===undefined?null:local.fresh(o.out);
   if(!o.scope||o.scope.length>512)throw fail('AUDIT_SCOPE');
   if(!o.property||!/^[a-z][a-z-]{0,63}$/.test(o.property))throw fail('CASCADE_PROPERTY');
   if(o.host!=='chrome'&&!o['target-id'])throw fail('INVALID_TARGET');
@@ -195,10 +196,12 @@ async function cascade(o:Options){
   const flag=(v:unknown)=>typeof v==='boolean'?v:null;
   const surface={hasArea:flag(hasArea),cssVisible:flag(cssVisible),inViewport:flag(inViewport),centerHit:flag(centerHit)};
   const result={status:data.gaps.length?'partial':'observed',candidates:candidates.length,
-    likelyDeclaration:data.likelyDeclaration,surface,evidence:'cascade.json'};
+    property:o.property,computed:data.computed,gaps:data.gaps,
+    likelyDeclaration:data.likelyDeclaration,surface,...(out?{evidence:'cascade.json'}:{})};
+  if(!out)return result;
   local.directory(out);
-  local.save(path.join(out,'cascade.json'),{schemaVersion:1,...result,scopeHash:sha(o.scope),property:o.property,documentHash,
-    computed:data.computed,gaps:data.gaps,candidates,responsibleMod:null,requiresPrivacyReview:true});
+  local.save(path.join(out,'cascade.json'),{schemaVersion:1,...result,scopeHash:sha(o.scope),documentHash,
+    candidates,responsibleMod:null,requiresPrivacyReview:true});
   return result;
 }
 const audit={rules,scan,chain,patch,cascade};

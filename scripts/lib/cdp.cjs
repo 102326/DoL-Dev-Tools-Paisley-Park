@@ -1,4 +1,4 @@
-// Generated from cdp.cts by TypeScript 6.0.2; source-lf-sha256=3e66589b0338620736dc5011115b2ee944ebc2bf8e51ea5f048e2586d7ec4bd4
+// Generated from cdp.cts by TypeScript 6.0.2; source-lf-sha256=34ea4edc40ce94494ca3dcf8d3358ea23adf74fd6278b26236b0f5f6c252e43f
 "use strict";
 // Shared local CDP transport; target selection stays explicit and unambiguous.
 const { cdpTimeout } = require('./diagnostics.cjs');
@@ -36,6 +36,18 @@ async function connect(endpoint, timeoutMs = 10000, onEvent = () => { }, targetI
     if (pages.length !== 1)
         throw Object.assign(new Error(`Expected one game page, found ${pages.length}`), { code: pages.length === 0 ? 'CDP_TARGET_MISSING' : 'CDP_TARGET_AMBIGUOUS' });
     const socketUrl = new URL(pages[0].webSocketDebuggerUrl);
+    return attach(socketUrl, timeoutMs, onEvent);
+}
+// The caller has verified the owned browser and profile. Never take a debugger
+// WebSocket URL from command input or select a tab by title for composition.
+async function browser(endpoint, browserId) {
+    const url = new URL(endpoint);
+    if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || !url.port || url.origin !== endpoint ||
+        !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(browserId))
+        throw Error('Invalid local browser');
+    return attach(new URL('ws://' + url.host + '/devtools/browser/' + browserId), 10000, () => { });
+}
+async function attach(socketUrl, timeoutMs, onEvent) {
     if (!['127.0.0.1', 'localhost', '[::1]'].includes(socketUrl.hostname) || socketUrl.protocol !== 'ws:' || socketUrl.username || socketUrl.password) {
         throw new Error('CDP WebSocket must be local');
     }
@@ -163,5 +175,5 @@ async function connect(endpoint, timeoutMs = 10000, onEvent = () => { }, targetI
             return value?.result?.value;
         } };
 }
-const cdp = { connect, targets };
+const cdp = { connect, targets, browser };
 module.exports = cdp;

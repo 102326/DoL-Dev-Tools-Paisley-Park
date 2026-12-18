@@ -2,6 +2,18 @@
 
 [中文入口](../README.md) · [English](../README.en.md) · [安装与升级](SKILL_INSTALL.md) · [8.0 当时的验证记录](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/a016978f39a47d7c6bc11f6f70ab537c8cad9022/docs/CURRENT_STATUS.md)
 
+## 开发分支与下载包的区别
+
+下表只适用于当前源码。正式下载包仍是 8.1.1，开发分支尚未改版本号。核对 `play action --help` 是否列出 `web-activate`，以及 `source --help` 是否把 `--out` 标为可选，避免在旧包上套用新的操作说明。
+
+| 功能 | 已发布 8.1.1 | 本分支 |
+| --- | --- | --- |
+| 普通 `web-click` | 直接调用 DOM，遮罩下也可能成功 | 检查中心、悬停后的目标和实际鼠标点击。旧脚本如确实要测试处理器，明确选择 [`web-activate`](ACTIONS.md#固定动作) |
+| [九宫格](VIEWPORT.md#一张图检查九种布局) | Python + Pillow | 由电脑上的独立 Chrome 拼图。采样 Android 时还要指定电脑上的 `--renderer chrome:HOST_JSON` |
+| 查询 | 需要预先选好输出位置 | [只读检查](INSPECTORS.md)与 [`source`](GAME_SOURCE.md) 在终端返回 JSON，按需保存。依赖原终端文本的脚本需调整 |
+
+已有的任务数据库、待确认操作和历史证据沿用原规则。下面各节描述已发布版本之间的迁移。
+
 ## 从 8.1.0 升级
 
 原来的 8.1 命令仍然可用。把 ZIP 解压到新目录。装过全局 Skill 的用户还需要[更新安装](SKILL_INSTALL.md#从旧版升级)，让 Agent 用到同一份工具和说明。

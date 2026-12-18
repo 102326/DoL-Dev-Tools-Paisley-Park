@@ -69,7 +69,9 @@ function project(r:Data,duration:number,offset=0){
       composite:text(d.composite,/^[a-z-]{1,32}$/),layerCandidates:vector(d.layerCandidates,128),image:image(d.image)})):null};
 }
 async function run(o:Options,ready:(record:Data)=>void){
-  const req=options(o),out=local.fresh(o.out);
+  const req=options(o);
+  if(req.duration&&o.out===undefined)throw fail('OUTPUT_REQUIRED');
+  const out=o.out===undefined?null:local.fresh(o.out);
   const result=await pages.use(o,async page=>{
     const expression='('+probe.canvas.toString()+')('+JSON.stringify(req)+')';
     const check=(r:unknown)=>{
@@ -106,9 +108,11 @@ async function run(o:Options,ready:(record:Data)=>void){
     }finally{await page.send('Runtime.releaseObjectGroup',{objectGroup})}
   });
   const status=result.cleanup==='conflict'?'cleanup-conflict':result.gaps.length?'partial':'observed';
-  local.directory(out);
-  local.save(path.join(out,'canvas.json'),{schemaVersion:1,status,scopeHash:sha(req.scope),modelHash:digest(o.model),
-    requestedMs:req.duration,requiresPrivacyReview:true,...result});
+  if(out){
+    local.directory(out);
+    local.save(path.join(out,'canvas.json'),{schemaVersion:1,status,scopeHash:sha(req.scope),modelHash:digest(o.model),
+      requestedMs:req.duration,requiresPrivacyReview:true,...result});
+  }
   return {status,layers:result.layers.length,draws:result.draws?.length??null,gaps:result.gaps,
     model:result.model,modelSource:result.modelSource,layerWindow:result.layerWindow,
     declaredShown:result.layers.filter(layer=>layer.show===true).length,
@@ -116,7 +120,7 @@ async function run(o:Options,ready:(record:Data)=>void){
     cachedCanvases:result.layers.filter(layer=>layer.cachedSurface).length,
     imagesAvailable:result.layers.filter(layer=>layer.image?.status==='available').length,
     hasArea:typeof result.rect?.[2]==='number'&&typeof result.rect[3]==='number'
-      ?result.rect[2]>0&&result.rect[3]>0:null,evidence:'canvas.json'};
+      ?result.rect[2]>0&&result.rect[3]>0:null,...(out?{evidence:'canvas.json'}:{})};
 }
 const api={options,project,run};
 export = api;

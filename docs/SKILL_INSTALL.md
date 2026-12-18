@@ -74,7 +74,7 @@ node tools/typescript/build.cjs --write-production
 
 缺依赖拒绝不表示设备故障。只使用自有临时库做环境 smoke，不打开旧 Store 来测试是否加载成功。
 
-PNG 对比和九宫格拼图可选用带 Pillow 的 Python 3。`diff` 的 PNG 模式、`audit --mode contact-sheet` 与 CE 定向验证默认在 Windows 调用 `python`，其他平台调用 `python3`。`doctor` 和 Perfetto 辅助调用默认使用 `python`。以上入口均优先使用当前进程设置的 `DOL_PYTHON`。建议设为已有解释器的绝对路径。终端和 Agent 宿主的 PATH 可能不同，请在实际调用进程确认。显式配置失效时请修正配置，工具不会安装依赖或切换到其他版本。
+当前源码的[九宫格](VIEWPORT.md#一张图检查九种布局)直接用独立 Chrome 拼图。两张 PNG 的像素比较需要带 Pillow 的 Python 3。`diff` 的 PNG 模式与 CE 定向验证默认在 Windows 调用 `python`，其他平台调用 `python3`。`doctor` 和 Perfetto 辅助调用默认使用 `python`。以上入口均优先使用当前进程设置的 `DOL_PYTHON`。建议设为已有解释器的绝对路径。终端和 Agent 宿主的 PATH 可能不同，请在实际调用进程确认。显式配置失效时请修正配置，工具不会安装依赖或切换到其他版本。
 
 ## 安装失败与重试
 

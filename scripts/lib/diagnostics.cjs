@@ -1,7 +1,7 @@
-// Generated from diagnostics.cts by TypeScript 6.0.2; source-lf-sha256=a334d548fec17dc6fe97465d47530fda2ea4fc7ef504eb42dd981c06164c2926
+// Generated from diagnostics.cts by TypeScript 6.0.2; source-lf-sha256=a12e49ef86b0b2c6a8dd5f30e8054e373e9f43f2ebddfdd3884accb2dbef5ddf
 "use strict";
 // Public diagnostic metadata is finite; page messages, input and paths never pass through.
-const methods = new Set(['Runtime.evaluate', 'Runtime.callFunctionOn', 'Runtime.getProperties', 'Runtime.enable',
+const methods = new Set(['Input.dispatchMouseEvent', 'Runtime.evaluate', 'Runtime.callFunctionOn', 'Runtime.getProperties', 'Runtime.enable',
     'DOM.getDocument', 'DOM.querySelector', 'DOM.getDetachedDomNodes', 'CSS.getComputedStyleForNode',
     'Page.getFrameTree', 'Page.getNavigationHistory', 'Page.navigate', 'Page.reload', 'Page.captureScreenshot', 'Network.enable']);
 const cdpStages = ['cdp.discovery', 'cdp.connect', 'cdp.command'];
@@ -43,6 +43,11 @@ const entries = {
 };
 /** @type {Record<string,string>} */
 const rejections = {
+    selector: 'Invalid selector. Check the CSS syntax on the bound page.',
+    covered: 'Another element receives the center hit. Check audit --mode hitboxes and clear the obstruction before testing reachability.',
+    outside: 'The target center is outside the viewport. Check the scroll position and the visible target.',
+    changed: 'The control moved or changed during hover. Check the current item and any hover effects.',
+    'pointer-unconfirmed': 'The intended click could not be confirmed. Check the target and the result before any further input.',
     missing: 'The page reported no matching node. Independently inspect the selector and current document before a new reviewed action.',
     ambiguous: 'The page reported multiple matching nodes. Narrow the selector using current identity and ownership evidence.',
     unavailable: 'The page reported an availability guard rejection. Inspect connected, disabled, inert and visible state; do not force a click.',

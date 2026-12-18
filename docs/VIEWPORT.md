@@ -28,9 +28,11 @@ node scripts/dol-dev.cjs audit --mode contact-sheet --plan --out sheet-plan
 node scripts/dol-dev.cjs audit --mode contact-sheet --target "chrome:$HOST_JSON" --out layout-check
 ```
 
-独立 Chrome 的九宫格可以省略两个确认参数。请独占页面并关闭其他视口模拟，运行结束会清除本次模拟，无法恢复其他工具的覆盖值。Android 仍需 `--target-id ID --test-environment yes --exclusive-metrics yes`。自定义 `--mode viewport` 的参数不变。
+独立 Chrome 的九宫格可以省略两个确认参数。请独占页面并关闭其他视口模拟，运行结束会清除本次模拟，无法恢复其他工具的覆盖值。Android 采样时需要 `--target-id ID --test-environment yes --exclusive-metrics yes`，并使用 `--renderer chrome:HOST_JSON` 指定电脑上由 [host start](PC_RUNTIME.md#启动与资源) 启动、仍在运行的独立 Chrome。可用中性面板启动该浏览器。它只负责拼图，不参与 WebView 测量。自定义 `--mode viewport` 的参数不变。
 
-计划模式离线可用。拼图复用 [PNG 比较](DIAGNOSTICS.md#dom-与视觉比较) 的可选 Python 3 与 Pillow 环境。需要指定解释器时设 `DOL_PYTHON`。先检查依赖，再调整视口。实际运行保存九份原尺寸截图、`manifest.json` 与 `contact-sheet.png`。拼图只读本地文件，逐格校验大小和摘要。截图和总图可能含私人信息。
+计划模式离线可用。实际运行先保存九张原图与 `manifest.json`，清除模拟并核对原视口。拼图前逐张检查名称、尺寸和 SHA-256。工具在独立 Chrome 的临时隔离页面内排版，确认图片全部解码且布局完整后，生成 `contact-sheet.png`。原图不会交给被测页面，输出仍须保密。若拼图或清理失败，查看原目录的清单和原图。
+
+此分支的九宫格不需要 Python 或 Pillow。[两张 PNG 的像素差异比较](DIAGNOSTICS.md#dom-与视觉比较)仍可选用 Python 和 Pillow。
 
 终端的 `review` 按截图文件名列出值得先看的格子。`scrolledOrOutside` 表示有首屏外或可滚动区控件的格子数，这类布局本身可以很正常。`limited` 标出采样有缺口或截图前后线索发生变化的格子数。`complete` 指图片和清理完成。
 

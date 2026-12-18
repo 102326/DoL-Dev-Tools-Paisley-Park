@@ -1,4 +1,4 @@
-// Generated from cli-errors.cts by TypeScript 6.0.2; source-lf-sha256=52fbb8eaba04768b75e8b260fffbfb94a568f0b97e0e0198a32c4c5fab2fa228
+// Generated from cli-errors.cts by TypeScript 6.0.2; source-lf-sha256=f08e205eea1b2213e8c90289267bd343f76808441c528616b95e40023e377506
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.snapshotHint = snapshotHint;
@@ -26,6 +26,8 @@ function errorMessage(value) {
         return `[${detail.code} stage=${detail.stage}] ${method}${field}${reason}${detail.hint}`;
     }
     const known = {
+        OUTPUT_REQUIRED: ['cli.output', 'field=out: add --out with a new private output path for this operation.'],
+        AUDIT_RESULT: ['audit.read', 'Incomplete inspection data. Check the selected document and scope before drawing conclusions.'],
         CANVAS_LAYER_RANGE: [
             'audit.canvas',
             'field=layer-offset: choose a non-negative layer index below the layer count. ' +
@@ -136,13 +138,17 @@ function errorMessage(value) {
             'audit.capture',
             'Inspect the last cell and the metrics cleanup in manifest.json. An incomplete matrix is not a contact sheet.',
         ],
-        SHEET_PILLOW: [
+        SHEET_RENDERER: [
             'audit.prerequisites',
-            'Set DOL_PYTHON to an existing Python 3 with Pillow. No browser metrics were changed.',
+            'For Android, supply --renderer chrome:HOST_JSON for local composition. No browser metrics were changed.',
+        ],
+        SHEET_RENDERER_CLEANUP: [
+            'audit.compose',
+            'Could not confirm cleanup of the temporary Chrome context. Inspect the owned browser and original screenshots.',
         ],
         SHEET_COMPOSE: [
             'audit.compose',
-            'Local composition failed. Verify Pillow, available space and the nine original image hashes.',
+            'Local composition failed. Check the isolated Chrome, available space and the nine original image hashes.',
         ],
         PATCH_WATCH: [
             'inject.watch',

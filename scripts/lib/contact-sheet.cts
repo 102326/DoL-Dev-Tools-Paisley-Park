@@ -1,5 +1,6 @@
 import path = require('node:path');
-import {spawnSync} from 'node:child_process';
+import renderer = require('./sheet-renderer.cjs');
+import type targets from './runtime-target.cjs';
 import {randomUUID} from 'node:crypto';
 import pages = require('./bound-page.cjs');
 import local = require('./local-evidence.cjs');
@@ -7,7 +8,7 @@ import preview = require('./preview.cjs');
 import {inspect} from './browser/inspectors.cjs';
 import viewport = require('./viewport.cjs');
 
-interface Options extends pages.Options {out?:string;plan?:boolean;'exclusive-metrics'?:unknown}
+interface Options extends pages.Options {out?:string;plan?:boolean;'exclusive-metrics'?:unknown;renderer?:unknown}
 interface Measure {width:number;height:number;rootPx:number;bodyPx:number;overflowPx:number}
 const plan:viewport.Plan={
   schemaVersion:1,baseline:'none',scope:'body',
@@ -56,19 +57,7 @@ async function measure(page:pages.Page,entry:viewport.Entry,includeControls=fals
   if(!Number.isFinite(value.rootPx)||value.rootPx<=0||!Number.isFinite(value.bodyPx))throw fail('SHEET_SCALE');
   return {...(includeControls?{controls:controls(value.review)}:{}),width:value.width,height:value.height,rootPx:value.rootPx,bodyPx:value.bodyPx,overflowPx:value.overflowPx};
 }
-function render(dir:string,entries?:viewport.Entry[]){
-  // Compose locally, never hand private screenshots back to page code.
-  const python=process.env.DOL_PYTHON||(process.platform==='win32'?'python':'python3');
-  const tool=path.join(__dirname,'contact-sheet.py');
-  const result=spawnSync(python,[tool,...(entries?[]:['--check'])],{
-    cwd:dir,windowsHide:true,timeout:30000,maxBuffer:10*1024*1024,
-    input:entries?Buffer.from(JSON.stringify(entries.map(e=>e.samples))):undefined
-  });
-  if(result.status!==0||result.error)throw fail(entries?'SHEET_COMPOSE':'SHEET_PILLOW');
-  return result.stdout;
-}
-
-function sheet(out:string,page?:pages.Page,check?:()=>Promise<void>):viewport.Sheet{
+function sheet(out:string,page?:pages.Page,rendererTarget?:targets.Chrome):viewport.Sheet{
   return {
     scales,documentHash:page?.documentHash,
     async sample(entry,save){
@@ -76,7 +65,7 @@ function sheet(out:string,page?:pages.Page,check?:()=>Promise<void>):viewport.Sh
       const base=await measure(page,entry);
       entry.samples=[];
       for(const percent of scales){
-        await check?.();
+        await page.assertBound();
         const requestedRootPx=base.rootPx*percent/100;
         const sample:viewport.FontSample={percent,requestedRootPx,status:'pending',cleanup:'none'};
         entry.samples.push(sample);
@@ -120,17 +109,19 @@ function sheet(out:string,page?:pages.Page,check?:()=>Promise<void>):viewport.Sh
         }
       }
     },
-    compose(entries){
-      const bytes=render(out,entries);
-      const size=local.png(bytes);
+    async compose(entries){
+      if(!page||!rendererTarget)throw fail('SHEET_COMPOSE');
+      await page.assertBound();
+      const html=renderer.grid(out,entries,plan,scales);
+      const {bytes,...size}=await renderer.render(rendererTarget,html);
+      await page.assertBound();
       return {...local.write(path.join(out,'contact-sheet.png'),bytes),...size,requiresPrivacyReview:true as const};
     }
   };
 }
-function preflight(out:string){render(path.dirname(out))}
-async function onPage(page:pages.Page,out:string,check?:()=>Promise<void>){
+async function onPage(page:pages.Page,out:string,rendererTarget:targets.Chrome){
   const report=await viewport.run({out,testEnvironment:true,exclusiveMetrics:true},{plan,sha256:pages.digest(plan)},
-    {bound:page,sheet:sheet(out,page,check)});
+    {bound:page,sheet:sheet(out,page,rendererTarget)});
   if(report.status!=='complete')throw fail(report.reason?.startsWith('SHEET_')?report.reason:'SHEET_INCOMPLETE');
   return report;
 }
@@ -139,8 +130,15 @@ async function run(o:Options){
   if(o.plan)return viewport.run({out,plan:true},loaded,{sheet:sheet(out)});
   if(o['test-environment']!=='yes'||o['exclusive-metrics']!=='yes')throw fail('TEST_ONLY');
   if(o.endpoint!==undefined||o.host!=='chrome'&&!o['target-id'])throw fail('INVALID_TARGET');
-  preflight(out);
-  return pages.use(o,page=>onPage(page,out),{allowMetrics:true});
+  if(o.host==='chrome'){
+    if(o.renderer!==undefined)throw fail('INVALID_TARGET');
+    return pages.use(o,page=>onPage(page,out,page.context.options.chromeRecord!.target),{allowMetrics:true});
+  }
+  // Android WebView has no desktop browser context. Use an independently
+  // owned Chrome for local composition and verify it before changing metrics.
+  if(typeof o.renderer!=='string'||!o.renderer.startsWith('chrome:')||!o.renderer.slice(7).trim())throw fail('SHEET_RENDERER');
+  return pages.use({host:'chrome','host-file':path.resolve(o.renderer.slice(7))},rendererPage=>
+    pages.use(o,page=>onPage(page,out,rendererPage.context.options.chromeRecord!.target),{allowMetrics:true}));
 }
 function summary(report:viewport.Report){
   const review:string[]=[];
@@ -154,5 +152,5 @@ function summary(report:viewport.Report){
   return {status:report.status,sheet:report.sheet?.filename,profiles:report.profiles.length,scales:report.fontScales,
     ...(report.status==='planned'?{}:{review,scrolledOrOutside,limited,evidence:'manifest.json'})};
 }
-const contact={run,onPage,preflight,summary};
+const contact={run,summary};
 export = contact;

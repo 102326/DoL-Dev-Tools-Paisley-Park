@@ -11,7 +11,7 @@
 
 **不重复造轮子。** 先查现有实现和 Node 26、Chrome、CDP 能力。仍有缺口时再评估轻量纯 JS 库，默认不新增依赖本地编译或平台原生二进制的 npm 包。替换已验证的实现前，用同一份样例比较正确性、安装步骤和维护成本。把自研精力留给 DoL 的运行态判断和故障归属。
 
-- **M1、M4** 复用 [inject 的离线拉帘](../scripts/lib/preview.cts)。九宫格可用同一批九张截图对照[现有 Pillow 拼图](../scripts/lib/contact-sheet.py)和独立 Chrome 页排版。保留摘要、尺寸、标注及清理校验，截图不得交给被测页。文件监听先试 Node 的 `fs.watch`，合并重复通知并复核实际输入摘要。用连续保存、临时文件替换和分段写入检验是否漏更或重复构建，再决定是否引入库。
+- **M1、M4** 复用 [inject 的离线拉帘](../scripts/lib/preview.cts)。九宫格可用同一批九张截图对照[8.1.1 的 Pillow 拼图](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/d939c261eb027f5be1101f0eea26274718dbb4eb/scripts/lib/contact-sheet.py)和独立 Chrome 页排版。保留摘要、尺寸、标注及清理校验，截图不得交给被测页。文件监听先试 Node 的 `fs.watch`，合并重复通知并复核实际输入摘要。用连续保存、临时文件替换和分段写入检验是否漏更或重复构建，再决定是否引入库。
 - **M2、M3、M5** 保留[变量采集](../probes/typescript/state-tree.cts)和[深层差分](../scripts/lib/state-diff.cts)，复用现有 CDP、Timeline、Patch、样式和画布观察。重点补多 Mod 互刷的触发线索、规则实际生效情况及 Renderer 图层与素材的对应关系。
 
 **节省 Token。** 以完成同一任务、得出同样可靠的结论为前提，减少无关阅读和重复调用。M0 让 Skill 按任务直达必要章节，帮助定位到具体子命令。M1–M5 让终端先给出关键发现、覆盖缺口和证据位置，详情按需读取。保留机器可读输出、退出码、目标身份、隐私和未决操作保护。M6 按[对照方法](#token-check)验证，不硬设 Skill 字节上限或节省比例。

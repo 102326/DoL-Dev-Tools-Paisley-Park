@@ -18,6 +18,8 @@ export function errorMessage(value: unknown) {
     return `[${detail.code} stage=${detail.stage}] ${method}${field}${reason}${detail.hint}`;
   }
   const known: Record<string, [string, string]> = {
+    OUTPUT_REQUIRED: ['cli.output', 'field=out: add --out with a new private output path for this operation.'],
+    AUDIT_RESULT: ['audit.read', 'Incomplete inspection data. Check the selected document and scope before drawing conclusions.'],
     CANVAS_LAYER_RANGE: [
       'audit.canvas',
       'field=layer-offset: choose a non-negative layer index below the layer count. ' +
@@ -128,13 +130,17 @@ export function errorMessage(value: unknown) {
       'audit.capture',
       'Inspect the last cell and the metrics cleanup in manifest.json. An incomplete matrix is not a contact sheet.',
     ],
-    SHEET_PILLOW: [
+    SHEET_RENDERER: [
       'audit.prerequisites',
-      'Set DOL_PYTHON to an existing Python 3 with Pillow. No browser metrics were changed.',
+      'For Android, supply --renderer chrome:HOST_JSON for local composition. No browser metrics were changed.',
+    ],
+    SHEET_RENDERER_CLEANUP: [
+      'audit.compose',
+      'Could not confirm cleanup of the temporary Chrome context. Inspect the owned browser and original screenshots.',
     ],
     SHEET_COMPOSE: [
       'audit.compose',
-      'Local composition failed. Verify Pillow, available space and the nine original image hashes.',
+      'Local composition failed. Check the isolated Chrome, available space and the nine original image hashes.',
     ],
     PATCH_WATCH: [
       'inject.watch',

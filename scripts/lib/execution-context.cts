@@ -11,7 +11,7 @@ interface ChromeReader extends execution.BoundClient {open():Promise<unknown>;cl
 declare namespace execution {
  interface Options extends collectionTypes.Options {host?:unknown;package?:string;targetId?:unknown;gameplay?:boolean;chromeRecord?:{target:targets.Chrome};[key:string]:unknown}
  interface CommandSettings {timeout?:number;signal?:AbortSignal;[key:string]:unknown}
- interface Settings {onDocumentEvent?:cdp.OnEvent;timeoutMs?:number;allowMetrics?:boolean;started?:number;captureEvents?:boolean;connectTimeoutMs?:number}
+ interface Settings {onDocumentEvent?:cdp.OnEvent;timeoutMs?:number;allowMetrics?:boolean;allowPointer?:boolean;started?:number;captureEvents?:boolean;connectTimeoutMs?:number}
  interface Adb {(...args:string[]):Promise<Buffer>;execute?:(args:string[],settings?:CommandSettings)=>Promise<Buffer>}
  interface BoundClient {assertBound():Promise<void>;evaluate(expression:string):Promise<unknown>;send(method:string,params?:Record<string,unknown>,settings?:unknown):Promise<unknown>}
  interface CleanupResult {status:'completed'|'failed';resource?:string;reason?:string}
@@ -215,7 +215,7 @@ function create(options:execution.Options, overrides:execution.Overrides = {}, s
       opened = true;
       ctx.cdpCaptureStart = new Date().toISOString();
       const chrome = overrides.chromeHostFactory ? overrides.chromeHostFactory(options.chromeRecord!.target) : new (require('./chrome-host.cjs') as typeof import('./chrome-host.cjs')).ChromeHost(options.chromeRecord!.target,{
-        assertActive,allowMetrics:settings.allowMetrics,onDocumentEvent:settings.onDocumentEvent,
+        assertActive,allowPointer:settings.allowPointer,allowMetrics:settings.allowMetrics,onDocumentEvent:settings.onDocumentEvent,
         timeoutMs:Math.max(1,Math.min(5000,deadline-Date.now())),
         // Timed recorder/timeline probes can legitimately outlive a normal command.
         operationTimeoutMs:Math.max(1,Math.min(settings.connectTimeoutMs??5000,deadline-Date.now()))

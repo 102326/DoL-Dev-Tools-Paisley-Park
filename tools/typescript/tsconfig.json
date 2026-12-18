@@ -119,6 +119,7 @@
     "../../scripts/lib/local-evidence.cts",
     "../../scripts/lib/preview.cts",
     "../../scripts/lib/contact-sheet.cts",
+    "../../scripts/lib/sheet-renderer.cts",
     "../../scripts/lib/watch.cts",
     "../../scripts/lib/state-diff.cts",
     "../../scripts/lib/patch-audit.cts",

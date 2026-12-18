@@ -3,7 +3,7 @@ import type cdp from './cdp.cjs';
 import type execution from './execution-context.cjs';
 declare namespace actionAPI {
  type Degrees=0|90|180|270;
- type Web=({type:'web-click'|'web-focus';selector:string;value?:never}|{type:'web-input';selector:string;value:string});
+ type Web=({type:'web-click'|'web-activate'|'web-focus';selector:string;value?:never}|{type:'web-input';selector:string;value:string});
  type Native={type:'tap';x:number;y:number}|{type:'input';value:string}|{type:'rotate';degrees:Degrees}|{type:'back'|'home'|'launch'|'restart'|'data-reset'|'wake'|'lock'|'unlock'};
  type Closed<T> = T extends unknown ? T & Partial<Record<Exclude<'selector'|'value'|'x'|'y'|'degrees',keyof T>,never>> : never;
  type Action=Closed<Web|Native>;
@@ -23,7 +23,7 @@ const {android}:typeof import('./collectors.cjs')=require('./collectors.cjs');
 const diagnostics:typeof import('./diagnostics.cjs')=require('./diagnostics.cjs');
 
 const fields:Record<actionAPI.Kind,string[]> = {
-  'web-click': ['selector'], 'web-focus': ['selector'], 'web-input': ['selector', 'value'],
+  'web-click': ['selector'], 'web-activate': ['selector'], 'web-focus': ['selector'], 'web-input': ['selector', 'value'],
   tap: ['x', 'y'], input: ['value'], back: [], home: [], launch: [], restart: [], 'data-reset': [], wake: [], lock: [], unlock: [], rotate: ['degrees'],
 };
 const own = (value:object, key:PropertyKey) => Object.prototype.hasOwnProperty.call(value, key);
@@ -71,6 +71,8 @@ function summary(raw:unknown):actionAPI.Summary {
 const reviewedOperations=new WeakSet<actionAPI.Operation>();
 function reviewedOperation(name:string,source:string){const value=Object.freeze({name,source});reviewedOperations.add(value);return value}
 function webExpression(action:actionAPI.Action, guard = '', operation?:actionAPI.Operation, hasGuard = false, invocation=false) {
+  // Reuse the existing DOM primitive for explicit activation and guarded operations.
+  const domType=action.type==='web-activate'?'web-click':action.type;
   const rejected = hasGuard ? '{ok:false,guardRejected:true}' : '{ok:false}';
   const reject = (reason:string) => hasGuard ? rejected : `{ok:false,reason:${JSON.stringify(reason)}}`;
   return `(() => {
@@ -90,7 +92,7 @@ function webExpression(action:actionAPI.Action, guard = '', operation?:actionAPI
     const operated=(function(){ ${operation.source} })();
     const completed=result=>({...result,guardRejected:${reviewedOperations.has(operation)}&&result?.guardRejected===true&&!operationDispatched});
     return operated&&typeof operated.then==='function'?Promise.resolve(operated).then(completed):completed(operated);` : ''}
-    if (${JSON.stringify(action.type)} === 'web-input') {
+    if (${JSON.stringify(domType)} === 'web-input') {
       const input = node instanceof HTMLInputElement, area = node instanceof HTMLTextAreaElement;
       if (!input && !area) return ${reject('unsupported-type')};
       if (node.readOnly || (input && ['password','file','hidden','button','submit','radio','checkbox'].includes(node.type))) return ${reject('unsupported-type')};
@@ -98,10 +100,55 @@ function webExpression(action:actionAPI.Action, guard = '', operation?:actionAPI
       setter.call(node, ${JSON.stringify(action.value || '')});
       node.dispatchEvent(new Event('input', {bubbles:true}));
       node.dispatchEvent(new Event('change', {bubbles:true}));
-    } else if (${JSON.stringify(action.type)} === 'web-click') ${invocation?'invokeBoundClick(node)':'node.click()'};
+    } else if (${JSON.stringify(domType)} === 'web-click') ${invocation?'invokeBoundClick(node)':'node.click()'};
     else { node.focus(); if (document.activeElement !== node) return ${hasGuard ? '{ok:false}' : reject('focus-unconfirmed')}; }
     return {ok:true};
   })()`;
+}
+
+// The public pointer path never falls back to DOM activation. The held receiver
+// survives the hover check, while the host continues to check the document.
+async function pointerClick(client:Pick<cdp.Client,'send'>, selector:string, mark:()=>void, foreground:()=>Promise<void>) {
+  const prepare = require('./browser/pointer.cjs') as typeof import('./browser/pointer.cjs');
+  type Reply={exceptionDetails?:unknown;result?:{objectId?:string;value?:unknown}};
+  function reject(reason: unknown): never {
+    const known=['missing','ambiguous','unavailable','selector','changed','outside','covered','pointer-unconfirmed'];
+    throw Object.assign(Error('Pointer action not confirmed'),{code:'WEB_ACTION_REJECTED',
+      actionReason:typeof reason==='string'&&known.includes(reason)?reason:'pointer-unconfirmed'});
+  }
+  const raw=await client.send('Runtime.evaluate',{
+    expression:'('+prepare.toString()+')('+JSON.stringify(selector)+')',returnByValue:false
+  }) as Reply;
+  const objectId=raw.result?.objectId;
+  if(raw.exceptionDetails||!objectId)reject(raw.result?.value);
+  async function call(body:string){
+    const reply=await client.send('Runtime.callFunctionOn',{objectId,functionDeclaration:'function(){return this.'+body+'}',
+      awaitPromise:true,returnByValue:true}) as Reply;
+    if(reply.exceptionDetails)reject(null);
+    return reply.result?.value;
+  }
+  let armed=false;
+  try {
+    const point=await call('point') as {x:number;y:number}|undefined;
+    if(!point||![point.x,point.y].every(v=>Number.isSafeInteger(v)&&v>=0&&v<65536))reject(null);
+    const {x,y}=point;
+    await foreground();
+    // Hover may itself trigger page code, so journal before the first input.
+    mark();
+    await client.send('Input.dispatchMouseEvent',{type:'mouseMoved',x,y});
+    const ready=await call('arm()');
+    if(ready!==true)reject(ready);
+    armed=true;
+    await foreground();
+    await client.send('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',buttons:1,clickCount:1});
+    await client.send('Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',buttons:0,clickCount:1});
+    const observed=await call('finish()');
+    armed=false;
+    if(observed!==true)reject('pointer-unconfirmed');
+  } finally {
+    try {if(armed)await call('finish()')}
+    finally {await client.send('Runtime.releaseObject',{objectId})}
+  }
 }
 
 async function executeWeb(ctx:actionAPI.Context, raw:unknown, assertForeground = ctx.assertForeground):Promise<actionAPI.Completed> {
@@ -113,6 +160,14 @@ async function executeWeb(ctx:actionAPI.Context, raw:unknown, assertForeground =
     client ||= ctx.client;
     if (!client || typeof client.evaluate !== 'function') throw new Error('WebView unavailable');
     await assertForeground();
+    if(action.type==='web-click'&&!ctx.webGuard){
+      try {await pointerClick(client,action.selector,()=>ctx.markSideEffect?.(),assertForeground)}
+      catch(e){
+        if((e as actionAPI.Failure)?.code==='WEB_ACTION_REJECTED')throw e;
+        throw sanitized(e,'Pointer input failed');
+      }
+      return {status:'completed',...summary(action),execution:'cdp-mouse'};
+    }
     let result:WebResult|null|undefined;
     // Internal reviewed semantic callers may bind a CDP object and a synchronous guard.
     // This is deliberately not an Action JSON field or an arbitrary-JS CLI option.

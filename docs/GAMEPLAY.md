@@ -5,7 +5,7 @@
 已获授权且可恢复的测试副本里，普通探索直接用 Debug。每走一步，读当前选项，按结果决定下一步。遇到对话或随机事件可以换路。无需先为作品写配方、登记地点或创建持久任务。
 
 1. 确认当前版本和测试进度，记下能识别起点的少量状态。比如营业前的游戏时间、当天接单次数和余额。弄清读档会恢复哪些数据。
-2. 用 `play observe` 读简要状态。需要私有选项和文本时才加 `--gameplay yes`。在[独立 Chrome](PC_RUNTIME.md) 使用同一份有效的 host 文件，在 Android 使用已确认的设备与包。页面重载后先重新绑定。
+2. 用 `play observe --target TARGET` 看能否读取原始状态、页面和状态是否一致、有没有遮挡。加 `--out NEW_DIR` 才保存明细。读取私有选项和文本的 `--gameplay yes`、查看商店的 `--shop yes` 都需要指定输出目录。在[独立 Chrome](PC_RUNTIME.md) 使用同一份有效的 host 文件，在 Android 使用已确认的设备与包。页面重载后先重新绑定。
 3. 在当前页面确认原控件再用 [Action](ACTIONS.md)。重新观察实际状态、报错和返回路径。检查重复结算、异常数字、无法继续及点不到的选项。没有可见选项时先排除截断、遮挡和游戏原有条件。
 4. 想试另一条分支，先确认授权内的起点确实恢复，核对存档之外的持久写入。上次操作结果不明时，保留现场与 Unknown，不重复执行。可以继续独立且不受影响的调查。
 
@@ -66,7 +66,7 @@ TargetKey 保持原义；获授权 native data-reset 启用 Store schema 3（见
 
 [独立 Chrome](PC_RUNTIME.md) 与 Android 使用相同 GER/SQLite，Chrome key 为整个 Profile；Session 固定原 browser/target/document，后续不采纳新 host-file。Chrome 不伪造 Android 数据代次，原生游戏/设备验收另记；旧 Android key、历史只读 reconcile 及 native resource 校验保持原义。
 
-同一SQLite Store内的targetKey、租约和fencing不构成跨Store或跨主机全局锁；targetKey同时包含serial、package与规范化Android user。禁止换Store、别名或直接工具绕过相依Unknown。`claimDispatch`持久标记先于副作用调用，标记后、调用前崩溃也可能留下Unknown，不能把标记当作网络字节已发出；原绑定和可信终态仍是结算依据。
+同一个 SQLite 数据库会按目标分配执行权，并拒绝已失效的持有者写入。它无法锁定其他数据库或电脑上的任务。Android 的目标键包含设备序列号、应用包名和规范化后的用户编号。禁止换Store、别名或直接工具绕过相依Unknown。`claimDispatch`持久标记先于副作用调用，标记后、调用前崩溃也可能留下Unknown，不能把标记当作网络字节已发出；原绑定和可信终态仍是结算依据。
 
 C1结合当前transport、PID、主frame、loader、完整文档URL和uniqueContextId检查身份；boot_id不属于其当前强绑定字段。6.1.0固定发布源码只比较Frame.url，本工作区后续修正按[CDP片段字段](https://chromedevtools.github.io/devtools-protocol/tot/Page/#type-Frame)核对fragment：已报告字段须合法，与旧式完整URL不矛盾；可选字段缺失不当作空值，而从[浏览器当前导航项](https://chromedevtools.github.io/devtools-protocol/tot/Page/#method-getNavigationHistory)核对完整URL与主frame基址一致。无法取得可信URL时以ANDROID_DOCUMENT_URL_UNAVAILABLE拒绝，不降低为origin/path绑定。
 

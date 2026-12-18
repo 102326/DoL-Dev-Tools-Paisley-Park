@@ -1,4 +1,4 @@
-// Generated from chrome-host.cts by TypeScript 6.0.2; source-lf-sha256=f5a33fc4811602188b10207e41850e5cb7b34b0e2fd97a06a60655ecc58915ee
+// Generated from chrome-host.cts by TypeScript 6.0.2; source-lf-sha256=6cdff55a8ada65e7e8428f5eb30bd67809a1375339b5856a24b440ec97d1fde5
 "use strict";
 const object = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 function mainFrame(value) {
@@ -19,7 +19,7 @@ const failure = (code) => Object.assign(Error(code), { code });
 // M1 supports an explicitly owned Chrome and one immutable document. No title
 // selection, automatic retarget, navigation adoption or dispatched-action retry.
 class ChromeHost {
-    constructor(target, { timeoutMs = 5000, binding = null, assertActive = () => { }, allowMetrics = false, onDocumentEvent, operationTimeoutMs = timeoutMs } = {}) {
+    constructor(target, { timeoutMs = 5000, binding = null, assertActive = () => { }, allowMetrics = false, allowPointer = false, onDocumentEvent, operationTimeoutMs = timeoutMs } = {}) {
         this.target = validateTarget(target);
         binding ??= target.document ?? null;
         if (target.host !== 'chrome' || !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 10000)
@@ -32,6 +32,7 @@ class ChromeHost {
             throw Error('Invalid CDP observation timeout');
         this.operationTimeoutMs = operationTimeoutMs;
         this.onDocumentEvent = onDocumentEvent;
+        this.allowPointer = allowPointer;
         this.allowMetrics = allowMetrics;
         this.assertActive = assertActive;
         this.timeoutMs = timeoutMs;
@@ -205,7 +206,10 @@ class ChromeHost {
         return response.result?.value;
     }
     async send(method, params = {}, settings) {
-        if (!(this.allowMetrics && ['Emulation.setDeviceMetricsOverride', 'Emulation.clearDeviceMetricsOverride'].includes(method)) &&
+        const pointer = this.allowPointer && method === 'Input.dispatchMouseEvent' &&
+            ['mouseMoved', 'mousePressed', 'mouseReleased'].includes(params.type) &&
+            [params.x, params.y].every(n => Number.isSafeInteger(n) && n >= 0 && n < 65536);
+        if (!pointer && !(this.allowMetrics && ['Emulation.setDeviceMetricsOverride', 'Emulation.clearDeviceMetricsOverride'].includes(method)) &&
             !['DOM.enable', 'DOM.getDetachedDomNodes', 'DOM.disable', 'Page.captureScreenshot', 'Runtime.evaluate', 'Runtime.callFunctionOn', 'Runtime.getProperties', 'DOM.scrollIntoViewIfNeeded', 'Runtime.releaseObjectGroup', 'Runtime.releaseObject', 'Performance.enable', 'Performance.getMetrics', 'Performance.disable', 'Memory.getDOMCounters', 'Browser.getVersion'].includes(method))
             throw Error('Unsupported bound Chrome operation');
         await this.assertBound();

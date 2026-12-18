@@ -1,7 +1,7 @@
 import type {ExecFileOptions} from 'node:child_process';
 import type privacy from './privacy.cjs';
 declare namespace doctorAPI {
- interface Options {serial?:string;package?:string;endpoint?:string;out:string}
+ interface Options {serial?:string;package?:string;endpoint?:string;out?:string}
  type Runner=(file:string,args:string[],settings:ExecFileOptions&{encoding:'utf8'})=>Promise<{stdout:string}>;
  interface Check {name:string;required:boolean;status:'unavailable'|'available';data?:privacy.Redacted;reason?:string;durationMs?:number}
 }
@@ -89,7 +89,8 @@ async function doctor(options:doctorAPI.Options, run:doctorAPI.Runner = exec) {
     try { const data = await client.send('Browser.getVersion') as {product?:unknown}; return { product: data.product, appAssociation: 'caller-provided; unverified' }; }
     finally { client.close(); }
   });
-  await check('output-parent', async () => { fs.accessSync(path.dirname(path.resolve(options.out)), fs.constants.W_OK); return { writablePermissionCheck: true, fileCreationTested: false }; }, true);
+  const out=options.out;
+  if(out)await check('output-parent', async () => { fs.accessSync(path.dirname(path.resolve(out)), fs.constants.W_OK); return { writablePermissionCheck: true, fileCreationTested: false }; }, true);
   return { schemaVersion: 1, toolVersion: version, capturedAt: new Date().toISOString(), source: 'environment checks',
     status: checks.some(c => c.required && c.status !== 'available') || !connected || (options.serial && !selected) ? 'partial' : 'complete',
     checks, chromeInspect: 'chrome://inspect/#devices', repairedEnvironment: false };

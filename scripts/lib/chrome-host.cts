@@ -25,6 +25,7 @@ const failure=(code:string)=>Object.assign(Error(code),{code});
 class ChromeHost {
  declare target:targetTypes.Chrome;
  declare allowMetrics:boolean;
+ declare allowPointer:boolean;
  declare onDocumentEvent?:cdp.OnEvent;
  declare operationTimeoutMs:number;
  declare assertActive:()=>void; declare timeoutMs:number; declare capture:Capture;
@@ -33,7 +34,7 @@ class ChromeHost {
  declare objects:Map<unknown,unknown>; declare releasedObjects:Set<unknown>; declare groups:Set<string>;
  declare globalGroup:string; declare globalId:unknown;
 
- constructor(target:targetTypes.Chrome,{timeoutMs=5000,binding=null,assertActive=()=>{},allowMetrics=false,onDocumentEvent,operationTimeoutMs=timeoutMs}:{onDocumentEvent?:cdp.OnEvent;timeoutMs?:number;operationTimeoutMs?:number;allowMetrics?:boolean;binding?:targetTypes.Document|null;assertActive?:()=>void}={}){
+ constructor(target:targetTypes.Chrome,{timeoutMs=5000,binding=null,assertActive=()=>{},allowMetrics=false,allowPointer=false,onDocumentEvent,operationTimeoutMs=timeoutMs}:{onDocumentEvent?:cdp.OnEvent;timeoutMs?:number;operationTimeoutMs?:number;allowMetrics?:boolean;allowPointer?:boolean;binding?:targetTypes.Document|null;assertActive?:()=>void}={}){
   this.target=validateTarget(target) as targetTypes.Chrome;binding??=target.document??null;
   if(target.host!=='chrome'||!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>10000)throw Error('Chrome host identity required');
   if(binding&&(!(['frameId','loaderId','url','uniqueContextId'] as const).every(k=>typeof binding[k]==='string'&&binding[k].length>0)||Object.keys(binding).length!==4||new URL(binding.url).origin!==target.origin))throw Error('Invalid immutable Chrome document');
@@ -41,7 +42,7 @@ class ChromeHost {
   if(!Number.isInteger(operationTimeoutMs)||operationTimeoutMs<1||operationTimeoutMs>40000)throw Error('Invalid CDP observation timeout');
   this.operationTimeoutMs=operationTimeoutMs;
   this.onDocumentEvent=onDocumentEvent;
-  this.allowMetrics=allowMetrics;this.assertActive=assertActive;this.timeoutMs=timeoutMs;this.capture=events();this.contexts=new Map();this.client=null;this.binding=binding?Object.freeze({...binding}):null;
+  this.allowPointer=allowPointer;this.allowMetrics=allowMetrics;this.assertActive=assertActive;this.timeoutMs=timeoutMs;this.capture=events();this.contexts=new Map();this.client=null;this.binding=binding?Object.freeze({...binding}):null;
   this.objects=new Map();this.releasedObjects=new Set();this.groups=new Set();this.globalGroup='paisley-bound-'+randomUUID();
  }
  async verifyBrowser(){
@@ -122,7 +123,10 @@ class ChromeHost {
   await this.assertBound();return response.result?.value;
  }
  async send(method:string,params:Record<string,unknown>={},settings?:unknown):Promise<unknown>{
-  if(!(this.allowMetrics&&['Emulation.setDeviceMetricsOverride','Emulation.clearDeviceMetricsOverride'].includes(method))&&
+  const pointer=this.allowPointer&&method==='Input.dispatchMouseEvent'&&
+    ['mouseMoved','mousePressed','mouseReleased'].includes(params.type as string)&&
+    [params.x,params.y].every(n=>Number.isSafeInteger(n)&&(n as number)>=0&&(n as number)<65536);
+  if(!pointer&&!(this.allowMetrics&&['Emulation.setDeviceMetricsOverride','Emulation.clearDeviceMetricsOverride'].includes(method))&&
      !['DOM.enable','DOM.getDetachedDomNodes','DOM.disable','Page.captureScreenshot','Runtime.evaluate','Runtime.callFunctionOn','Runtime.getProperties','DOM.scrollIntoViewIfNeeded','Runtime.releaseObjectGroup','Runtime.releaseObject','Performance.enable','Performance.getMetrics','Performance.disable','Memory.getDOMCounters','Browser.getVersion'].includes(method))throw Error('Unsupported bound Chrome operation');
   await this.assertBound();
   if(method==='Runtime.releaseObject'&&this.releasedObjects.has(params.objectId))return {};

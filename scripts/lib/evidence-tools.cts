@@ -463,7 +463,7 @@ function timelineReport(fromDir:string,outDir:string){
     if(!Number.isFinite(unixMs)||Math.abs(unixMs-origin)>86400000){unknown({kind,...fields,reason:'clock-unavailable-or-out-of-window'});return}
     entries.push({kind,atMs:unixMs-origin,clockBasis:basis,uncertaintyMs:errorMs,...fields});
   }
-  const types=['web-click','web-input','web-focus','tap','input','back','home','launch','restart','wake','rotate','wait','checkpoint'];
+  const types=['web-click','web-activate','web-input','web-focus','tap','input','back','home','launch','restart','wake','rotate','wait','checkpoint'];
   for(const [index,step]of m.steps.entries()){
     if(step.captureStart)put(loaded.journey?'journey-step':'collector',Date.parse(step.captureStart as string),{stepIndex:index,type:loaded.journey&&types.includes(step.type as string)?step.type:'collection',phase:'start',status:step.status});
     if(step.captureEnd)put(loaded.journey?'journey-step':'collector',Date.parse(step.captureEnd as string),{stepIndex:index,type:loaded.journey&&types.includes(step.type as string)?step.type:'collection',phase:'end',status:step.status});

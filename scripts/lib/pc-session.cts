@@ -5,7 +5,7 @@ declare namespace pcSession {
  interface DiffSummary {file:'diff.json';status:'observed'|'unavailable';warnings:string[];changedVariables:number|null}
  interface OwnedRecord {format:'paisley-owned-chrome';version:1;profilePath:string;executable:string;resourceDigest:string;target:targetsType.Chrome&{document:targetsType.Document};[key:string]:unknown}
  interface Options {stateSelection?:state.Selection;out?:string;file?:string;chrome?:string;mode?:string;port?:string;resources?:string;scope?:string;probe?:string;'host-file'?:string;'resume-from'?:string;'allow-resource-update'?:string;'test-environment'?:string;[key:string]:unknown}
- interface CaptureReport {schemaVersion:number;incidentId:string;capturedAt:string;status:'not-dispatched'|'dispatching-unknown'|'dispatch-acknowledged'|'observed'|'failed';identity:unknown;action:unknown;businessOutcome:'not-inferred';automaticReplay:false;remoteCancellationGuaranteed:false;probeSha256?:string;artifacts:{file:string;sha256:string}[];diff?:DiffSummary;stateDiff?:ReturnType<typeof state.summary>;privacy:string;failure?:{code:string;cause:string}}
+ interface CaptureReport {schemaVersion:number;incidentId:string;capturedAt:string;status:'not-dispatched'|'dispatching-unknown'|'dispatch-acknowledged'|'observed'|'failed';identity:unknown;action:unknown;input?:'cdp-mouse'|'dom-activation';businessOutcome:'not-inferred';automaticReplay:false;remoteCancellationGuaranteed:false;probeSha256?:string;artifacts:{file:string;sha256:string}[];diff?:DiffSummary;stateDiff?:ReturnType<typeof state.summary>;privacy:string;failure?:{code:string;cause:string;reason?:string}}
 }
 'use strict';
 const fs:typeof import('node:fs')=require('node:fs'),path:typeof import('node:path')=require('node:path'),{createHash,randomUUID}:typeof import('node:crypto')=require('node:crypto');
@@ -93,16 +93,21 @@ async function capture(options:pcSession.Options,act=false){
   probeSha256:probe?createHash('sha256').update(probe).digest('hex'):undefined,artifacts:[],privacy:'Local; review screenshots, probe results and document URLs before sharing'};
  const checkpoint=()=>{save(path.join(output,'manifest.pending'),report);fs.renameSync(path.join(output,'manifest.pending'),path.join(output,'manifest.json'))};
  const artifact=(name:string,value:unknown,binary=false)=>{const bytes=binary?value as Buffer:Buffer.from(JSON.stringify(value,null,2));fs.writeFileSync(path.join(output,name),bytes,{flag:'wx',mode:0o600});report.artifacts.push({file:name,sha256:createHash('sha256').update(bytes).digest('hex')})};
+ const type=(action as {type?:unknown}|undefined)?.type;
+ if(type==='web-click')report.input='cdp-mouse';
+ if(type==='web-activate')report.input='dom-activation';
  checkpoint();let host:InstanceType<typeof ChromeHost>|undefined;
  try{
-  host=await new ChromeHost(r.target).open();
+  host=await new ChromeHost(r.target,{allowPointer:type==='web-click'}).open();
   if(probe)artifact('state-before.json',await host.evaluate(probe));
   if(act){
    const baseline=options.stateSelection?await state.capture(host,pagesApi.digest(r.target),options.stateSelection):null;
    const before=await beforeAction(host);
    // Durable intent precedes dispatch. Process death here keeps uncertainty, never an instruction to retry.
-   report.status='dispatching-unknown';checkpoint();
-   await (require('./action.cjs') as typeof import('./action.cjs')).executeWeb({assertForeground:()=>host!.assertBound(),ensureWebview:async()=>host,client:host},action);
+   await (require('./action.cjs') as typeof import('./action.cjs')).executeWeb({
+     assertForeground:()=>host!.assertBound(),ensureWebview:async()=>host,client:host,
+     markSideEffect(){report.status='dispatching-unknown';checkpoint()}
+   },action);
    report.status='dispatch-acknowledged';checkpoint();
    const {summary,detail}=await afterAction(host,before);
    artifact(summary.file,detail);report.diff=summary;checkpoint();
@@ -121,6 +126,8 @@ async function capture(options:pcSession.Options,act=false){
   report.status=act?'dispatch-acknowledged':'observed';checkpoint();return report;
  }catch(e){
   report.failure={code:['PC_DOCUMENT_CHANGED','WEB_ACTION_REJECTED','ETIMEDOUT','CDP_CONNECTION_CLOSED'].includes((e as {code?:unknown}|null|undefined)?.code as string)?(e as {code:string}).code:'PC_CAPTURE_FAILED',cause:'See current target and original action evidence; no automatic retry'};
+  const diagnostic=(require('./diagnostics.cjs') as typeof import('./diagnostics.cjs')).describe(e);
+  if(diagnostic?.reason)report.failure.reason=diagnostic.reason;
   if(!act)report.status='failed';checkpoint();throw e;
  }finally{host?.close()}
 }

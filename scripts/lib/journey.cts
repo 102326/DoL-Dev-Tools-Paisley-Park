@@ -105,7 +105,7 @@ async function run(options:journeyAPI.Options, loaded:journeyAPI.Loaded, overrid
     if(options.stateSelection)report.stateDiff='web steps; selected state before dispatch and after acknowledgement';
     report.status = 'planned'; report.captureEnd = new Date().toISOString(); checkpoint(); return report;
   }
-  const ctx = execution.create(options, overrides, { started, timeoutMs: plan.timeoutMs, captureEvents: true });
+  const ctx = execution.create(options, overrides, { started, timeoutMs: plan.timeoutMs, captureEvents: true, allowPointer: plan.steps.some(step=>step.type==='web-click') });
   const { assertActive } = ctx;
   async function captureCheckpoint(step:journeyAPI.Checkpoint,index:number,entry:journeyAPI.Entry) {
     const scope=step.scope||plan.scope; ctx.options={...options,scope,timelineMs:step.timelineMs,observerInstrumentation:step.observerInstrumentation===true}; entry.artifacts=[];

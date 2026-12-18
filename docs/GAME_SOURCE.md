@@ -45,11 +45,11 @@ rg -n --fixed-strings -g '*.js' -g '*.twee' -g '*.ts' -- "REVIEWED_SYMBOL" "REVI
 
 ## 有界候选工具与接续
 
-先核对已解析CLI的 `--help` 是否列出 `source`；旧发行包没有该入口时继续使用上述 `rg`，不为普通源码调查强制升级工具。本开发分支提供：
+查一个词可以直接用 `rg`。想把多个线索合在一起查时，用 `source`。第一条命令只显示摘要，第二条保留明细。
 
 ```sh
-node RESOLVED_CLI source --root REVIEWED_ABSOLUTE_SOURCE --file QUERY_JSON --out NEW_JSON
-node RESOLVED_CLI source --root REVIEWED_REPOSITORY_ROOT --revision REVIEWED_COMMIT --file QUERY_JSON --out OTHER_NEW_JSON
+node RESOLVED_CLI source --root REVIEWED_ABSOLUTE_SOURCE --file QUERY_JSON
+node RESOLVED_CLI source --root REVIEWED_REPOSITORY_ROOT --revision REVIEWED_COMMIT --file QUERY_JSON --out NEW_JSON
 ```
 
 查询文件遵守 [Schema](../schemas/source-find-query-v1.schema.json)，只含 `schemaVersion`、`clues` 和可选 `limits`；root/revision由CLI明确提供，不在JSON中重复或覆盖。例如用工具本身的源码练习：
@@ -64,10 +64,11 @@ node RESOLVED_CLI source --root REVIEWED_REPOSITORY_ROOT --revision REVIEWED_COM
 
 支持 `passage`、`widget`、`text`、`selector`、`event`、`symbol`、`path` 七类字面线索。可组合最多8个线索，每项1–512个Unicode码点且非纯空白；不是正则或执行表达式。建议把查询文件和历史结果放在被检索源码根之外，避免把自身查询当作候选。必要时缩小源码根或线索；不把无结果认定为功能不存在。工具不下载源码，不执行构建/游戏，不要求设备或GER Goal。
 
-- `NEW_JSON.selection` 保留所选绝对root、原revision及实际limits，`data.clues`保留线索，便于下一次任务接续；这些成功结果可能含私人路径和源码，不默认公开。固定revision以 `data.source.commit` 的已解析commit为身份，不把原分支名称当稳定输入。
+- 终端的 `top` 最多列出五处相对文件名、行列和匹配类型，过长或带控制字符的路径会省略。没有源码正文、查询值或绝对根目录。`total` 是本次保留的候选数，`partialReasons` 会列出限制。文件名也可能敏感，分享前请检查。
+- 加 `--out NEW_JSON` 后，`NEW_JSON.selection` 保留所选绝对root、原revision及实际limits，`data.clues`保留线索，便于下一次任务接续；这些成功结果可能含私人路径和源码，不默认公开。固定revision以 `data.source.commit` 的已解析commit为身份，不把原分支名称当稳定输入。
 - `data.candidates` 提供相对文件、1起始行/Unicode列、SHA-256、有界上下文、定义/引用/路径依据。分数只是启发式，源码命中不证明现场采用。上下文每行 `text` 最多240码点；长行的 `truncated` 表示原行被截断，`…` 标记省略的前后内容。命中行围绕最早的行内线索位置截取，仅有路径命中时从行首截取；其他上下文行从行首截取。路径和行内线索同时命中时，候选列仍保留路径命中的第1列；每行的 `column` 是所显示原文的1起始 Unicode 码点列（不含标记）。线索最长512码点，超过窗口时可能只显示部分匹配内容。
 - `complete=true` 只表示所选合格文件范围的查找完整；不包括隐藏文件、依赖、产物、私人存档/日志或符号链接。编码不支持、读取/枚举/文件/字节/结果上限会保留partial原因。完整无匹配为 `outcome=none`。
-- 成功完整查找退出0；`partial`仍保存可用结果、退出2，Agent必须读取 `partialReasons` 再决定是否缩小范围。输入、源码或输出失败退出1，有限错误给出发生阶段，不回显输入/原异常。不自动重试或换源码。
+- 成功完整查找退出0；`partial` 返回可用摘要，指定 `--out` 时也保存明细。退出 2 时查看 `partialReasons` 再决定是否缩小范围。输入、源码或输出失败退出1，有限错误给出发生阶段，不回显输入/原异常。不自动重试或换源码。
 - 同父目录暂存与独占硬链接发布完整结果，已有文件/符号链接/并发占位不覆盖。父目录必须已存在；文件系统不支持硬链接时明确失败，不退回可能留下部分文件的拷贝。发布确认或清理未知时保留输出/无法确认的残留，不清理其它目录。
 
 默认限制50结果、2000次文件尝试、8MiB读入、上下文前后各1行、10秒。上限和可选值见Schema。时间限制是协作式检查，不是OS硬实时抢占；工作树也不是跨文件原子快照。工作树commit只是基线，dirty保守包含ignored文件；候选摘要绑定实际读取字节。固定revision模式读取Git对象、禁用replace refs、不checkout/reset；需从仓库根调用。已有精确商店Source Link合同保持独立，候选结果不冒充matched。

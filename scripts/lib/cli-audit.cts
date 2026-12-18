@@ -2,8 +2,44 @@ import { parse, invalid, write, targetFlags, type Options } from './cli-common.c
 import pages = require('./bound-page.cjs');
 import timeline = require('./timeline.cjs');
 import inspectors = require('./inspectors.cjs');
+import type probe from './browser/inspectors.cjs';
 const fs: typeof import('node:fs') = require('node:fs');
 import { createHash } from 'node:crypto';
+
+// Keep raw nodes and page strings out of the terminal, even for a very large scope.
+function inspectionSummary(mode: string, raw: unknown) {
+  const data = raw as probe.Metadata;
+  if (data?.source !== mode || data.schemaVersion !== 1) throw invalid('AUDIT_RESULT');
+  if (mode === 'selector-health') {
+    if (!Number.isSafeInteger(data.count) || !Array.isArray(data.fragilityReasons)) throw invalid('AUDIT_RESULT');
+    return { mode, count: data.count, unique: data.count === 1, fragilityHints: data.fragilityReasons.length };
+  }
+  const { nodes, truncated } = data;
+  if (!Array.isArray(nodes) || !nodes.length || nodes.length > 200 || typeof truncated !== 'boolean')
+    throw invalid('AUDIT_RESULT');
+  const base = { mode, nodes: nodes.length, truncated };
+  switch (mode) {
+    case 'hitboxes': {
+      const controls = nodes.filter(n => n.semanticControl === true);
+      const misses = controls.filter(n => n.centerHitWithinNode === false);
+      return {
+        ...base, centerHit: typeof nodes[0].centerHitWithinNode === 'boolean' ? nodes[0].centerHitWithinNode : null,
+        controls: controls.length, centerMiss: misses.length,
+        unknown: controls.filter(n => typeof n.centerHitWithinNode !== 'boolean').length,
+        firstMisses: misses.slice(0, 5).map(n => typeof n.address === 'string' && /^0(?:\/\d{1,8}){0,8}$/.test(n.address) ? n.address : null),
+      };
+    }
+    case 'accessibility':
+      return { ...base, focusable: nodes.filter(n => n.focusable).length,
+        focusableWithoutLabelHint: nodes.filter(n => n.focusable && !n.labelPresent).length };
+    case 'overlays':
+      return { ...base, stackingHints: nodes.filter(n => Array.isArray(n.stackingContextReasons) && n.stackingContextReasons.length).length };
+    case 'scroll':
+      return { ...base, scrollable: nodes.filter(n => n.scrollable).length };
+    default:
+      return { ...base, attribution: 'unknown' };
+  }
+}
 
 // Only the three local preview commands can infer test flags. Pin the same
 // record for execution. ChromeHost still verifies the live profile and document.
@@ -67,6 +103,7 @@ export async function run(command: string, sub: string | undefined, args: string
       '--file',
       '--test-environment',
       '--exclusive-metrics',
+      '--renderer',
       '--plan',
       '--passage',
       '--widget',
@@ -76,8 +113,8 @@ export async function run(command: string, sub: string | undefined, args: string
       '--layer-offset',
     ]);
     const mode = options.mode;
-    if (!mode || !options.out) throw invalid('INVALID_SELECTION');
-    if (fs.existsSync(options.out)) throw invalid('OUTPUT_EXISTS');
+    if (!mode || (options.out !== undefined && !options.out.trim())) throw invalid('INVALID_SELECTION');
+    if (options.out && fs.existsSync(options.out)) throw invalid('OUTPUT_EXISTS');
     const requireOnly = (fields: string[], target = true) => {
       const allowed = [
         'out',
@@ -114,17 +151,20 @@ export async function run(command: string, sub: string | undefined, args: string
       if (result.status === 'partial') process.exitCode = 2;
       return;
     }
+    const timed = mode === 'timeline';
+    const instant = inspectors.domModes.includes(mode as probe.Mode);
+    if (!options.out && !instant && mode !== 'leak') throw invalid('INVALID_SELECTION');
     if (mode === 'overlay') {
       requireOnly(['input', 'minimum-css-px'], false);
       (require('./hitbox-overlay.cjs') as typeof import('./hitbox-overlay.cjs')).write(
         options.input!,
-        options.out,
+        options.out!,
         options['minimum-css-px'] === undefined ? 44 : Number(options['minimum-css-px'])
       );
       return;
     }
     if (mode === 'contact-sheet') {
-      requireOnly(['test-environment', 'exclusive-metrics', 'plan']);
+      requireOnly(['test-environment', 'exclusive-metrics', 'renderer', 'plan']);
       if (options.endpoint !== undefined) throw invalid('INVALID_TARGET');
       const contact = require('./contact-sheet.cjs') as typeof import('./contact-sheet.cjs');
       console.log(JSON.stringify(contact.summary(await contact.run(previewOptions(options, true)))));
@@ -141,7 +181,7 @@ export async function run(command: string, sub: string | undefined, args: string
       const vp = require('./viewport.cjs') as typeof import('./viewport.cjs'),
         plan = vp.read(options.file);
       const settings = {
-        out: options.out,
+        out: options.out!,
         plan: options.plan,
         testEnvironment: options['test-environment'] === 'yes',
         exclusiveMetrics: options['exclusive-metrics'] === 'yes',
@@ -157,12 +197,20 @@ export async function run(command: string, sub: string | undefined, args: string
     if (mode === 'leak') {
       requireOnly(['detached']);
       if (options.detached !== undefined && options.detached !== 'yes') throw invalid();
+      if (options.detached && !options.out) throw invalid('OUTPUT_REQUIRED');
       const data = await pages.inspect(options, (c) =>
         (require('./performance-series.cjs') as typeof import('./performance-series.cjs')).web(c, {
           detached: options.detached === 'yes',
         })
       );
-      write(options.out, 'CDP memory observations', data);
+      if (options.out) write(options.out, 'CDP memory observations', data);
+      console.log(JSON.stringify({
+        saved: !!options.out, status: data.status, heapBytes: data.metrics.JSHeapUsedSize ?? null,
+        nodes: data.nodes ?? data.metrics.Nodes ?? null,
+        listeners: data.jsEventListeners ?? data.metrics.JSEventListeners ?? null,
+        ...(typeof data.detachedNodes === 'object' ? { detached: data.detachedNodes.status } : {}),
+        cleanupWarning: !!data.cleanupWarning, leakDiagnosis: data.leakDiagnosis,
+      }));
       if (
         data.status !== 'available' ||
         data.cleanupWarning ||
@@ -171,10 +219,9 @@ export async function run(command: string, sub: string | undefined, args: string
         process.exitCode = 1;
       return;
     }
-    const timed = mode === 'timeline';
     requireOnly(timed ? ['scope', 'milliseconds', 'observer-instrumentation'] : ['scope']);
     if (
-      (!timed && !inspectors.domModes.includes(mode as (typeof inspectors.domModes)[number])) ||
+      (!timed && !instant) ||
       (options['observer-instrumentation'] !== undefined && options['observer-instrumentation'] !== 'yes')
     )
       throw invalid('INVALID_SELECTION');
@@ -186,10 +233,12 @@ export async function run(command: string, sub: string | undefined, args: string
       ? timeline.expression(scope, duration, options['observer-instrumentation'] === 'yes')
       : inspectors.expression(mode, scope);
     const data = await pages.inspect(options, (c) => c.evaluate(source), duration + 10000);
-    write(options.out, mode + ' inspection', {
+    const summary = instant ? inspectionSummary(mode, data) : undefined;
+    if (options.out) write(options.out, mode + ' inspection', {
       ...(data as object),
       scopeHash: createHash('sha256').update(scope).digest('hex'),
     });
+    if (summary) console.log(JSON.stringify({ ...summary, saved: !!options.out }));
     if (
       ((data as { capabilities?: { cleanupConflicts?: number } } | null)?.capabilities?.cleanupConflicts ?? 0) > 0
     )

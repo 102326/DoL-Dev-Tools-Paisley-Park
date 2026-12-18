@@ -1,6 +1,6 @@
 # Mod 冲突调查
 
-先确定正在调查的版本、制品、页面和触发条件。实时查询使用[独立的 Chrome](PC_RUNTIME.md) 或指定测试 WebView。Android 传 `--target android:SERIAL/PACKAGE --target-id PAGE_ID`，必要时加 `--webview-socket`。以下命令使用已有父目录和全新输出目录。退出 2 表示部分可查，1 表示输入、绑定或执行失败。退出 0 表示完成所选观察，仍需判断业务效果。
+先确定正在调查的版本、制品、页面和触发条件。实时查询使用[独立的 Chrome](PC_RUNTIME.md) 或指定测试 WebView。Android 传 `--target android:SERIAL/PACKAGE --target-id PAGE_ID`，必要时加 `--webview-socket`。只查一次时，`patch`、`cascade` 和未开启绘制跟踪的 `canvas` 可以省略 `--out`，直接查看终端 JSON。`cascade` 的 `computed` 是计算值，`surface.centerHit` 表示中心点是否命中，`gaps` 列出缺失依据。样式值含链接或无法安全显示时会被省略。下面的例子用 `--out` 把详细记录保存在新目录。开启绘制跟踪必须保存记录。退出 2 表示部分可查，1 表示输入、绑定或执行失败。退出 0 表示完成所选观察，仍需判断业务效果。
 
 ## 先在本地试一遍
 

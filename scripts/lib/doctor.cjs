@@ -1,4 +1,4 @@
-// Generated from doctor.cts by TypeScript 6.0.2; source-lf-sha256=8b0566ec9c95900d390f68da478631d5b5b9476773871ce1b692da6d5ea1ff08
+// Generated from doctor.cts by TypeScript 6.0.2; source-lf-sha256=4914d72c243223a24443e0a15e90d16bf0c79435e8650ced75aa1ded1d2597b7
 "use strict";
 const fs = require('node:fs');
 const path = require('node:path');
@@ -106,7 +106,9 @@ async function doctor(options, run = exec) {
                 client.close();
             }
         });
-    await check('output-parent', async () => { fs.accessSync(path.dirname(path.resolve(options.out)), fs.constants.W_OK); return { writablePermissionCheck: true, fileCreationTested: false }; }, true);
+    const out = options.out;
+    if (out)
+        await check('output-parent', async () => { fs.accessSync(path.dirname(path.resolve(out)), fs.constants.W_OK); return { writablePermissionCheck: true, fileCreationTested: false }; }, true);
     return { schemaVersion: 1, toolVersion: version, capturedAt: new Date().toISOString(), source: 'environment checks',
         status: checks.some(c => c.required && c.status !== 'available') || !connected || (options.serial && !selected) ? 'partial' : 'complete',
         checks, chromeInspect: 'chrome://inspect/#devices', repairedEnvironment: false };
