@@ -2,7 +2,7 @@
 
 > **Let the model choose how to solve the problem. Let the toolkit provide facts you can verify.**
 
-[**Download 8.1.1 ZIP**](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/download/v8.1.1/DoL-Dev-Tools-8.1.1.zip) · [中文](README.md) · [Release notes](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.1.1) · [Upgrading](#upgrade-or-connect-codex) · [Feedback](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/issues/new?template=feedback.md)
+[**Download 8.1.2 ZIP**](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/download/v8.1.2/DoL-Dev-Tools-8.1.2.zip) · [中文](README.md) · [Release notes](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.1.2) · [Upgrading](#upgrade-or-connect-codex) · [Feedback](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/issues/new?template=feedback.md)
 
 Gold Experience is a local toolkit for DoL mod authors. For a CSS value, a screenshot or a text search, use your browser or editor directly. Reach for this toolkit when you need to answer one of these questions.
 
@@ -14,11 +14,11 @@ Gold Experience is a local toolkit for DoL mod authors. For a CSS value, a scree
 
 Use the CLI or [work with an agent](#upgrade-or-connect-codex). Enable [persistent playtests (GER)](docs/GAMEPLAY.md) when work spans sessions or an action must not be repeated. For a story idea, start with the [creator guide](docs/CREATOR.md). Most linked guides are in Chinese.
 
-**Development checkout** — Pointer clicks, Chrome-only sheet assembly and optional files for quick queries apply to this branch. The 8.1.1 download above retains its [previous behavior](docs/CURRENT_STATUS.md#开发分支与下载包的区别).
+**Upgrading from 8.1.1?** A button hidden behind a panel could still pass a click test in earlier versions. `web-click` now checks what the mouse would hit. [Check older scripts](docs/CURRENT_STATUS.md#from-811) before running them.
 
 ## Get started
 
-Install **Node.js 26 or newer**. Extract `DoL-Dev-Tools-8.1.1.zip` into a new folder on your computer, outside ModLoader. Run these commands there. The first should print `8.1.1`.
+Install **Node.js 26 or newer**. Extract `DoL-Dev-Tools-8.1.2.zip` into a new folder on your computer, outside ModLoader. Run these commands there. The first should print `8.1.2`.
 
 ```sh
 node scripts/dol-dev.cjs --version

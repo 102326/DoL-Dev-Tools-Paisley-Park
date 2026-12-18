@@ -1,22 +1,24 @@
-# Gold Experience 8.1.1 版本说明
+# Gold Experience 8.1.2 版本说明
 
 [中文入口](../README.md) · [English](../README.en.md) · [安装与升级](SKILL_INSTALL.md) · [8.0 当时的验证记录](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/a016978f39a47d7c6bc11f6f70ab537c8cad9022/docs/CURRENT_STATUS.md)
 
-## 开发分支与下载包的区别
+<a id="from-811"></a>
 
-下表只适用于当前源码。正式下载包仍是 8.1.1，开发分支尚未改版本号。核对 `play action --help` 是否列出 `web-activate`，以及 `source --help` 是否把 `--out` 标为可选，避免在旧包上套用新的操作说明。
+## 从 8.1.1 升级
 
-| 功能 | 已发布 8.1.1 | 本分支 |
+先检查旧脚本里的点击和查询。想知道按钮被挡住时玩家还能不能点到，继续用 `web-click`。如果它报告 `covered`，先检查遮挡，不要自动改用 `web-activate` 重试。
+
+| 功能 | 8.1.1 | 8.1.2 |
 | --- | --- | --- |
-| 普通 `web-click` | 直接调用 DOM，遮罩下也可能成功 | 检查中心、悬停后的目标和实际鼠标点击。旧脚本如确实要测试处理器，明确选择 [`web-activate`](ACTIONS.md#固定动作) |
-| [九宫格](VIEWPORT.md#一张图检查九种布局) | Python + Pillow | 由电脑上的独立 Chrome 拼图。采样 Android 时还要指定电脑上的 `--renderer chrome:HOST_JSON` |
-| 查询 | 需要预先选好输出位置 | [只读检查](INSPECTORS.md)与 [`source`](GAME_SOURCE.md) 在终端返回 JSON，按需保存。依赖原终端文本的脚本需调整 |
+| [点击](ACTIONS.md#固定动作) | `web-click` 直接触发控件逻辑 | 检查中心位置和悬停后的控件，再发送鼠标输入。只测处理逻辑时用 `web-activate` |
+| [九宫格](VIEWPORT.md#一张图检查九种布局) | 拼图需要 Python 和 Pillow | 由独立 Chrome 拼图，结束时检查窗口滚动位置。采集 Android 页面时，另用 `--renderer chrome:HOST_JSON` 指定电脑上的拼图浏览器 |
+| 查询 | 需要预先选好输出位置 | [只读检查](INSPECTORS.md)与 [`source`](GAME_SOURCE.md) 在终端显示 JSON 摘要。要保存明细再加 `--out`。读取旧终端文本的脚本需要调整 |
 
-已有的任务数据库、待确认操作和历史证据沿用原规则。下面各节描述已发布版本之间的迁移。
+装过全局 Skill 的用户请[更新安装](SKILL_INSTALL.md#从旧版升级)。已有任务仍使用原来的数据库和记录。操作结果未确认时，先查原记录，避免重复执行。
 
 ## 从 8.1.0 升级
 
-原来的 8.1 命令仍然可用。把 ZIP 解压到新目录。装过全局 Skill 的用户还需要[更新安装](SKILL_INSTALL.md#从旧版升级)，让 Agent 用到同一份工具和说明。
+升级前也请查看上面的点击与查询变化。以下是从 8.1.0 升级时能用到的其他改进。
 
 - [预览 CSS](PREVIEW.md) 时可以使用转义选择器、`content: "\2022"`、`url(#mask)` 和内联 SVG 图片。外部或相对地址、`@import` 和 `image-set()` 等仍不支持。
 - 用 `host start` 启动独立 Chrome 后，指向已绑定页面的 `inject`、[`star watch`](STAR.md) 和 [`audit --mode contact-sheet`](VIEWPORT.md#一张图检查九种布局) 可以省去 `--test-environment yes`。九宫格也可省去 `--exclusive-metrics yes`，仍须独占页面、关闭其他视口模拟。Android 和借用任务的 `star watch --goal` 仍需原有参数。
@@ -24,7 +26,7 @@
 
 ## 从 8.0 迁移
 
-将工具包解压到新目录，先核对 `--version` 显示 `8.1.1`。下表只列变化的部分，脚本中的输入、输出和测试参数请按对应命令的 `--help` 核对。
+将工具包解压到新目录，先核对 `--version` 显示 `8.1.2`。下表只列变化的部分，脚本中的输入、输出和测试参数请按对应命令的 `--help` 核对。
 
 | 8.0 用法 | 8.1 用法 |
 | --- | --- |
@@ -39,7 +41,7 @@
 
 ## 从 8.1 测试版升级
 
-可以沿用测试版的命令。将脚本和 Skill 指向新解压的工具，按[安装说明](SKILL_INSTALL.md)核对路径。正式版补充了三条提示。
+沿用测试版脚本前，请核对上面的点击与查询变化。将脚本和 Skill 指向新解压的工具，按[安装说明](SKILL_INSTALL.md)核对路径。正式版补充了三条提示。
 
 - 只用 PC Chrome 时可直接用 `host start`。没有 ADB 或可用设备会让 `doctor` 返回 `partial`，不妨碍桌面使用。
 - `project live` 找不到构建后的首页或映射文件时，会指出 `index.html` 或资源清单里的具体条目。
@@ -77,9 +79,16 @@
 
 ## 当前验证范围
 
+[8.1.2 发布前的 Windows 记录](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/d79e922402a6de38ffa2a3f716c9a4cbc3abd58b/docs/HANDOFF_8_1_WINDOWS.md)对应本版的运行代码。
+
+- Windows 独立 Chrome 验证了九宫格和滚动位置恢复。在 0.5.12.13 游戏副本中，侧栏按钮被遮挡或在悬停时换成新节点，操作会停止。刷新后需要重新绑定。
+- Android 17 测试平板上，鼠标和手指都能打开界面设置。手机尺寸下 150% 字号截图超时，未生成完整九宫格。视口、字号和窗口偏移已恢复。电脑上的拼图不能验证触屏操作。
+
+### 此前的验证
+
 以下包括 [8.1 开发阶段的实测](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/d914159b6488a413fb9619966c7bc45c7edd713c/docs/HANDOFF_8_1_WINDOWS.md)。这些记录对应当时的构建。大型 Mod 的真实编译与实载流程、具体 Mod 之间的冲突归因仍需结合项目核对。
 
 - Windows 独立 Chrome 在中性工程中验证了单步操作、Journey、旧记录接续、连续预览与构建、故障监看和从新配置复验。构建失败时，上一轮通过的结论不会套到新源码上。
 - Windows 的 0.5.12.13 起始页验证了 CSS 连续修改与撤销。未注入样式的对照也收到了相同的首条控制台错误，原因未定。
 - Android 17、WebView 158 的授权测试包核对了短时监看、起始页重载后拒绝旧文档、新绑定和隐藏画布模型的分段读取。文档就绪时游戏可能仍在加载。
-- 本轮未验证真实存档写入、游戏业务或其他 Mod 组合。Mac 仅有早期中性样例记录。安装和解析成功不能证明 Agent 宿主已经加载 Skill。
+- 上述检查未验证真实存档写入、游戏业务或其他 Mod 组合。Mac 仅有早期中性样例记录。安装和解析成功不能证明 Agent 宿主已经加载 Skill。

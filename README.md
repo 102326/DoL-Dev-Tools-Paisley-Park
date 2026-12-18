@@ -2,7 +2,7 @@
 
 > **让模型自由选择解决问题的方法，让开发包负责提供可以被验证的事实。**
 
-[**下载 8.1.1 ZIP**](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/download/v8.1.1/DoL-Dev-Tools-8.1.1.zip) · [English](README.en.md) · [更新说明](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.1.1) · [从旧版升级](#从旧版升级) · [反馈](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/issues/new?template=feedback.md)
+[**下载 8.1.2 ZIP**](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/download/v8.1.2/DoL-Dev-Tools-8.1.2.zip) · [English](README.en.md) · [更新说明](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.1.2) · [从旧版升级](#从旧版升级) · [反馈](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/issues/new?template=feedback.md)
 
 Gold Experience 是给 DoL Mod 作者用的本地工具箱。查一条 CSS、截张图、搜一段源码，直接用浏览器或编辑器就好。遇到下面三类问题，再打开开发包。
 
@@ -14,11 +14,11 @@ Gold Experience 是给 DoL Mod 作者用的本地工具箱。查一条 CSS、截
 
 可以自己用命令行，也可以[交给 Agent](#让-agent-使用)。跨会话试玩、需要避免重复操作时，再启用[持久任务（GER）](docs/GAMEPLAY.md)。从故事创意开始可看[创作指南](docs/CREATOR.md)。
 
-**当前源码的变化**　下面的坐标点击、免 Python 九宫格和免落盘查询适用于这个开发分支。上方的 8.1.1 下载包保留旧行为，见[差异说明](docs/CURRENT_STATUS.md#开发分支与下载包的区别)。
+**从 8.1.1 升级？** 以前，按钮被弹窗挡住也可能通过点击测试。现在 `web-click` 会检查鼠标实际点到哪里。运行旧脚本前，先看[点击和查询的变化](docs/CURRENT_STATUS.md#from-811)。
 
 ## 快速开始
 
-安装 **Node.js 26 或更高版本**，把 `DoL-Dev-Tools-8.1.1.zip` 解压到电脑上的新目录。工具包不用导入游戏的 ModLoader。在新目录里运行下面两条命令，第一条应显示 `8.1.1`。
+安装 **Node.js 26 或更高版本**，把 `DoL-Dev-Tools-8.1.2.zip` 解压到电脑上的新目录。工具包不用导入游戏的 ModLoader。在新目录里运行下面两条命令，第一条应显示 `8.1.2`。
 
 ```sh
 node scripts/dol-dev.cjs --version

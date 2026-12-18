@@ -1,6 +1,6 @@
 # DoL Dev Tools — Gold Experience — Action / Journey：固定动作与复现实验
 
-想测试玩家能否点到按钮，选 `web-click`。只想直接触发控件逻辑，选 `web-activate`。这是[开发分支的变化](CURRENT_STATUS.md#开发分支与下载包的区别)，旧版的 `web-click` 可能绕过遮挡。
+想测试玩家能否点到按钮，选 `web-click`。只想直接触发控件逻辑，选 `web-activate`。这是[8.1.2 的变化](CURRENT_STATUS.md#from-811)，旧版的 `web-click` 可能绕过遮挡。
 
 ## 使用
 
