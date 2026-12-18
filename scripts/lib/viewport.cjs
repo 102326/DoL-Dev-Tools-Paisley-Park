@@ -1,4 +1,4 @@
-// Generated from viewport.cts by TypeScript 6.0.2; source-lf-sha256=2f3c1e526263ce91195c4cdf384eab69c4efc5016806456512791a086bbb87e9
+// Generated from viewport.cts by TypeScript 6.0.2; source-lf-sha256=b9c2038a5b40e097400b60d8573afa6f2a9615a7dfc31c6617dd4a745fb9f80e
 "use strict";
 const local = require("./local-evidence.cjs");
 const fs = require('node:fs'), path = require('node:path'), { createHash, randomUUID } = require('node:crypto');
@@ -34,6 +34,7 @@ async function run(options, loaded, overrides = {}) {
         report.documentHash = sheet.documentHash;
         report.planSha256 = hash(JSON.stringify({ viewport: loaded.sha256, fontScales: sheet.scales }));
     }
+    let initialScroll;
     const save = () => { fs.writeFileSync(path.join(output, 'manifest.pending'), JSON.stringify(report, null, 2), { flag: 'wx' }); fs.renameSync(path.join(output, 'manifest.pending'), path.join(output, 'manifest.json')); };
     save();
     const json = (name, source, data) => { const raw = JSON.stringify({ schemaVersion: 1, incidentId: report.incidentId, capturedAt: new Date().toISOString(), source, data: redact(data) }, null, 2); fs.writeFileSync(path.join(output, name), raw, { flag: 'wx' }); return { filename: name, sha256: hash(raw) }; };
@@ -49,6 +50,12 @@ async function run(options, loaded, overrides = {}) {
     try {
         client = overrides.bound ? { send: overrides.bound.send.bind(overrides.bound), evaluate: overrides.bound.evaluate.bind(overrides.bound), close() { } } : await (overrides.connect || connect)(options.endpoint, 1500, () => { }, options.targetId || null);
         report.originalObservedViewport = viewport(await client.evaluate(probe));
+        if (sheet && overrides.bound) {
+            const pos = await client.evaluate('[window.scrollX,window.scrollY]');
+            if (!Array.isArray(pos) || pos.length !== 2 || !pos.every(Number.isFinite))
+                throw Error('Scroll unavailable');
+            initialScroll = [pos[0], pos[1]];
+        }
         save();
         for (const p of plan.profiles) {
             const entry = { ...p, status: 'failed', artifacts: [] };
@@ -89,6 +96,26 @@ async function run(options, loaded, overrides = {}) {
                 report.observedViewportRestored = JSON.stringify(report.afterClearObservedViewport) === JSON.stringify(report.originalObservedViewport);
                 if (!report.observedViewportRestored && report.status === 'complete')
                     report.status = 'partial';
+                // A taller profile can clamp a scrolled page. Only the bound sheet owns
+                // this restoration. Never write into a replacement document.
+                if (initialScroll) {
+                    const [x, y] = initialScroll;
+                    try {
+                        report.observedScrollRestored = await client.evaluate(`(()=>{
+          if(window.scrollX!==${x} || window.scrollY!==${y})
+            window.scrollTo({left:${x},top:${y},behavior:'instant'});
+          return window.scrollX===${x} && window.scrollY===${y}
+        })()`) === true;
+                    }
+                    catch {
+                        report.observedScrollRestored = false;
+                    }
+                    if (!report.observedScrollRestored) {
+                        if (report.status === 'complete')
+                            report.status = 'partial';
+                        report.reason ??= 'sheet-scroll-restore-unconfirmed';
+                    }
+                }
             }
             catch {
                 report.cleanup = [{ command: 'Emulation.clearDeviceMetricsOverride', status: 'unknown', reason: 'original-session-restore-or-observation-unconfirmed' }];

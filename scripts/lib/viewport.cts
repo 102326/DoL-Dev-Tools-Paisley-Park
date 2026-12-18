@@ -28,7 +28,7 @@ declare namespace viewportAPI {
  interface Artifact {filename:string;sha256:string;dimensions?:number[];requiresPrivacyReview?:true}
  interface Entry extends Profile {samples?:FontSample[];status:'failed'|'planned'|'complete';artifacts?:Artifact[];observedViewport?:Viewport;layoutWidthMatchesRequest?:boolean}
  interface Cleanup {command?:string;status:'unknown'|'acknowledged';reason?:string;baseline?:string}
- interface Report {fontScales?:readonly number[];documentHash?:string;sheet?:Artifact;schemaVersion:number;incidentId:string;source:string;planSha256:string;captureStart:string;status:'failed'|'planned'|'complete'|'partial';scopeHash:string;profiles:Entry[];cleanup:Cleanup[];baseline:string;deviceEquivalence:string;appAssociation:string;automaticCompatibilityVerdict:string;captureEnd?:string;originalObservedViewport?:Viewport;afterClearObservedViewport?:Viewport;observedViewportRestored?:boolean;reason?:string}
+ interface Report {fontScales?:readonly number[];documentHash?:string;sheet?:Artifact;schemaVersion:number;incidentId:string;source:string;planSha256:string;captureStart:string;status:'failed'|'planned'|'complete'|'partial';scopeHash:string;profiles:Entry[];cleanup:Cleanup[];baseline:string;deviceEquivalence:string;appAssociation:string;automaticCompatibilityVerdict:string;captureEnd?:string;originalObservedViewport?:Viewport;afterClearObservedViewport?:Viewport;observedViewportRestored?:boolean;observedScrollRestored?:boolean;reason?:string}
 }
 const fs=require('node:fs'),path=require('node:path'),{createHash,randomUUID}=require('node:crypto');
 const {connect}:typeof import('./cdp.cjs')=require('./cdp.cjs'),dom:typeof import('./dom.cjs')=require('./dom.cjs'),css:typeof import('./css.cjs')=require('./css.cjs');
@@ -50,12 +50,19 @@ async function run(options:viewportAPI.Options,loaded:viewportAPI.Loaded,overrid
    report.documentHash=sheet.documentHash;
    report.planSha256=hash(JSON.stringify({viewport:loaded.sha256,fontScales:sheet.scales}));
  }
+ let initialScroll:readonly [number,number]|undefined;
  const save=()=>{fs.writeFileSync(path.join(output,'manifest.pending'),JSON.stringify(report,null,2),{flag:'wx'});fs.renameSync(path.join(output,'manifest.pending'),path.join(output,'manifest.json'))};save();
  const json=(name:string,source:string,data:unknown):viewportAPI.Artifact=>{const raw=JSON.stringify({schemaVersion:1,incidentId:report.incidentId,capturedAt:new Date().toISOString(),source,data:redact(data)},null,2);fs.writeFileSync(path.join(output,name),raw,{flag:'wx'});return {filename:name,sha256:hash(raw)}};
  if(options.plan){report.profiles=plan.profiles.map(c=>({...c,status:'planned'}));report.status='planned';report.captureEnd=new Date().toISOString();save();return report}
  let client:viewportAPI.Client|undefined,dispatched=false;const probe='({width:innerWidth,height:innerHeight,devicePixelRatio})';
  try{
-  client=overrides.bound?{send:overrides.bound.send.bind(overrides.bound),evaluate:overrides.bound.evaluate.bind(overrides.bound),close(){}}:await (overrides.connect||connect)(options.endpoint!,1500,()=>{},options.targetId||null);report.originalObservedViewport=viewport(await client.evaluate(probe));save();
+  client=overrides.bound?{send:overrides.bound.send.bind(overrides.bound),evaluate:overrides.bound.evaluate.bind(overrides.bound),close(){}}:await (overrides.connect||connect)(options.endpoint!,1500,()=>{},options.targetId||null);report.originalObservedViewport=viewport(await client.evaluate(probe));
+  if(sheet && overrides.bound){
+    const pos=await client.evaluate('[window.scrollX,window.scrollY]');
+    if(!Array.isArray(pos)||pos.length!==2||!pos.every(Number.isFinite))throw Error('Scroll unavailable');
+    initialScroll=[pos[0],pos[1]];
+  }
+  save();
   for(const p of plan.profiles){
    const entry:viewportAPI.Entry & {artifacts:viewportAPI.Artifact[]}={...p,status:'failed',artifacts:[]};report.profiles.push(entry);dispatched=true;report.cleanup=[{command:'Emulation.clearDeviceMetricsOverride',status:'unknown',reason:'restore-not-yet-performed'}];save();
    const {name,...metrics}=p;await client.send('Emulation.setDeviceMetricsOverride',metrics);
@@ -84,6 +91,22 @@ async function run(options:viewportAPI.Options,loaded:viewportAPI.Loaded,overrid
     report.afterClearObservedViewport=viewport(await client!.evaluate(probe));
     report.observedViewportRestored=JSON.stringify(report.afterClearObservedViewport)===JSON.stringify(report.originalObservedViewport);
     if(!report.observedViewportRestored&&report.status==='complete')report.status='partial';
+    // A taller profile can clamp a scrolled page. Only the bound sheet owns
+    // this restoration. Never write into a replacement document.
+    if(initialScroll){
+      const [x,y]=initialScroll;
+      try{
+        report.observedScrollRestored=await client!.evaluate(`(()=>{
+          if(window.scrollX!==${x} || window.scrollY!==${y})
+            window.scrollTo({left:${x},top:${y},behavior:'instant'});
+          return window.scrollX===${x} && window.scrollY===${y}
+        })()`)===true;
+      }catch{ report.observedScrollRestored=false }
+      if(!report.observedScrollRestored){
+        if(report.status==='complete')report.status='partial';
+        report.reason??='sheet-scroll-restore-unconfirmed';
+      }
+    }
    }catch{
     report.cleanup=[{command:'Emulation.clearDeviceMetricsOverride',status:'unknown',reason:'original-session-restore-or-observation-unconfirmed'}];
     if(report.status==='complete')report.status='partial';

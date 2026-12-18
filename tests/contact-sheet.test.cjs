@@ -30,7 +30,10 @@ test('sheet has nine real CSS samples, renders a single bounded PNG and restores
   t.after(()=>{if(python===undefined)delete process.env.DOL_PYTHON;else process.env.DOL_PYTHON=python});
   process.env.DOL_PYTHON=path.resolve('no-python-for-this-test');
   const {run,file,target,evaluate}=await browser(t,fs.readFileSync(example('panel.html'),'utf8'));
-  const read=()=>evaluate('[innerWidth,innerHeight,devicePixelRatio,getComputedStyle(document.documentElement).fontSize,document.querySelectorAll("[data-ge-preview]").length]');
+  // A taller viewport can clamp the original page offset to zero.
+  await evaluate('(()=>{document.body.style.minHeight="1050px";window.scrollTo(0,200);return true})()');
+  assert.equal(await evaluate('scrollY'),200);
+  const read=()=>evaluate('[innerWidth,innerHeight,devicePixelRatio,scrollX,scrollY,getComputedStyle(document.documentElement).fontSize,document.querySelectorAll("[data-ge-preview]").length]');
   const old=await read();
   const args = [...cmd, ...target, '--out', file('grid')];
   assert.match(run([...args, '--exclusive-metrics', 'no'], 1).stderr, /TEST_ONLY/);
@@ -42,6 +45,7 @@ test('sheet has nine real CSS samples, renders a single bounded PNG and restores
   const result=json(file('grid','manifest.json'));
   assert.equal(result.status,'complete');
   assert.equal(result.observedViewportRestored,true);
+  assert.equal(result.observedScrollRestored,true);
   assert.equal(result.cleanup[0].status,'acknowledged');
   assert.equal(result.sheet.filename,'contact-sheet.png');
   const png=fs.readFileSync(file('grid','contact-sheet.png'));

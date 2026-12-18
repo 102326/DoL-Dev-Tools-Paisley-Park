@@ -18,11 +18,11 @@ test('Doctor tolerates missing optional scrcpy and never substitutes another dev
   const run = async (exe, args) => {
     commands.push([exe, ...args]);
     if (exe === 'node') return { stdout: `${process.versions.node}\n` };
-    if (exe === 'python') return { stdout: 'Python 3.12.0' };
-    if (exe === 'adb' && args.at(-1) === 'version') return { stdout: 'Android Debug Bridge 1.0.41' };
+    if (exe === (process.env.DOL_PYTHON || 'python')) return { stdout: 'Python 3.12.0' };
+    if (exe === (process.env.DOL_ADB || 'adb') && args.at(-1) === 'version') return { stdout: 'Android Debug Bridge 1.0.41' };
     if (exe === 'android') return { stdout: 'android-cli 1.2.3' };
     if (exe === 'scrcpy') throw Object.assign(Error('missing'), { code: 'ENOENT' });
-    if (exe === 'adb' && args.at(-1) === 'devices') return { stdout: 'List of devices attached\nother-device device\n' };
+    if (exe === (process.env.DOL_ADB || 'adb') && args.at(-1) === 'devices') return { stdout: 'List of devices attached\nother-device device\n' };
     throw Error(`unexpected command ${exe} ${args.join(' ')}`);
   };
   const report = await doctor({ serial: 'requested-device', package: 'com.example.game', out: path.join(root, 'report.json') }, run);
