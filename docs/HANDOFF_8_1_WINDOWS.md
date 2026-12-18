@@ -1,4 +1,153 @@
-# Gold Experience 8.1 · Windows 研发接续
+# Gold Experience 8.1 · Windows 接续与实机验收
+
+<a id="toolbox-windows"></a>
+## 本轮任务 · 验证 8.1.1 之后的工具箱修复
+
+请先用 **Windows 独立 Chrome** 验证点击、九宫格和终端摘要，再用可恢复的真实游戏副本和 **Android 可调试 WebView** 核对实际行为。原来的 Windows M6 记录只供追溯。这轮不用做六任务 A/B，不改正式分支，不发版。
+
+- 测试分支 [test/8.1.1-toolbox](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/test/8.1.1-toolbox)。交接时分支比代码提交多一次任务书更新，以下命令会核对差异。
+- [固定代码 7ba5ecc](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/7ba5eccab9e7f8c0376b08a83760fa8802f10bf6) · [与正式版 v8.1.1 比较](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/compare/d939c261eb027f5be1101f0eea26274718dbb4eb...7ba5eccab9e7f8c0376b08a83760fa8802f10bf6)。两者均显示 `8.1.1`。旧版下载包没有本轮修复，不能只看版本号。
+- Mac ARM64、Node 26.13.0、Chrome 158 用中性样例完成了以下检查。Node 750 通过、1 项 Windows 跳过，TypeScript 5 通过、1 项 Windows 跳过，Python 9 通过、1 项可选 Pillow 像素比较跳过，均无失败。独立 ZIP 的 256 个文件与 Git 一致，24 项 Chrome 检查全部通过。已验证安装和路径解析，未验证 Windows 上新会话能发现 Skill。没有运行真实游戏或连接设备。
+
+### 1. 取到正确源码
+
+在新的 PowerShell 7 窗口选择一个个人开发目录。除单独启动 Chrome 的窗口，以下各段沿用同一窗口。使用新目录，保留已有工作树、历史记录和所有待确认操作。
+
+```powershell
+$ErrorActionPreference = 'Stop'
+function Invoke-GoldHandoffCommand([string]$Program) {
+    & $Program @args
+    $rc = $LASTEXITCODE
+    if ($rc -ne 0) { throw "$Program exited $rc" }
+}
+$Branch = 'test/8.1.1-toolbox'
+$Fix = '7ba5eccab9e7f8c0376b08a83760fa8802f10bf6'
+$Repo = 'https://github.com/102326/DoL-Dev-Tools-Paisley-Park.git'
+$Work = Join-Path $PWD ("ge-toolbox-" + [guid]::NewGuid().ToString('N'))
+Invoke-GoldHandoffCommand git clone --single-branch --branch $Branch $Repo $Work
+Set-Location -LiteralPath $Work
+$Tip = Invoke-GoldHandoffCommand git rev-parse HEAD
+Invoke-GoldHandoffCommand git merge-base --is-ancestor $Fix $Tip
+$Delta = @(Invoke-GoldHandoffCommand git diff --name-only $Fix $Tip)
+if ($Delta.Count -ne 1 -or $Delta[0] -ne 'docs/HANDOFF_8_1_WINDOWS.md') {
+    throw '分支内容已变化。先核对固定提交和新增差异，再决定验收范围。'
+}
+if (@(Invoke-GoldHandoffCommand git status --porcelain).Count -ne 0) { throw '工作树有改动，请保留并检查' }
+"Testing $Tip"
+Invoke-GoldHandoffCommand node --version
+Invoke-GoldHandoffCommand .\DoL-Dev.cmd --help
+Invoke-GoldHandoffCommand node scripts/dol-dev.cjs play action --help
+Invoke-GoldHandoffCommand node scripts/dol-dev.cjs source --help
+```
+
+确认 Node ≥ 26、帮助里同时有 `web-click` 和 `web-activate`，`source` 的 `--out` 标为可选。先用当前工作树的 CLI，不要让旧全局 Skill 选到别处。
+
+### 2. 在 Windows 复核独立包和文件占用
+
+下面的脚本把 ZIP 和解压目录放在本机临时目录。按需将 `GE_TEST_CHROME` 改为实际的 Google Chrome 可执行文件。在本轮终端临时指定不存在的 Python，专门验证拼图不依赖解释器。需要复跑可选通用故事用例时，再把 `GE_TEST_STORY_FORMAT` 指向[仓库校验过的引擎文件](../tests/neutral-story.cjs)。缺少它时须记录这一个跳过。
+
+```powershell
+$Run = Join-Path ([IO.Path]::GetTempPath()) ("ge-check-" + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $Run | Out-Null
+$Zip = Join-Path $Run 'toolbox.zip'
+$Bundle = Join-Path $Run 'unpacked'
+Invoke-GoldHandoffCommand git -c core.autocrlf=false -c core.eol=lf archive --format=zip "--output=$Zip" $Tip
+Expand-Archive -LiteralPath $Zip -DestinationPath $Bundle
+$Cli = Join-Path $Bundle 'scripts/dol-dev.cjs'
+$env:GE_ARCHIVE_CLI = $Cli
+$env:GE_TEST_CHROME = Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'
+if (-not (Test-Path -LiteralPath $env:GE_TEST_CHROME -PathType Leaf)) { throw '请指定实际 Chrome 路径' }
+Invoke-GoldHandoffCommand npm.cmd --prefix $Bundle run check
+"临时目录 $Run"
+"浏览器 $env:GE_TEST_CHROME"
+$PriorPython = $env:DOL_PYTHON
+try {
+    $env:DOL_PYTHON = Join-Path $Run 'no-python.exe'
+    Invoke-GoldHandoffCommand node --test --test-concurrency=2 tests/pointer-chrome.test.cjs tests/contact-sheet.test.cjs tests/cli-chrome.test.cjs tests/patch-audit-chrome.test.cjs tests/canvas-audit-chrome.test.cjs
+} finally {
+    $env:DOL_PYTHON = $PriorPython
+}
+Invoke-GoldHandoffCommand npm.cmd ci --ignore-scripts --no-audit --no-fund
+Invoke-GoldHandoffCommand npm.cmd ci --prefix tools/typescript --ignore-scripts --no-audit --no-fund
+Invoke-GoldHandoffCommand node tools/typescript/build.cjs --check
+Invoke-GoldHandoffCommand node --test tests/install-skill-failures.test.cjs tools/typescript/test/build.test.cjs tests/source-find-cli.test.cjs
+```
+
+确认两个 Windows 文件占用用例实际执行。构建测试会寻找 `Program Files\PowerShell\7\pwsh.exe`。按[安装说明](SKILL_INSTALL.md)在独立测试项目安装解压包里的 Skill。用全新 Codex 会话确认发现的是这份 Skill，解析结果指向 `$Bundle`。不要覆盖现有安装。普通查样式无需建持久任务。安装、路径解析、宿主发现分别记录。
+
+### 3. 用一个按钮核实整条链
+
+先在原窗口查看 `$Run` 和 `$env:GE_TEST_CHROME`。另开 PowerShell 7 窗口，按提示输入这两个路径。选一个空闲端口，保持该窗口运行。终端显示 `hostFile` 后，再回原窗口。
+
+```powershell
+$Run = Read-Host '本轮临时目录'
+$Chrome = Read-Host 'Chrome 可执行文件'
+$Bundle = Join-Path $Run 'unpacked'
+node (Join-Path $Bundle 'scripts/dol-dev.cjs') host start --file (Join-Path $Bundle 'examples/workshop/panel.html') --chrome $Chrome --mode visible --port 18767 --out (Join-Path $Run 'panel')
+if ($LASTEXITCODE -ne 0) { throw '浏览器启动或清理失败，请检查本轮实例' }
+```
+
+确认中性面板处于前台，`Readings` 仍是 0，`Log reading` 按钮可见。小窗口可能需要滚动。核对 `hostFile` 与下面的 `$HostJson` 相同。原窗口先跑只读检查。
+
+```powershell
+$HostJson = Join-Path $Run 'panel/chrome/host.json'
+$Target = "chrome:$HostJson"
+Invoke-GoldHandoffCommand node $Cli audit --mode cascade --target $Target --scope '#add' --property background-color
+$Hit = Invoke-GoldHandoffCommand node $Cli audit --mode hitboxes --target $Target --scope '#add' | ConvertFrom-Json
+$Hit
+if ($Hit.centerHit -ne $true -or $Hit.truncated) { throw '先检查滚动位置和遮挡，重新观察后再决定是否点击' }
+```
+
+Mac 同一面板上，按钮在屏外时 `centerHit` 为 `null`，点击返回 `outside`。移入视口后测得背景色 `rgb(18, 77, 73)`，中心命中，点击后数值从 0 变为 1。只对确认过的中性面板执行下一段 **一次**。
+
+```powershell
+$Action = Join-Path $Run 'click.json'
+New-Item -ItemType File -Path $Action -Value '{"type":"web-click","selector":"#add"}' | Out-Null
+Invoke-GoldHandoffCommand node $Cli play action --target $Target --file $Action --test-environment yes --out (Join-Path $Run 'click')
+```
+
+先核对面板数字恰好变为 1，`click/manifest.json` 中 `input` 为 `cdp-mouse`，`status` 为 `dispatch-acknowledged`。动作超时、目标变动或计数不符时，保留现场，停止后续动作。不要重发，也不要改用 `web-activate` 补点。后者只测控件逻辑，允许绕过遮挡。自动化反例见[点击回归](../tests/pointer-chrome.test.cjs)。
+
+独占该页面，确认没有其他设备模拟，再生成[九宫格](VIEWPORT.md#一张图检查九种布局)。
+
+```powershell
+$Grid = Join-Path $Run 'grid'
+Invoke-GoldHandoffCommand node $Cli audit --mode contact-sheet --target $Target --out $Grid
+$Report = Get-Content -Raw -LiteralPath (Join-Path $Grid 'manifest.json') | ConvertFrom-Json
+$Image = Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $Grid 'contact-sheet.png')
+if ($Report.status -ne 'complete' -or $Report.observedViewportRestored -ne $true -or $Report.sheet.sha256 -ne $Image.Hash) {
+    throw '请核对九张原图、拼图摘要和视口恢复记录'
+}
+```
+
+打开 2120×2190 总图，核对三种视口和 100%、120%、150% 字号，查看 `review`、`limited` 和遮挡标注。检查原视口、根字号、标签页和计数。采集完整仍可能存在布局问题。用 `source` 和[示例查询](GAME_SOURCE.md#有界候选工具与接续)在授权源码上查一次，检查终端只列前五个相对位置，再用 `--out` 保留明细比对。遇到退出码 2，先查缺失或截断原因。
+
+### 4. 真实游戏和 Android 分开验收
+
+1. **Windows 真实游戏副本**。另起隔离 Chrome，记录实际加载的游戏、Mod 版本和制品身份。选择无消费、可撤回的菜单操作，核对无遮挡时只发生一次预期变化。在测试副本用遮罩挡住同一控件，确认普通点击被拒绝、计数不变且后续步骤停止。检查悬停后替换节点、刷新后旧绑定失效。重新确认精确页面和 URL 后才[重新绑定](PC_RUNTIME.md#启动与资源)。页面未确认时不点。不要把仅收到点击事件写成业务通过。
+2. **Android 接线**。仅使用获准、可恢复且可调试的测试安装。按[设备说明](DIAGNOSTICS.md#快速入口)核对 `doctor`、当前 Android 用户、设备、包、前台进程、WebView socket 与页面 ID。多目标时不按标题猜。先用 `hitboxes` 和 `cascade` 复核同一控件，再分开记录 WebView 的 CDP 鼠标和人工触摸行为。检查重载或进程重建后旧目标停止，未确认的操作不重放。浏览器鼠标结果不能代替真实触摸。
+3. **Android 九宫格**。保留步骤 3 的独立 Chrome 供本机拼图。下面三项由现场确认后赋值，多 socket 时明确追加 `--webview-socket`。确认独占模拟、无已有覆盖。若设备不支持模拟，记录失败阶段和清理结果，不用 PC 图替代。
+
+```powershell
+if (-not $Serial -or -not $Package -or -not $PageId) { throw '先核实设备、应用和页面' }
+$AndroidArgs = @('--target', "android:$Serial/$Package", '--target-id', $PageId)
+# 多个 socket 时，确认唯一名称后再启用下一行
+# $AndroidArgs += @('--webview-socket', $VerifiedSocket)
+Invoke-GoldHandoffCommand node $Cli audit --mode contact-sheet @AndroidArgs --test-environment yes --exclusive-metrics yes --renderer "chrome:$HostJson" --out (Join-Path $Run 'android-grid')
+```
+
+4. **收尾**。检查 Android 原视口、字号、转发列表和临时页面。只清理本次拥有的资源。用 Ctrl+C 停止自己启动的 Chrome 服务，核对退出结果。原有 GER 数据库和未决记录不要清空、迁移或结算。实测只用可恢复副本，不使用日常浏览器或正式存档。
+
+### 5. 回传结果
+
+按 Windows CLI、独立包、真实游戏、Android WebView、人工触摸分别记录 `$Tip`、实际工具和系统版本、输入身份、观察结果、失败或跳过原因、清理情况及剩余限制。明确列出尚未验证的项目。只提交脱敏结论。原图、设备序列号、个人路径、Profile、存档、数据库、回执原件和游戏资源留在本机。若需要修复，在测试分支复现并复验受影响路径。合入和发布另行决定。
+
+---
+
+<details>
+<summary>8.1.0 研发与 Windows M6 历史记录（按需展开）</summary>
+
+## 8.1.0 历史研发接续
 
 **Windows 已走通 [M6 联合验收](#windows-m6)。** 中性工程、真实游戏起始页和平板的结果分开记录。原验收条件与裁剪前对照仍在本页。交接时先核对当前分支提交和工作区，再按尚未覆盖的实际场景接续。旧 M7–M11 只用于追溯早期实验。
 
@@ -191,3 +340,5 @@ if ($LASTEXITCODE -ne 0) { throw '运行回归' }
 - 原记录在 `757c9d6` 上使用 macOS ARM64、Node 26.13.0、独立 Chrome 158、临时 SQLite 与中性故事。Node 733 通过、0 失败、1 项 Windows 独占文件测试跳过。Python 10 通过。构建测试 5 通过、1 项 Windows 共享锁跳过。该数字不代表新范围通过。
 - 旧验证曾在并发 3 时遇到 Chrome 未按时就绪，原因未确认。遇到同类问题保留对应实例的启动阶段证据，不切换到日常 Profile。后续并发 2 通过只能说明该次结果。
 - 原交接时 Mac 核对了分支、源码和交接内容，并用隔离 Chrome、合成数据和 CLI 检查了上文的上下文开销。未改产品代码，未重跑整套回归，未开展本轮 Windows、真实游戏或设备验收。
+
+</details>
