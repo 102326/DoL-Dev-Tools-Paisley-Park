@@ -1,5 +1,6 @@
 import state = require('./state-diff.cjs');
 import pages = require('./bound-page.cjs');
+import stepDiff = require('./step-diff.cjs');
 import local = require('./local-evidence.cjs');
 import type actionTypes from './action.cjs';
 import type executionTypes from './execution-context.cjs';
@@ -13,7 +14,7 @@ declare namespace journeyAPI {
  type Step=Wait|Checkpoint|actionTypes.Action;
  interface Plan {schemaVersion:1;name?:unknown;scope?:string;timeoutMs:number;steps:Step[]}
  interface Loaded {plan:unknown;sha256:string}
- interface Options extends actionTypes.Options {stateSelection?:state.Selection;out?:string;plan?:boolean;testEnvironment?:boolean}
+ interface Options extends actionTypes.Options {stateSelection?:state.Selection;out?:string;plan?:boolean;testEnvironment?:boolean;observeWebSteps?:boolean}
  interface Artifact {filename:string;sha256:string;[key:string]:unknown}
  interface Entry {index?:number;type:string;status:'failed'|'completed'|'planned';captureStart?:string;captureEnd?:string;durationMs?:number;artifacts?:Artifact[];outcome?:string;reason?:string;errorContent?:string;diagnostic?:ReturnType<typeof diagnostics.describe>;[key:string]:unknown}
  interface Report {schemaVersion:number;incidentId:string;toolVersion:unknown;source:string;planSha256:string;captureStart:string;captureEnd?:string;timeoutMs:number;status:'failed'|'partial'|'planned'|'complete';steps:Entry[];cleanup:executionTypes.CleanupResult[];privacy:{inputContent:string;screenshotsRequireManualReview:true};remoteCancellationGuaranteed:false;device?:unknown;app?:unknown;[key:string]:unknown}
@@ -180,20 +181,37 @@ async function run(options:journeyAPI.Options, loaded:journeyAPI.Loaded, overrid
             return state.capture(client,pages.documentHash(ctx),options.stateSelection!);
           }
           const baseline=options.stateSelection?await observeState():null;
-          if(options.host==='chrome'||baseline){entry.outcome='unknown; side effect may have occurred';checkpoint()}
-          await (overrides.executeAction||action.execute)(ctx,step);
+          const web = options.observeWebSteps && step.type.startsWith('web-') ? await ctx.ensureWebview() : null;
+          const sample = web && ctx.capture ? await stepDiff.before(web, ctx.capture, pages.documentHash(ctx)) : null;
+          try {
+            if (options.host === 'chrome' || baseline || sample) {
+              entry.outcome = 'unknown; side effect may have occurred';
+              checkpoint();
+            }
+            await (overrides.executeAction || action.execute)(ctx, step);
+            if (web && sample && ctx.capture) {
+              entry.outcome = 'dispatch acknowledged; observations pending';
+              checkpoint();
+              const file = 'step-' + index + '-diff.json';
+              const data = await stepDiff.after(web, ctx.capture, sample, file);
+              entry.artifacts = [local.save(path.join(output, file), data.detail)];
+              entry.diff = data.summary;
+            }
+          } finally {
+            if (web && sample) await stepDiff.release(web, sample);
+          }
           if(baseline){
             entry.outcome='dispatch acknowledged; state verification pending';checkpoint();
             const delta=state.compare(baseline,await observeState());
             const filename='step-'+index+'-state-diff.json';
             entry.stateDiff=state.summary(delta,filename);
-            entry.artifacts=[local.save(path.join(output,filename),delta)];
+            (entry.artifacts ??= []).push(local.save(path.join(output,filename),delta));
             if(!delta.complete){
               entry.outcome='dispatch acknowledged; state coverage partial';
               throw local.fail('STATE_INCOMPLETE');
             }
           }
-          if(options.host==='chrome'||baseline)delete entry.outcome;
+          if(options.host==='chrome'||baseline||sample)delete entry.outcome;
         }
         assertActive();entry.status='completed';
       } catch(error) {
@@ -202,7 +220,7 @@ async function run(options:journeyAPI.Options, loaded:journeyAPI.Loaded, overrid
         const detail = require('./diagnostics.cjs').describe(error);
         if (detail) entry.diagnostic = detail;
         if(options.host==='chrome' && !ctx.actionDispatched)delete entry.outcome;
-        if(options.stateSelection&&entry.outcome?.startsWith('dispatch acknowledged'))entry.outcome='dispatch acknowledged; inspect incomplete state evidence';
+        if(entry.outcome?.startsWith('dispatch acknowledged'))entry.outcome='dispatch acknowledged; inspect incomplete observation evidence';
         else if((error as ErrorView|null|undefined)?.notDispatched === true)entry.outcome='not dispatched; guard rejection acknowledged';
         else if(ctx.actionDispatched)entry.outcome='unknown; side effect may have occurred';
         throw error;

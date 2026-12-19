@@ -1,4 +1,4 @@
-// Generated from game-dol-provider.cts by TypeScript 6.0.2; source-lf-sha256=d05f1b0ea95b399d8a9994922c0c66b992134a8d13b84e6267f878fa97f23c15
+// Generated from game-dol-provider.cts by TypeScript 6.0.2; source-lf-sha256=43d042773610a08476ad5ba1ad41c17e927925b0596e456cfe47d1023b5f529b
 "use strict";
 // Concrete DoL site provider: SugarCube/Mod observations and guarded execution.
 // Version and DOM details stay here or in its domain/native contracts.
@@ -13,19 +13,21 @@ const { version } = require('../../package.json');
 const rootSelector = '#passages > .passage';
 // Reviewed DoL reader: original SugarCube state, never a UI/Adapter inventory.
 const { reader, gameplayReader, controlReader } = require('./browser/game-dol-provider.cjs');
-const expression = () => `(${reader.toString()})()`;
+const expression = (controls = false) => controls
+    ? `({ ...(${reader.toString()})(), controls: (${gameplayReader.toString()})(undefined, true, true) })`
+    : `(${reader.toString()})()`;
 // Explicit local gameplay view. Labels are private decision inputs, not Generic Evidence.
 function project(raw) {
     const value = raw;
-    if (!value || !['Bedroom', 'Wardrobe', 'unknown'].includes(value.passage) || typeof value.matches !== 'boolean' ||
+    if (!value || !['present', 'unknown'].includes(value.passage) || typeof value.matches !== 'boolean' ||
         typeof value.blocked !== 'boolean' ||
-        !['home', 'school', 'town', 'unknown'].includes(value.location) ||
+        !['present', 'unknown'].includes(value.location) ||
         value.turns !== null && !Number.isSafeInteger(value.turns) || value.time !== null && !Number.isFinite(value.time))
         throw Error('Invalid semantic observation');
     return { source: 'original SugarCube state and passage DOM', passage: value.passage, location: value.location,
         domAgrees: value.matches, blockingSurface: value.blocked,
         originalStateReadable: value.turns !== null && value.time !== null,
-        availableActions: [] };
+        ...(value.controls ? { controls: value.controls } : {}), availableActions: [] };
 }
 function validateTarget(options) {
     if (options.host === 'chrome') {
@@ -299,7 +301,7 @@ async function observe(options, overrides = {}) {
                 blockingSurface: scene.surface !== 'passage', originalStateReadable: scene.stateReadable, availableActions: [] };
         }
         else
-            report.observation = project(await client.evaluate(expression()));
+            report.observation = project(await client.evaluate(expression(options.inspectControls === true)));
         if (overrides.probeGoal)
             report.goalProof = await overrides.probeGoal(client);
         if (overrides.probeOutcome)

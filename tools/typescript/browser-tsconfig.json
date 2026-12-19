@@ -39,6 +39,7 @@
     "../../probes/typescript/style-preview.cts",
     "../../probes/typescript/watch.cts",
     "../../probes/typescript/state-tree.cts",
+    "../../probes/typescript/fixture.cts",
     "../../probes/typescript/patch-audit.cts",
     "../../probes/typescript/canvas-audit.cts"
   ]

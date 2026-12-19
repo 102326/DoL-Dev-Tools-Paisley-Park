@@ -1,4 +1,4 @@
-// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=a46b42ebd21b08acd3e25bb56895303611031809f378e9b26976555d7a2055d7
+// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=98b52714db278b9bd923844a98ef1bc6ebad9aac4cf7f72100232f1afe24d1eb
 "use strict";
 const cli_common_cjs_1 = require("./lib/cli-common.cjs");
 const cli_help_cjs_1 = require("./lib/cli-help.cjs");
@@ -31,6 +31,9 @@ async function main(args = process.argv.slice(2)) {
     const sub = ['host', 'play', 'star', 'evidence'].includes(command) && args.length && !args[0].startsWith('-')
         ? args.shift()
         : undefined;
+    if (command === 'play' && sub === 'fixture' && args.length === 2 &&
+        ['save', 'load'].includes(args[0]) && args[1] === '--help')
+        args.shift();
     if (args.length === 1 && args[0] === '--help') {
         const body = cli_help_cjs_1.usage[command];
         const text = sub ? (0, cli_help_cjs_1.focusedHelp)(command, body, sub) : body;

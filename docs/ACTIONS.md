@@ -4,6 +4,8 @@
 
 ## 使用
 
+8.2 开发版在 Web 动作前后对照焦点、场景和报错。终端的焦点摘要只显示标签和节点变化，具体 ID 留在本地。Chrome 单步看 `diff.json`，Journey 和 Android Web 步骤看 `step-N-diff.json`。检查 `focus.before`、`focus.after` 和 `previousDetached`，可以区分焦点退回页面、控件被换掉、同一控件保持焦点。只观察动作窗口，异步结果要另行核对。选定变量可加 [`--state-diff yes`](STATE_DIFF.md)。多轮对照见[同起点试玩](REPLAY.md)。
+
 ```powershell
 node scripts/dol-dev.cjs play journey --file docs/journey.example.json --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/plan-001 --plan
 node scripts/dol-dev.cjs play journey --file docs/journey.example.json --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/journey-001 --test-environment yes

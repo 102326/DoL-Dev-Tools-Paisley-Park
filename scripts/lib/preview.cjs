@@ -1,4 +1,4 @@
-// Generated from preview.cts by TypeScript 6.0.2; source-lf-sha256=cb0dd7fc27d5135887a8f0ba5779e07bf80ef7bb9c44091ecf310a1fa0618fd1
+// Generated from preview.cts by TypeScript 6.0.2; source-lf-sha256=06d8fd0f880e9fee4731eae2e1e5ca7def5441626099d55b9e05c89e8cab8025
 "use strict";
 const path = require("node:path");
 const promises_1 = require("node:timers/promises");
@@ -98,9 +98,10 @@ function material(o) {
         throw fail('PATCH_INPUT');
     return { css, image, assetHash };
 }
-function comparison(dir, a, b) {
+function comparison(dir, a, b, replay = false) {
     if (a.width !== b.width || a.height !== b.height)
         throw fail('PATCH_VIEWPORT_CHANGED');
+    const [title, left, right] = replay ? ['同起点试玩', '路线 A', '路线 B'] : ['样式对比', '修改前', '修改后'];
     function data(shot) {
         const bytes = local.read(path.join(dir, shot.filename), 8 * 1024 * 1024, 'SCREENSHOT_INVALID');
         if (local.sha(bytes) !== shot.sha256)
@@ -170,19 +171,19 @@ function comparison(dir, a, b) {
 </style>
 <main>
   <header>
-    <h1>样式对比</h1>
+    <h1>${title}</h1>
     <small>Gold Experience &nbsp; · &nbsp; ${a.width} × ${a.height} px &nbsp; · &nbsp; <output>50%</output></small>
   </header>
   <figure>
-    <img alt="修改前" src="data:image/png;base64,${data(a)}">
-    <img id="after" alt="修改后" src="data:image/png;base64,${data(b)}">
+    <img alt="${left}" src="data:image/png;base64,${data(a)}">
+    <img id="after" alt="${right}" src="data:image/png;base64,${data(b)}">
     <div class="divider"></div>
     <input aria-label="分界位置" type="range" min="0" max="100" value="50">
   </figure>
   <footer>
-    <button data-at="100">修改前</button>
+    <button data-at="100">${left}</button>
     <span>拖动分界线或使用左右方向键</span>
-    <button data-at="0">修改后</button>
+    <button data-at="0">${right}</button>
   </footer>
 </main>
 <script>
@@ -491,5 +492,5 @@ async function run(o, progress = () => { }) {
         }
     });
 }
-const preview = { run, change };
+const preview = { run, change, comparison };
 module.exports = preview;

@@ -1,0 +1,168 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { browser, options, json, run } = require('./owned-chrome.cjs');
+
+// Real isolated Chrome, simulated native save API. The old scene stays
+// visible after deserialize returns. Storage survives passage replacement.
+const html = `<!doctype html><meta charset="utf-8">
+<div id="passages"><div class="passage" data-passage="Cafe">Starting</div></div>
+<script>
+window.StartConfig = { version: 'fixture-1' };
+const State = { passage:'Cafe', turns:1, variables:{
+  timeStamp:21, location:'cafe', money:10, ratio:1, flag:true, choice:'private-initial'
+}};
+let exports = 0, loads = 0;
+window.SugarCube = {
+  State, version:'test-1', Story:{ id:'cafe', domId:'cafe', ifId:'cafe-1' },
+  Config:{ saves:{ id:'cafe', isAllowed:()=>true } }, Engine:{ isIdle:()=>true },
+  Save:{
+    serialize(metadata) {
+      exports++;
+      return btoa(JSON.stringify({metadata,values:State.variables}));
+    },
+    deserialize(data) {
+      loads++;
+      const {metadata,values} = JSON.parse(atob(data));
+      setTimeout(() => {
+        State.variables = { ...values, saveDetails:{ loadTime:new Date() } };
+        State.passage = 'Cafe';
+        const root = document.createElement('div');
+        root.className = 'passage';
+        root.dataset.passage = State.passage;
+        root.innerHTML = '<span class="macro-link">private-link</span> <button id="serve">Serve</button>';
+        document.querySelector('#passages').replaceChildren(root);
+        root.querySelector('button').onclick = () => {
+          localStorage.visits = String(Number(localStorage.visits || 0) + 1);
+          const v = State.variables;
+          v.money += 3;
+          v.choice = 'private-new';
+          root.textContent = 'Finished';
+          if(window.branchB) {
+            v.ratio = NaN;
+            v.flag = undefined;
+            root.innerHTML += '<em class="error">private-error</em>';
+            console.error('private-error');
+          }
+        };
+      }, 55);
+      return metadata;
+    },
+  },
+};
+</script>`;
+
+const save = ['play', 'fixture', 'save', '--name', 'cafe', '--paths', '$ratio,$flag,$choice'];
+const load = ['play', 'fixture', 'load', '--name', 'cafe'];
+const finish = (name) => ['play', 'observe', '--run', name, '--screenshot', 'yes'];
+const compare = ['play', 'compare', '--before', 'A', '--after', 'B'];
+
+test('same start, two bound documents, independent deltas, action + Journey and offline slider', options, async t => {
+  const a = await browser(t, html);
+  const b = await browser(t, html);
+  const cli = (args, status) => run(args, status, a.dir);
+  const saved = JSON.parse(cli([...save, ...a.isolated]).stdout);
+  assert.equal(saved.verified, 6);
+  assert.equal(saved.externalRollback, false);
+  assert.match(cli([...save, ...a.isolated], 1).stderr, /OUTPUT_EXISTS/);
+  assert.equal(await a.evaluate('exports'), 1);
+  await b.evaluate('window.branchB = true');
+
+  for (const [name, site] of [['A', a], ['B', b]]) {
+    const { fixture, frames, quietMs } = JSON.parse(cli([...load, ...site.isolated, '--out', name]).stdout);
+    assert.equal(fixture, saved.fixture);
+    assert.ok(frames >= 3 && quietMs >= 400);
+    assert.equal(await site.evaluate('loads'), 1);
+
+    const quick = cli(['play', 'observe', ...site.target]).stdout;
+    assert.equal(JSON.parse(quick).controls.visible, 2);
+    assert.doesNotMatch(quick, /private-|Serve/);
+    const detail = cli(['play', 'observe', ...site.target, '--gameplay', 'yes',
+      '--format', 'text', '--out', name + '/controls']).stdout;
+    assert.match(detail, /private-link\s+#passages\s+self/);
+    assert.equal(json(a.file(name, 'controls', 'semantic.json')).gameplay.choices[0].observationOnly, true);
+    assert.equal(await site.evaluate('exports + loads'), name === 'A' ? 2 : 1);
+
+    const steps = ['web-focus', 'web-click'].map(type => ({ type, selector:'#serve' }));
+    const common = [...site.isolated, '--state-diff', 'yes', '--paths', '$money,$ratio,$flag'];
+    if (name === 'A') {
+      for (const [i, step] of steps.entries()) {
+        const file = 'action-' + i + '.json';
+        a.write(file, step);
+        cli(['play', 'action', ...common, '--file', file, '--out', name + '/step-' + i]);
+      }
+      assert.match(cli([...finish(name), ...b.target], 1).stderr, /PLAY_RUN_CHANGED/);
+      assert.equal(fs.existsSync(a.file(name, 'end.png')), false);
+    } else {
+      cli(['play', 'journey', ...common, '--file', a.write('journey.json', { schemaVersion:1, steps }),
+        '--out', 'B/step-1']);
+    }
+    cli([...finish(name), ...site.target]);
+    assert.match(cli([...finish(name), ...site.target], 1).stderr, /OUTPUT_EXISTS/);
+    assert.equal(await site.evaluate('localStorage.visits'), '1');
+  }
+
+  const output = cli([...compare, '--out', 'report']).stdout;
+  assert.match(output, /\$money\s+10 → 13 \(\+3\)/);
+  assert.match(output, /焦点退回 body 1/);
+  assert.doesNotMatch(output, /private-/);
+  const report = json(a.file('report', 'comparison.json'));
+  assert.equal(report.fixture, saved.fixture);
+  assert.notEqual(report.a.delta.documentHash, report.b.delta.documentHash);
+  assert.equal(report.a.steps.observed, 2);
+  assert.equal(report.b.steps.observed, 2);
+  assert.equal(report.a.steps.counts.macroErrors, 0);
+  assert.equal(report.b.steps.counts.macroErrors, 1);
+  assert.equal(report.b.steps.counts.consoleErrors, 1);
+  assert.equal(report.b.steps.counts.newErrorSites, 1);
+  assert.equal(report.b.delta.becameUndefined, 1);
+  assert.equal(report.b.delta.nonFinite, 1);
+  assert.deepEqual(report.endpoints.different.sort(), ['$flag', '$ratio']);
+  assert.equal(report.visual, 'compare.html');
+  const page = fs.readFileSync(a.file('report', 'compare.html'), 'utf8');
+  assert.doesNotMatch(page, /private-|https?:\/\//);
+  const viewer = await browser(t, page);
+  assert.equal(await viewer.evaluate('document.images.length===2 && [...document.images].every(i=>i.naturalWidth>0)'), true);
+  assert.equal(await viewer.evaluate("document.querySelector('button').click(),document.querySelector('output').textContent"), '100%');
+
+  assert.match(cli(['play', 'compare', '--before', 'A', '--after', 'A'], 1).stderr, /PLAY_RUN_MISMATCH/);
+  // Even intact action evidence cannot be borrowed from another document.
+  fs.cpSync(a.file('A', 'step-0'), a.file('B', 'step-other'), { recursive:true });
+  assert.match(cli(compare, 1).stderr, /PLAY_STEP_INVALID/);
+});
+
+test('reload within a document invalidates the old run, native restore leaves external writes intact', options, async t => {
+  const f = await browser(t, html);
+  const cli = (args, status) => run(args, status, f.dir);
+  cli([...save, ...f.isolated]);
+  cli([...load, ...f.isolated, '--out', 'old']);
+  cli(['play', 'action', ...f.isolated, '--file', f.write('serve.json', {type:'web-click',selector:'#serve'}),
+    '--out', 'old/step-1']);
+  assert.equal(await f.evaluate('SugarCube.State.variables.money'), 13);
+  cli([...load, ...f.isolated, '--out', 'again']);
+  assert.deepEqual(await f.evaluate('[SugarCube.State.variables.money,localStorage.visits,loads]'), [10, '1', 2]);
+  assert.match(cli([...finish('old'), ...f.target], 1).stderr, /PLAY_RUN_CHANGED/);
+  assert.equal(fs.existsSync(f.file('old', 'end.json')), false);
+  cli(['play', 'observe', ...f.target, '--run', 'again']);
+  assert.match(cli(['play', 'compare', '--before', 'old', '--after', 'again'], 1).stderr, /PLAY_RUN_INVALID/);
+
+  cli([...load, ...f.isolated, '--out', 'manual']);
+  cli(['play', 'observe', ...f.target, '--run', 'manual']);
+  const manual = JSON.parse(cli(['play', 'compare', '--before', 'again', '--after', 'manual', '--format', 'json']).stdout);
+  assert.equal(manual.a.steps.counts, null);
+  assert.equal(manual.b.steps.observed, 0);
+  assert.equal(manual.visual, 'no-screenshot-pair');
+  assert.deepEqual(manual.endpoints.different, []);
+
+  cli([...save, ...f.isolated].map(arg => arg === 'cafe' ? 'other' : arg));
+  cli([...load, ...f.isolated, '--out', 'different'].map(arg => arg === 'cafe' ? 'other' : arg));
+  cli(['play', 'observe', ...f.target, '--run', 'different']);
+  assert.match(cli(['play', 'compare', '--before', 'again', '--after', 'different'], 1).stderr, /PLAY_RUN_MISMATCH/);
+
+  await f.evaluate("StartConfig.version = 'unrelated'");
+  assert.match(cli([...load, ...f.isolated], 1).stderr, /FIXTURE_INCOMPATIBLE/);
+  fs.appendFileSync(f.file('artifacts', 'fixtures', 'cafe', 'save.dat'), 'AB');
+  assert.match(cli([...load, ...f.isolated], 1).stderr, /FIXTURE_INVALID/);
+  assert.equal(await f.evaluate('loads'), 4);
+});

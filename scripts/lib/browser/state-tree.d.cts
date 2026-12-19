@@ -1,4 +1,4 @@
-// Generated from state-tree.cts by TypeScript 6.0.2; source-lf-sha256=fbf6332cfe3ce181a38c9ff2ef992cb72b0e42bb7343aaf010aeef82b5719434
+// Generated from state-tree.cts by TypeScript 6.0.2; source-lf-sha256=feeb3ebb716b0fa8a7480c19247528916415d02708e6205f00e2632c53f56de9
 declare namespace stateTree {
     interface Selection {
         paths: string[];

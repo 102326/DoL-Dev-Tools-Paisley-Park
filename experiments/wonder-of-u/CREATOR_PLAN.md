@@ -32,7 +32,7 @@ Alpha.5 暂停功能扩展。下面的阶段表保留当时的研究目标。本
 | C Mod 开发 | 最高 | 沿用成熟工程或模板，从实际作品需要选择剧情、机制、UI 或兼容补丁入口。尽早在合适环境中试玩，再交付可安装的包。 |
 | D 长期接续 | 高 | 用项目 Markdown 留下创作决定，用 Git 和[研发回执](../../docs/DEV_RECEIPT.md)追踪源码、制品、实载与行为。由 Agent 准备接手材料。 |
 | E 专业工具 | 高 | 收口 [#1 证据对比](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/issues/1)、[#2 安装诊断](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/issues/2)、[#3 新人入口](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/issues/3)、[#4 命令帮助](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/issues/4)、[#5 研发交接](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/issues/5)。 |
-| F 运行环境与项目接入 | 按需 | 复用 Android、ADB、CDP、PC Chrome、Debug、GER、Evidence、Workshop、Source Link 和 Component Lab。保留独立 Kotlin 测试壳。优先与 Sticky Fingers 协作，通用诊断保持独立。 |
+| F 运行环境与项目接入 | 按需 | 复用 Android、ADB、CDP、PC Chrome、Debug、GER、Evidence、Workshop、Source Link 和 Component Lab。保留独立 Kotlin 测试壳。按实际问题与 UI-next、ModHub、The Hand 协作，通用诊断保持独立。 |
 
 知识库保存跨项目经验和来源，Skill 指导何时查阅，工具负责执行和验证。具体作品的设计决定留在作品工程里。公共工具在没有私人知识库或特定 Mod 时也应可用。
 

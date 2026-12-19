@@ -1,4 +1,4 @@
-// Generated from game-dol-provider.cts by TypeScript 6.0.2; source-lf-sha256=cd2ba3292bd5563e936b3f5a22b3e9c615c273527e05024483cd03610584d4cd
+// Generated from game-dol-provider.cts by TypeScript 6.0.2; source-lf-sha256=197620ce60004f2a4116ede631ea200982514bb9cb0b3c0ec35e1c6b703bd5f6
 interface ControlView {
     safe?: unknown;
     requiresQuote?: unknown;
@@ -7,20 +7,24 @@ interface ControlView {
     actionable?: unknown;
 }
 declare function reader(): {
-    passage: unknown;
+    passage: string;
     matches: boolean;
     blocked: boolean;
     turns: unknown;
     time: unknown;
-    location: unknown;
+    location: string;
 };
-declare function gameplayReader(controlProbe?: ((node: unknown) => ControlView), inspectControls?: boolean): {
-    source: string;
-    passage: string | null;
-    location: string | null;
-    domAgrees: boolean;
-    turns: {} | null;
-    time: {} | null;
+declare function gameplayReader(controlProbe?: ((node: unknown) => ControlView), inspectControls?: boolean, summaryOnly?: boolean): {
+    visible: number;
+    hits: {
+        self: number;
+        descendant: number;
+        blocked: number;
+        'outside-viewport': number;
+        'no-hit': number;
+    };
+    truncated: boolean;
+} | {
     surface: string;
     narrative: string;
     narrativeTruncated: boolean;
@@ -30,6 +34,23 @@ declare function gameplayReader(controlProbe?: ((node: unknown) => ControlView),
     scannedControls: number;
     stateReadable: boolean;
     privacy: string;
+    controls?: {
+        visible: number;
+        hits: {
+            self: number;
+            descendant: number;
+            blocked: number;
+            'outside-viewport': number;
+            'no-hit': number;
+        };
+        truncated: boolean;
+    } | undefined;
+    source: string;
+    passage: string | null;
+    location: string | null;
+    domAgrees: boolean;
+    turns: {} | null;
+    time: {} | null;
 };
 declare function controlReader(rawNode: unknown): {
     passage: string | null;

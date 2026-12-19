@@ -4,8 +4,9 @@ interface ControlView {safe?:unknown;requiresQuote?:unknown;reason?:unknown;scro
 function reader() {
   const state = (window as unknown as GameWindow).SugarCube?.State;
   const roots = document.querySelectorAll('#passages > .passage');
-  const known = ['Bedroom', 'Wardrobe'];
-  const passage = known.includes(state?.passage as string) ? state!.passage : 'unknown';
+  // Public observations expose presence only. Actual names belong to the
+  // explicit gameplay view, including rooms added by community mods.
+  const passage = typeof state?.passage === 'string' && state.passage ? 'present' : 'unknown';
   const matches = roots.length === 1 && roots[0].getAttribute('data-passage') === state?.passage;
   const blocked = document.documentElement.classList.contains('ui-open') ||
     [...document.querySelectorAll('.dgu-surface, [aria-modal="true"]')].some(n => {
@@ -15,9 +16,9 @@ function reader() {
   const turns = Number.isSafeInteger(state?.turns) ? state!.turns : null;
   const time = Number.isFinite(state?.variables?.timeStamp) ? state!.variables!.timeStamp : null;
   return { passage, matches, blocked, turns, time,
-    location: ['home', 'school', 'town'].includes(state?.variables?.location as string) ? state!.variables!.location : 'unknown' };
+    location: typeof state?.variables?.location === 'string' && state.variables.location ? 'present' : 'unknown' };
 }
-function gameplayReader(controlProbe?:((node:unknown)=>ControlView), inspectControls=false) {
+function gameplayReader(controlProbe?:((node:unknown)=>ControlView), inspectControls=false, summaryOnly=false) {
   const state = (window as unknown as GameWindow).SugarCube?.State, roots = document.querySelectorAll('#passages > .passage');
   const bounded = (value:unknown) => typeof value === 'string' && value.length <= 128 && !/[\u0000-\u001f]/.test(value) ? value : null;
   const passage = bounded(state?.passage), location = bounded(state?.variables?.location);
@@ -30,15 +31,16 @@ function gameplayReader(controlProbe?:((node:unknown)=>ControlView), inspectCont
   const scope = dialog || (surfaces.length === 1 ? surfaces[0] : roots[0]);
   // Only the standalone Debug view widens discovery. Never change a GER Decision's inputs.
   const standard='a.link-internal, button, [role="button"], label:has(> input.macro-radiobutton[type="radio"])';
-  const discover=standard+(inspectControls?', a.macro-link, a:not([href])':'');
+  const discover=standard+(inspectControls?', .link-internal, .macro-link, a:not([href])':'');
   const nodes=scope?scope.querySelectorAll(discover):[];
   const rail=inspectControls && !dialog && !surfaces.length && roots.length===1 ? document.querySelector('#ui-bar') : null;
   const side=rail && !scope?.contains(rail) ? rail.querySelectorAll(discover) : [];
   const total=nodes.length+side.length;
   const choices:Record<string,unknown>[] = [];
+  const hits = { self: 0, descendant: 0, blocked: 0, 'outside-viewport': 0, 'no-hit': 0 };
   // Explicit private Gameplay context, excluding forms/save lists and never input values.
   let narrative='',narrativeTruncated=false;
-  if(scope&&document.createTreeWalker){
+  if(!summaryOnly&&scope&&document.createTreeWalker){
     const walker=document.createTreeWalker(scope,4);let n,scannedText=0,visibleText=0;
     while((n=walker.nextNode())){
       // SugarCube emits hundreds of whitespace nodes while evaluating widgets.
@@ -70,7 +72,7 @@ function gameplayReader(controlProbe?:((node:unknown)=>ControlView), inspectCont
     return dialog?'#ui-dialog-body':surfaces.length?'overlay':'#passages';
   }
   // Describe only the element at the centre. Never include its text or input value.
-  function center(node:Element,hit:Element|null,inside:boolean){
+  function center(node:Element,hit:Element|null,inside:boolean): {status: keyof typeof hits; by?: string} {
     if(!inside)return {status:'outside-viewport'};
     if(!hit)return {status:'no-hit'};
     if(hit===node||node.contains(hit))return {status:hit===node?'self':'descendant'};
@@ -99,10 +101,16 @@ function gameplayReader(controlProbe?:((node:unknown)=>ControlView), inspectCont
     const x = r.left + r.width / 2, y = r.top + r.height / 2;
     const inside=x >= 0 && y >= 0 && x < innerWidth && y < innerHeight;
     const hit = inside ? document.elementFromPoint(x, y) : null;
+    const centerHit = inspectControls ? center(node, hit, inside) : null;
+    if (centerHit) hits[centerHit.status]++;
+    if (summaryOnly) {
+      choices.push({});
+      continue;
+    }
     const rawLabel = node.getAttribute('aria-label') || node.textContent || '';
     const control=observationOnly?{safe:false,reason:'observation-only',actionable:false}:controlProbe?.(node);
     choices.push({ index: i, selector:selectorFor(node),safe:control?.safe===true,requiresQuote:control?.requiresQuote===true,riskReason:control?.reason??null,tag: node.tagName.toLowerCase(), label: rawLabel.trim().slice(0, 160), labelTruncated: rawLabel.trim().length > 160,
-      ...(inspectControls?{region:region(node,sidebar),centerHit:center(node,hit,inside),observationOnly,inert}:{}),
+      ...(inspectControls?{region:region(node,sidebar),centerHit,observationOnly,inert}:{}),
       destination: bounded(node.getAttribute('data-passage')),
       linkDestinationKind: node.getAttribute('href') ? node.getAttribute('href')!.startsWith('#') ? 'fragment' : 'requires-review' : 'not-present',
       credentialForm: !!node.closest('form')?.querySelector('input[type="password"]'),
@@ -111,7 +119,10 @@ function gameplayReader(controlProbe?:((node:unknown)=>ControlView), inspectCont
         r.width > 0 && r.height > 0 && style.display !== 'none' && style.visibility === 'visible' && style.opacity !== '0' &&
         style.pointerEvents !== 'none' && !!hit && (hit === node || node.contains(hit)) });
   }
+  const controls = { visible: choices.length, hits, truncated: scanned < total };
+  if (summaryOnly) return controls;
   return { source: 'original game state and current visible control metadata; choices require Agent interpretation', passage, location, domAgrees, turns:state?.turns??null,time:state?.variables?.timeStamp??null,
+    ...(inspectControls ? { controls } : {}),
     surface: dialog ? 'sugarcube-dialog' : surfaces.length === 1 ? 'overlay' : surfaces.length > 1 ? 'ambiguous-overlays' : 'passage',
     narrative,narrativeTruncated,choices, choicesTruncated: scanned < total, candidateControls: total, scannedControls: scanned,
     stateReadable: Number.isSafeInteger(state?.turns) && Number.isFinite(state?.variables?.timeStamp),

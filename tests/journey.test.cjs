@@ -23,6 +23,70 @@ function adbFixture(){
 }
 const load=steps=>({plan:{schemaVersion:1,steps},sha256:'a'.repeat(64)});
 
+test('Android web-step adapter samples the original bound object and releases it after ACK, including on evidence failure', async t => {
+  const root = fixture(t);
+  for (const failure of [false, true]) {
+    const f = adbFixture(), out = path.join(root, failure ? 'interrupted' : 'observed');
+    const calls = [];
+    let emit;
+    const report = await journey.run({ ...options(out), observeWebSteps: true, targetId: 'page' },
+      load([{ type:'web-focus', selector:'#test' }]), {
+        adb: f.adb,
+        connect: async (_url, _timeout, onEvent, target) => {
+          assert.equal(target, 'page');
+          emit = onEvent;
+          return documentClient({
+            close() {},
+            async send(method, params) {
+              if (method === 'Runtime.evaluate') {
+                calls.push('before');
+                assert.equal(params.uniqueContextId, 'fixture-context');
+                return { result:{ type:'function', objectId:'original' } };
+              }
+              if (method === 'Runtime.callFunctionOn') {
+                calls.push('after');
+                assert.equal(params.objectId, 'original');
+                if (failure) throw Error('evidence channel unavailable');
+                return { result:{ value:{
+                  focus:{before:'button#old', after:'body', fellBackToBody:true, previousDetached:true},
+                  macroErrors:{added:0}, variables:{changed:1},
+                } } };
+              }
+              if (method === 'Runtime.releaseObject') {
+                assert.equal(params.objectId, 'original');
+                calls.push('release');
+              }
+              return {};
+            },
+          }, onEvent);
+        },
+        executeAction: async ctx => {
+          calls.push('dispatch');
+          ctx.markSideEffect();
+          emit('Runtime.consoleAPICalled', { type:'error', args:[{ value:'private-log' }] });
+        },
+      });
+    assert.deepEqual(calls, ['before', 'dispatch', 'after', 'release']);
+    const entry = report.steps[0];
+    if (failure) {
+      assert.notEqual(report.status, 'complete');
+      assert.match(entry.outcome, /acknowledged.*incomplete/);
+      assert.equal(entry.diff, undefined);
+    } else {
+      assert.equal(report.status, 'complete');
+      const signal = JSON.parse(fs.readFileSync(path.join(out, 'step-0-diff.json')));
+      assert.equal(signal.consoleErrors, 1);
+      assert.equal(signal.focus.before, 'button#old');
+      assert.equal(entry.diff.focus.before, 'button');
+      assert.match(signal.documentHash, /^[a-f\d]{64}$/);
+      assert.equal(entry.diff.focus.after, 'body');
+      assert.equal(entry.diff.focus.previousDetached, true);
+      assert.doesNotMatch(JSON.stringify(signal), /private-log/);
+    }
+    assert.ok(f.calls.some(a => a.join(' ') === 'forward --remove tcp:55555'));
+  }
+});
+
 test('Journey diagnostics are additive and do not change legacy timeout categories or Unknown',async t=>{
   const root=fixture(t);
   for(const [code,stage,reason,mark] of [

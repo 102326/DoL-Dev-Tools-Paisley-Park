@@ -1,4 +1,4 @@
-// Generated from cli-help.cts by TypeScript 6.0.2; source-lf-sha256=8d801473cfb4db5a4c185798b99450b9ae5a9a007948bcbc65b0fb780135fe82
+// Generated from cli-help.cts by TypeScript 6.0.2; source-lf-sha256=43b5b49e0b0a15c1263e3efc1978caad1711e1ee1e2c8aa7335c582312994d44
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.summary = exports.targetHelp = exports.usage = void 0;
@@ -79,13 +79,23 @@ exports.usage = {
     Open compare.html locally. Revert only removes the exact style in the same document.`,
     project: 'project live --help for build, preview and verification. project resume --receipt . [--format text] is read-only.',
     play: `play observe --target TARGET [--out NEW_DIR]
-    Add --gameplay yes or --shop yes with --out for private details.
+    Center hit counts only. Add --gameplay yes or --shop yes with --out for private details.
+    With --gameplay yes, --format text shows labels, regions and blockers locally.
+    Or use --run RUN_DIR [--screenshot yes] to record the endpoint of a loaded fixture once.
+  play fixture save|load --name NAME --target TARGET --test-environment yes
+    Save: optional --paths '$score,$inventory[0].name'. Load: optional --out NEW_RUN_DIR.
+    Local artifacts/fixtures, no player slot. Native hooks may write outside the snapshot.
+    Only authorized disposable copies. Android also needs --target-id ID --authorization-file SCOPE_JSON.
+  play compare --before RUN_A --after RUN_B [--out NEW_DIR] [--format text|json]
+    Same fixture, two independent runs. Use --out RUN_DIR/step-01 on each action or journey.
+    Close each run with play observe --run RUN_DIR. Two matching screenshots enable offline compare.html.
   play action | journey --file REVIEWED_JSON --target TARGET --out NEW_DIR --test-environment yes [--plan]
     web-click checks the center and sends CDP mouse input. web-activate calls DOM click even under a cover.
     Neither proves Android touch or a business result. Inspect the original receipt before any further input.
     Optional --state-diff yes [--paths '$money,$kit'] [--ignore '$clock'] [--show-strings yes]
     Net state changes for bound web actions. Review coverage in state-diff.json or step-N-state-diff.json.
-    Chrome single actions include diff.json. Optional --scope SELECTOR and --probe ABS_REVIEWED_JS.
+    Bound web actions include focus and error signals in diff.json or step-N-diff.json.
+    Chrome single actions accept optional --scope SELECTOR and --probe ABS_REVIEWED_JS.
     Android protected steps use --authorization-file SCOPE_JSON --store ORIGINAL_SQLITE. No automatic replay.
   play record --target TARGET --scope SELECTOR --milliseconds 1000 --out NEW_JSON
   play matrix --file REVIEWED_JSON --out NEW_DIR --test-environment yes [--plan]

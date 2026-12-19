@@ -2,7 +2,7 @@
 declare function patch(id: string, hash: string, mode: 'apply' | 'check' | 'revert', css?: string, image?: string, previous?: {
     id: string;
     styleHash: string;
-}): Promise<"removed" | "conflict" | "invalid" | "present">;
+}): Promise<"removed" | "present" | "conflict" | "invalid">;
 declare const preview: {
     patch: typeof patch;
 };

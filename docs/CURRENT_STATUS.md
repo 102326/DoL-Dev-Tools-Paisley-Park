@@ -1,5 +1,7 @@
 # Gold Experience 8.1.2 版本说明
 
+本页记录已发布版本。开发分支的[同起点试玩](REPLAY.md)使用内部版本号 `8.2.0-alpha.1`，尚未单独发布。
+
 [中文入口](../README.md) · [English](../README.en.md) · [安装与升级](SKILL_INSTALL.md) · [8.0 当时的验证记录](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/a016978f39a47d7c6bc11f6f70ab537c8cad9022/docs/CURRENT_STATUS.md)
 
 <a id="from-811"></a>

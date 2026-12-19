@@ -47,6 +47,27 @@ test('WeakSet is scoped to the recursion stack; cycles, accessors and non-plain 
   assert.ok(b.ignored>0);
   assert.throws(()=>state().compare(a,b),{code:'STATE_MISMATCH'});
 });
+test('explicit custom item paths read only own data and never invoke accessors', async () => {
+  const s = scene(`
+    let calls = 0;
+    class Item {
+      name = 'dress';
+      get inherited() { calls++; return 99; }
+    }
+    v.worn = { upper: new Item() };
+    Object.defineProperty(v.worn.upper, 'unsafe', { enumerable:true, get() { calls++; } });
+  `);
+  const pick = { paths: '$worn.upper.name' };
+  const before = await s.take(pick);
+  assert.equal(before.complete, true);
+  assert.ok(!JSON.stringify(before).includes('dress'));
+  s.evalHere('v.worn.upper.name = "shirt"');
+  assert.equal(state().compare(before, await s.take(pick)).changed, 1);
+  assert.equal((await s.take({paths:'$worn.upper'})).complete, false);
+  assert.equal((await s.take({paths:'$worn.upper.unsafe'})).complete, false);
+  assert.equal((await s.take({paths:'$worn.upper.inherited'})).complete, false);
+  assert.equal(s.evalHere('calls'), 0);
+});
 test('different documents, malformed or incomplete observations cannot claim absence',async()=>{
   const s=scene('v.x=4;v.part={n:2}');
   const a=await s.take();

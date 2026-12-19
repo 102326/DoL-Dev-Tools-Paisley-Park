@@ -15,11 +15,14 @@ Use an authorized, restorable test copy. Bind [owned Chrome](../../../docs/PC_RU
 
 ## Check what actually loaded
 
+Before editing, check the project's short decision notes for what the author wants to keep and why.
+
 Use the [project’s build](../../../docs/WORKSHOP.md). Check source inputs, package, loaded scripts and behavior separately. Resume from the original [receipt](../../../docs/DEV_RECEIPT.md) with `project resume --receipt . --format text`. An old success may belong to a different build. Use a clean reload to confirm preview fixes.
 
 ## Diagnose DoL behavior
 
 - Use `play observe --target TARGET` for a quick check. Add `--gameplay yes --out NEW_DIR` only when you need private choices and text.
+- For [two runs from one start](../../../docs/REPLAY.md), use `play fixture save`, `play fixture load` and `play compare` on authorized disposable copies. A save cannot roll back storage, files or network effects.
 - Start with the terminal summary. [Hitboxes](../../../docs/INSPECTORS.md), [styles, patches and canvas](../../../docs/MOD_AUDIT.md) and [source](../../../docs/GAME_SOURCE.md) can answer without files. Use `--out` for details. A candidate alone cannot establish who caused a conflict.
 - For [actions](../../../docs/ACTIONS.md), `web-click` checks the center and sends mouse input. `web-activate` deliberately bypasses hit testing. Never use it to prove reachability or as a retry. Check the intended item and [state changes](../../../docs/STATE_DIFF.md) separately.
 - In isolation, wait for [watch](../../../docs/STAR.md) to report `watching`. [Undo previews](../../../docs/PREVIEW.md) on the original document. Run the [layout grid](../../../docs/VIEWPORT.md) on an exclusive page without other emulation.

@@ -16,6 +16,8 @@ Use the CLI or [work with an agent](#upgrade-or-connect-codex). Enable [persiste
 
 **Upgrading from 8.1.1?** A button hidden behind a panel could still pass a click test in earlier versions. `web-click` now checks what the mouse would hit. [Check older scripts](docs/CURRENT_STATUS.md#from-811) before running them.
 
+**On the 8.2 development branch** you can [compare two runs from one saved starting point](docs/REPLAY.md) in a disposable test copy. The 8.1.2 download does not include these commands.
+
 ## Get started
 
 Install **Node.js 26 or newer**. Extract `DoL-Dev-Tools-8.1.2.zip` into a new folder on your computer, outside ModLoader. Run these commands there. The first should print `8.1.2`.

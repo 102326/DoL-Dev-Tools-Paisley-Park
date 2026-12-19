@@ -6,7 +6,7 @@ import type executionTypes from './execution-context.cjs';
 import type journeyTypes from './journey.cjs';
 type Options=actionTypes.Options & {out:string;plan?:boolean;timeoutMs?:number;inspectControls?:boolean};
 // Local property views describe accessed external values, not validated schemas.
-interface SemanticView {passage?:unknown;matches?:unknown;blocked?:unknown;location?:unknown;turns?:unknown;time?:unknown}
+interface SemanticView {passage?:unknown;matches?:unknown;blocked?:unknown;location?:unknown;turns?:unknown;time?:unknown;controls?:unknown}
 interface ChoiceView {centerActionable?:unknown;scrollEligible?:unknown;[key:string]:unknown}
 interface SceneView {choices:ChoiceView[];domAgrees?:unknown;passage?:unknown;location?:unknown;surface?:unknown;stateReadable?:unknown;source?:unknown}
 interface Mapping {action:unknown;interpretation?:unknown;executionBinding?:unknown;projectExperiment?:unknown;operation?:actionTypes.Operation;arguments?:unknown[];source?:string;objectIds?:unknown[];objectGroups?:unknown[];clickReceiverObjectId?:unknown}
@@ -28,19 +28,21 @@ const rootSelector = '#passages > .passage';
 // Reviewed DoL reader: original SugarCube state, never a UI/Adapter inventory.
 const {reader,gameplayReader,controlReader}:typeof import('./browser/game-dol-provider.cjs')=require('./browser/game-dol-provider.cjs');
 
-const expression = () => `(${reader.toString()})()`;
+const expression = (controls = false) => controls
+  ? `({ ...(${reader.toString()})(), controls: (${gameplayReader.toString()})(undefined, true, true) })`
+  : `(${reader.toString()})()`;
 // Explicit local gameplay view. Labels are private decision inputs, not Generic Evidence.
 
 function project(raw:unknown) {
   const value=raw as SemanticView;
-  if (!value || !['Bedroom', 'Wardrobe', 'unknown'].includes(value.passage as string) || typeof value.matches !== 'boolean' ||
+  if (!value || !['present', 'unknown'].includes(value.passage as string) || typeof value.matches !== 'boolean' ||
     typeof value.blocked !== 'boolean' ||
-    !['home', 'school', 'town', 'unknown'].includes(value.location as string) ||
+    !['present', 'unknown'].includes(value.location as string) ||
     value.turns !== null && !Number.isSafeInteger(value.turns) || value.time !== null && !Number.isFinite(value.time)) throw Error('Invalid semantic observation');
   return { source: 'original SugarCube state and passage DOM', passage: value.passage, location: value.location,
     domAgrees: value.matches, blockingSurface: value.blocked,
     originalStateReadable: value.turns !== null && value.time !== null,
-    availableActions: [] };
+    ...(value.controls ? {controls: value.controls} : {}), availableActions: [] };
 }
 function validateTarget(options:Options) {
   if(options.host==='chrome'){(require('./host-options.cjs') as typeof import('./host-options.cjs')).chrome(options,{gameplay:options.gameplay===true});if(!options.out)throw Error('Explicit output required');return}
@@ -208,7 +210,7 @@ async function observe(options:Options, overrides:Overrides = {}) {
       report.gameplay = scene; report.requiresPrivateReview = true;
       report.observation={source:scene.source,passage:scene.passage??'unknown',location:scene.location??'unknown',domAgrees:scene.domAgrees,
         blockingSurface:scene.surface!=='passage',originalStateReadable:scene.stateReadable,availableActions:[]};
-    }else report.observation = project(await client.evaluate(expression()));
+    }else report.observation = project(await client.evaluate(expression(options.inspectControls === true)));
     if (overrides.probeGoal) report.goalProof = await overrides.probeGoal(client);
     if (overrides.probeOutcome) report.effectReceipts = await overrides.probeOutcome(client);
     if(overrides.probeCapabilities){report.requiresPrivateReview=true;report.capabilities=await overrides.probeCapabilities(client)}

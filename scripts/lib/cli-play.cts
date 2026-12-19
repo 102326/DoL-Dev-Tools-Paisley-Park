@@ -53,6 +53,14 @@ function sessionSummary(s: ReturnType<typeof import('./game-goal.cjs').view>) {
   return lines.join('\n');
 }
 export async function run(sub: string | undefined, args: string[]) {
+  if (sub === 'compare') {
+    const replay = require('./play-compare.cjs') as typeof import('./play-compare.cjs');
+    return replay.compare(parse(args, ['--before', '--after', '--out', '--format']));
+  }
+  if (sub === 'fixture') {
+    const fixture = require('./fixture.cjs') as typeof import('./fixture.cjs');
+    return fixture.run(args);
+  }
   if (sub && sessions.includes(sub)) {
     const options = parse(args, ['--goal', '--file', '--test-environment', '--format']);
     options.operation = sub;
@@ -112,7 +120,12 @@ export async function run(sub: string | undefined, args: string[]) {
     console.log(JSON.stringify(result, null, 2));
     if (['paused', 'exhausted', 'failed'].includes((result as StatusView).status)) process.exitCode = 1;
   } else if (sub === 'observe') {
-    const options = parse(args, ['--target', '--out', '--target-id', '--webview-socket', '--gameplay', '--shop']);
+    const options = parse(args, [...targetFlags, '--out', '--gameplay', '--shop', '--format', '--run', '--screenshot']);
+    if (options.run !== undefined) {
+      const fixture = require('./fixture.cjs') as typeof import('./fixture.cjs');
+      return fixture.observe(options);
+    }
+    if (options.screenshot !== undefined) throw invalid();
     if (
       (options.host !== undefined && options.host !== 'chrome') ||
       (options.host === undefined && options['host-file'] !== undefined)
@@ -122,7 +135,9 @@ export async function run(sub: string | undefined, args: string[]) {
     options.webviewSocket = options['webview-socket'];
     if (options.gameplay !== undefined && options.gameplay !== 'yes') throw Error('Invalid gameplay view');
     options.gameplay = options.gameplay === 'yes';
-    options.inspectControls = options.gameplay;
+    options.inspectControls = true;
+    if (options.format !== undefined && options.format !== 'json' &&
+        !(options.format === 'text' && options.gameplay)) throw invalid();
     if (options.shop !== undefined && options.shop !== 'yes') throw Error('Invalid shop view');
     options.shop = options.shop === 'yes';
     const site = require('./game-dol-provider.cjs') as typeof import('./game-dol-provider.cjs');
@@ -131,10 +146,11 @@ export async function run(sub: string | undefined, args: string[]) {
       if (options.gameplay || options.shop) throw invalid('OUTPUT_REQUIRED');
       // Share the bound reader, without asking the persistent task provider
       // to create a directory or to collect private labels and story text.
-      const observed = await pages.use(options, async page => site.project(await page.evaluate(site.expression())));
+      const observed = await pages.use(options, async page => site.project(await page.evaluate(site.expression(true))));
       console.log(JSON.stringify({
         saved: false, status: 'observed', domAgrees: observed.domAgrees,
         blockingSurface: observed.blockingSurface, originalStateReadable: observed.originalStateReadable,
+        controls: observed.controls,
       }));
       return;
     }
@@ -150,8 +166,10 @@ export async function run(sub: string | undefined, args: string[]) {
           }
         : {}
     )) as { status: string; shop?: unknown; capabilities?: { shop?: unknown };
-      observation?: {domAgrees?:unknown; blockingSurface?:unknown; originalStateReadable?:unknown};
-      gameplay?: {choices?:unknown[];choicesTruncated?:boolean;narrativeTruncated?:boolean} };
+      observation?: {domAgrees?:unknown; blockingSurface?:unknown; originalStateReadable?:unknown; controls?:unknown};
+      gameplay?: {controls?:unknown; passage?:string; choices?:{
+        label:string;region:string;centerHit:{status:string;by?:string};inert?:boolean;
+      }[];choicesTruncated?:boolean;narrativeTruncated?:boolean} };
     // Preserve the explicit domain CLI view while the shared collector uses a
     // generic provider hook instead of importing shop semantics itself.
     if (options.shop) {
@@ -159,10 +177,22 @@ export async function run(sub: string | undefined, args: string[]) {
       fs.writeFileSync(path.join(options.out!, 'semantic.json'), JSON.stringify(report, null, 2));
     }
     const flag = (value: unknown) => typeof value === 'boolean' ? value : null;
+    if (options.format === 'text' && report.status === 'observed' && report.gameplay) {
+      const clean = (s: string) => s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').trim();
+      const scene = report.gameplay;
+      console.log(`位置  ${clean(scene.passage || '未知')}  ·  中心命中仅供观察`);
+      for (const c of scene.choices ?? []) {
+        console.log([clean(c.label), c.region, c.centerHit.status, c.centerHit.by, c.inert && 'inert']
+          .filter(Boolean).join('  '));
+      }
+      if (scene.choicesTruncated) console.log('仅列出部分控件。');
+      return;
+    }
     console.log(JSON.stringify({
       saved: true, status: report.status, domAgrees: flag(report.observation?.domAgrees),
       blockingSurface: flag(report.observation?.blockingSurface),
       originalStateReadable: flag(report.observation?.originalStateReadable),
+      controls: report.gameplay?.controls ?? report.observation?.controls,
       ...(report.gameplay ? { choices: report.gameplay.choices?.length,
         choicesTruncated: flag(report.gameplay.choicesTruncated),
         narrativeTruncated: flag(report.gameplay.narrativeTruncated) } : {}),
@@ -225,7 +255,9 @@ export async function run(sub: string | undefined, args: string[]) {
     if (options.host === 'chrome' && sub === 'action' && !options.plan) {
       if (options['authorization-file'] || options.store || options.targetId || options.webviewSocket)
         throw invalid('INVALID_TARGET');
-      const report = await pc.capture(options, true);
+      // Resolve the reviewed action file from the caller's project, just like
+      // Journey. The host still requires absolute, bounded inputs.
+      const report = await pc.capture({ ...options, file: path.resolve(options.file) }, true);
       console.log(
         JSON.stringify({
           status: report.status,
@@ -248,8 +280,12 @@ export async function run(sub: string | undefined, args: string[]) {
     }
     const journey = require('./journey.cjs') as typeof import('./journey.cjs'),
       loaded = journey.read(options.file, sub === 'action');
-    const report = await journey.run(options, loaded);
-    console.log(`Journey ${report.status}; inspect local manifest and checkpoints.`);
+    const report = await journey.run({ ...options, observeWebSteps: true }, loaded);
+    const step = report.steps[0];
+    if (sub === 'action' && step?.diff) {
+      console.log(JSON.stringify({ status: report.status, diff: step.diff, stateDiff: step.stateDiff,
+        businessOutcome: 'not-inferred', automaticReplay: false }));
+    } else console.log(`Journey ${report.status}; inspect local manifest and checkpoints.`);
     if (!['planned', 'complete'].includes(report.status)) process.exitCode = 1;
   } else throw invalid();
 }

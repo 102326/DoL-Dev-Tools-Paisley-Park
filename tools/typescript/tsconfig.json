@@ -122,6 +122,9 @@
     "../../scripts/lib/sheet-renderer.cts",
     "../../scripts/lib/watch.cts",
     "../../scripts/lib/state-diff.cts",
+    "../../scripts/lib/fixture.cts",
+    "../../scripts/lib/play-compare.cts",
+    "../../scripts/lib/step-diff.cts",
     "../../scripts/lib/patch-audit.cts",
     "../../scripts/lib/canvas-audit.cts"
   ]

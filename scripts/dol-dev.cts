@@ -30,6 +30,8 @@ async function main(args: string[] = process.argv.slice(2)) {
     ['host', 'play', 'star', 'evidence'].includes(command) && args.length && !args[0].startsWith('-')
       ? args.shift()
       : undefined;
+  if (command === 'play' && sub === 'fixture' && args.length === 2 &&
+      ['save', 'load'].includes(args[0]) && args[1] === '--help') args.shift();
   if (args.length === 1 && args[0] === '--help') {
     const body = usage[command as keyof typeof usage];
     const text = sub ? focusedHelp(command, body, sub) : body;

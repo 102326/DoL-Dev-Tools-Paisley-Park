@@ -1,7 +1,8 @@
-// Generated from journey.cts by TypeScript 6.0.2; source-lf-sha256=f7bfcb6251f4d4a911882dd25d4351f9957c2de02b91eb1acdc64f2580921539
+// Generated from journey.cts by TypeScript 6.0.2; source-lf-sha256=c795f010f03412327b954b3a887d0e4dc549bab8929cbf8b722af2b185b4ddd1
 "use strict";
 const state = require("./state-diff.cjs");
 const pages = require("./bound-page.cjs");
+const stepDiff = require("./step-diff.cjs");
 const local = require("./local-evidence.cjs");
 const { waitProbe } = require('./browser/journey-wait.cjs');
 const fs = require('node:fs');
@@ -226,24 +227,40 @@ async function run(options, loaded, overrides = {}) {
                         return state.capture(client, pages.documentHash(ctx), options.stateSelection);
                     }
                     const baseline = options.stateSelection ? await observeState() : null;
-                    if (options.host === 'chrome' || baseline) {
-                        entry.outcome = 'unknown; side effect may have occurred';
-                        checkpoint();
+                    const web = options.observeWebSteps && step.type.startsWith('web-') ? await ctx.ensureWebview() : null;
+                    const sample = web && ctx.capture ? await stepDiff.before(web, ctx.capture, pages.documentHash(ctx)) : null;
+                    try {
+                        if (options.host === 'chrome' || baseline || sample) {
+                            entry.outcome = 'unknown; side effect may have occurred';
+                            checkpoint();
+                        }
+                        await (overrides.executeAction || action.execute)(ctx, step);
+                        if (web && sample && ctx.capture) {
+                            entry.outcome = 'dispatch acknowledged; observations pending';
+                            checkpoint();
+                            const file = 'step-' + index + '-diff.json';
+                            const data = await stepDiff.after(web, ctx.capture, sample, file);
+                            entry.artifacts = [local.save(path.join(output, file), data.detail)];
+                            entry.diff = data.summary;
+                        }
                     }
-                    await (overrides.executeAction || action.execute)(ctx, step);
+                    finally {
+                        if (web && sample)
+                            await stepDiff.release(web, sample);
+                    }
                     if (baseline) {
                         entry.outcome = 'dispatch acknowledged; state verification pending';
                         checkpoint();
                         const delta = state.compare(baseline, await observeState());
                         const filename = 'step-' + index + '-state-diff.json';
                         entry.stateDiff = state.summary(delta, filename);
-                        entry.artifacts = [local.save(path.join(output, filename), delta)];
+                        (entry.artifacts ??= []).push(local.save(path.join(output, filename), delta));
                         if (!delta.complete) {
                             entry.outcome = 'dispatch acknowledged; state coverage partial';
                             throw local.fail('STATE_INCOMPLETE');
                         }
                     }
-                    if (options.host === 'chrome' || baseline)
+                    if (options.host === 'chrome' || baseline || sample)
                         delete entry.outcome;
                 }
                 assertActive();
@@ -258,8 +275,8 @@ async function run(options, loaded, overrides = {}) {
                     entry.diagnostic = detail;
                 if (options.host === 'chrome' && !ctx.actionDispatched)
                     delete entry.outcome;
-                if (options.stateSelection && entry.outcome?.startsWith('dispatch acknowledged'))
-                    entry.outcome = 'dispatch acknowledged; inspect incomplete state evidence';
+                if (entry.outcome?.startsWith('dispatch acknowledged'))
+                    entry.outcome = 'dispatch acknowledged; inspect incomplete observation evidence';
                 else if (error?.notDispatched === true)
                     entry.outcome = 'not dispatched; guard rejection acknowledged';
                 else if (ctx.actionDispatched)

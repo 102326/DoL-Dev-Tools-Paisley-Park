@@ -1,4 +1,4 @@
-// Generated from state-tree.cts by TypeScript 6.0.2; source-lf-sha256=fbf6332cfe3ce181a38c9ff2ef992cb72b0e42bb7343aaf010aeef82b5719434
+// Generated from state-tree.cts by TypeScript 6.0.2; source-lf-sha256=feeb3ebb716b0fa8a7480c19247528916415d02708e6205f00e2632c53f56de9
 "use strict";
 function inspectState(selection) {
     const sc = window.SugarCube;
@@ -66,13 +66,21 @@ function inspectState(selection) {
         active.add(value);
         try {
             const array = Array.isArray(value), proto = Object.getPrototypeOf(value);
-            if (array ? proto !== Array.prototype : proto !== null && proto !== Object.prototype) {
+            // An explicit leaf may be an own data field of a game class (e.g.
+            // ClothesItem.name). Never enumerate an entire class as selected state,
+            // visit an inherited property or evaluate a getter.
+            const objectInstance = !array && proto !== null && proto !== Object.prototype;
+            if ((array && proto !== Array.prototype) || (objectInstance && (selected || !path))) {
                 gap(path || null, 'unsupported');
                 return;
             }
             if (selected && path)
                 put(path, array ? { type: 'array', length: value.length } : { type: 'object' });
-            for (const key of Object.keys(value)) {
+            const keys = objectInstance
+                ? [...new Set(selection.paths.filter(p => under(p, path))
+                        .map(p => p.slice(path.length + 1).split(/[.\[\]]/, 1)[0]))]
+                : Object.keys(value);
+            for (const key of keys) {
                 if (stopped)
                     break;
                 if (++visits > 60000 || ((visits & 127) === 0 && performance.now() - start > 220)) {
@@ -106,6 +114,15 @@ function inspectState(selection) {
                     continue;
                 }
                 const d = Object.getOwnPropertyDescriptor(value, key);
+                if (objectInstance && !d) {
+                    if (key in value)
+                        gap(name, 'unsupported');
+                    continue;
+                }
+                if (objectInstance && d && !d.enumerable) {
+                    gap(name, 'unsupported');
+                    continue;
+                }
                 if (!d || !('value' in d)) {
                     gap(name, 'accessor');
                     continue;

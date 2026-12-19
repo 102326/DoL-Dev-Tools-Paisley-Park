@@ -1,4 +1,4 @@
-// Generated from game-shop.cts by TypeScript 6.0.2; source-lf-sha256=ee38c7663203f3ece935645fa623607858f1f015eccaaaaf6358b62551d1e99e
+// Generated from game-shop.cts by TypeScript 6.0.2; source-lf-sha256=6eb400e386a898405ac91a991ea687cf06231335c4cca07cd054b057f2c9cf56
 "use strict";
 const { reader } = require('./browser-abi/shop-mapping.cjs');
 const { createHash } = require('node:crypto');
@@ -15,9 +15,37 @@ function validate(raw) {
         throw Error('Unsupported shop request');
     return request;
 }
+async function checkPrice(client, objectId) {
+    const fn = await client.send('Runtime.callFunctionOn', {
+        objectId,
+        functionDeclaration: 'function(){return Function.prototype.toString.call(this)}',
+        returnByValue: true,
+    });
+    const source = fn.result?.value;
+    if (fn.exceptionDetails || typeof source !== 'string' ||
+        createHash('sha256').update(source).digest('hex') !== costSourceSha256) {
+        throw Error('Price reader source unsupported');
+    }
+}
+async function selection(client, objectId, goal) {
+    const snapshot = await client.send('Runtime.callFunctionOn', {
+        objectId,
+        functionDeclaration: `function(goal){return (${reader.toString()})(goal,this)}`,
+        arguments: [{ value: goal }],
+        returnByValue: true,
+    });
+    const current = (snapshot.exceptionDetails ? null : snapshot.result?.value);
+    if (current?.status !== 'available')
+        throw Error('Shop preconditions unavailable');
+    return current;
+}
 async function prepare(client, raw, goal, { quote } = {}) {
     const request = validate(raw);
-    if (['return-menu', 'browse'].includes(request.operation))
+    // Keep old descriptors readable, but never construct a slider action.
+    if (request.operation === 'quantity-one') {
+        throw Object.assign(Error('Quantity is not a purchase'), { code: 'MAPPING_UNAVAILABLE' });
+    }
+    if (request.operation !== 'buy-one')
         throw Error('Shop menu needs its reviewed native producer');
     const objectIds = [], objectGroups = [];
     try {
@@ -30,9 +58,7 @@ async function prepare(client, raw, goal, { quote } = {}) {
                 throw Error('Original shop binding unavailable');
             objectIds.push(r.result.objectId);
         }
-        const fn = await client.send('Runtime.callFunctionOn', { objectId: objectIds[0], functionDeclaration: 'function(){return Function.prototype.toString.call(this)}', returnByValue: true });
-        if (fn.exceptionDetails || typeof fn.result?.value !== 'string' || createHash('sha256').update(fn.result.value).digest('hex') !== costSourceSha256)
-            throw Error('Price reader source unsupported');
+        await checkPrice(client, objectIds[0]);
         // Vanilla DoL keeps money inside the registered function macro; no global
         // window.money exists there. Retain that actual closure instead of requiring
         // a UI/Mod-provided global. This binding still does not prove a purchase.
@@ -64,25 +90,20 @@ async function prepare(client, raw, goal, { quote } = {}) {
             debitSources.push(createHash('sha256').update(f.result.value).digest('hex'));
             debitTexts.push(f.result.value);
         }
-        const selectedGoal = request.operation === 'buy-one' ? goal : null;
-        const snapshot = await client.send('Runtime.callFunctionOn', { objectId: objectIds[0], functionDeclaration: `function(goal){return (${reader.toString()})(goal,this)}`,
-            arguments: [{ value: selectedGoal }], returnByValue: true });
-        const current = (snapshot.exceptionDetails ? null : snapshot.result?.value);
-        if (current?.status !== 'available')
-            throw Error('Shop preconditions unavailable');
+        const current = await selection(client, objectIds[0], goal);
         if (quote) {
             const { variant } = quote;
             if (current.variable !== variant.variable || current.colour !== variant.colour || current.accessoryColour !== variant.accessoryColour || (current.modder ?? null) !== variant.modder || current.money !== quote.baselineMoney || current.count !== quote.baselineCount || current.cost !== quote.unitCost || current.wornCount !== quote.baselineWornCount)
                 throw Error('Original selected quote changed');
         }
-        const action = request.operation === 'buy-one' ? { type: 'web-click', selector } : { type: 'web-input', selector: '#buy-multiple-slider input[type="range"]', value: '1' };
+        const action = { type: 'web-click', selector };
         return { action, objectIds, objectGroups, arguments: inputIds.map(objectId => ({ objectId })), interpretation: { ...current, operation: request.operation, costSourceSha256, moneyHandlerSha256: debitSources[0], moneyFunctionSha256: debitSources[1], debitBinding: nativeDebit ? 'registered native macroFunction' : 'global money function' },
             source: `
         const v=window.SugarCube.State.variables,t=window.SugarCube.State.temporary;
         if(window.getClothingCost!==observedInputs[0]||window.setup.clothes.head[v.clothes_choice]!==observedInputs[1]||t.temp_choice!==observedInputs[2]||
            v.worn.head!==observedInputs[3]||v.wardrobe.head!==observedInputs[4]||window.SugarCube.Macro.get('money').handler!==observedInputs[5]||
            ${nativeDebit ? `typeof window.DoLGameUI!=='undefined'||typeof window.money!=='undefined'||Function.prototype.toString.call(observedInputs[6])!==${JSON.stringify(debitTexts[1])}` : 'window.money!==observedInputs[6]'})return {ok:false,guardRejected:true};
-        const mapped=(${reader.toString()})(${JSON.stringify(selectedGoal)},observedInputs[0]);
+        const mapped=(${reader.toString()})(${JSON.stringify(goal)},observedInputs[0]);
         if(JSON.stringify(mapped)!==${JSON.stringify(JSON.stringify(current))})return {ok:false,guardRejected:true};
       ` };
     }
@@ -96,29 +117,37 @@ async function prepare(client, raw, goal, { quote } = {}) {
         throw Object.assign(Error('Reviewed native shop mapping unavailable', { cause: error }), { code: 'MAPPING_UNAVAILABLE' });
     }
 }
+// Reading the quote only requires the reviewed price function. No item handles,
+// debit macro, execution arguments or prepared action belong to this query.
 async function inspect(client) {
-    const mapped = await prepare(client, { type: 'dol-shop', operation: 'quantity-one' });
-    let failed = false;
-    for (const objectGroup of mapped.objectGroups) {
-        try {
-            await client.send('Runtime.releaseObjectGroup', { objectGroup });
-        }
-        catch {
-            failed = true;
+    let price;
+    try {
+        const ref = await client.send('Runtime.evaluate', {
+            expression: 'window.getClothingCost', returnByValue: false,
+        });
+        price = ref.result?.objectId;
+        if (ref.exceptionDetails || !price)
+            throw Error('Price reader unavailable');
+        await checkPrice(client, price);
+        const facts = await selection(client, price, null);
+        return {
+            ...facts, costSourceSha256, actions: false, bindingCleanup: 'completed',
+            privacy: 'private selected item/currency/count only; no save body or full inventory',
+        };
+    }
+    catch (cause) {
+        throw Object.assign(Error('Reviewed shop observation unavailable', { cause }), { code: 'MAPPING_UNAVAILABLE' });
+    }
+    finally {
+        if (price) {
+            try {
+                await client.send('Runtime.releaseObject', { objectId: price });
+            }
+            catch (cause) {
+                throw Object.assign(Error('Shop observation cleanup failed', { cause }), { code: 'NATIVE_BINDING_CLEANUP_FAILED' });
+            }
         }
     }
-    for (const objectId of mapped.objectIds) {
-        try {
-            await client.send('Runtime.releaseObject', { objectId });
-        }
-        catch {
-            failed = true;
-        }
-    }
-    if (failed)
-        throw Error('Shop observation binding cleanup failed');
-    const { operation, ...facts } = mapped.interpretation;
-    return { ...facts, actions: false, bindingCleanup: 'completed', privacy: 'private selected item/currency/count only; no save body or full inventory' };
 }
 const shop = { validate, reader, prepare, costSourceSha256, inspect };
 module.exports = shop;

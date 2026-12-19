@@ -107,8 +107,9 @@ function material(o: Options) {
   } else if (o.token !== undefined || !css) throw fail('PATCH_INPUT');
   return { css, image, assetHash };
 }
-function comparison(dir: string, a: Shot, b: Shot) {
+function comparison(dir: string, a: Shot, b: Shot, replay = false) {
   if (a.width !== b.width || a.height !== b.height) throw fail('PATCH_VIEWPORT_CHANGED');
+  const [title, left, right] = replay ? ['同起点试玩', '路线 A', '路线 B'] : ['样式对比', '修改前', '修改后'];
   function data(shot: Shot) {
     const bytes = local.read(path.join(dir, shot.filename), 8 * 1024 * 1024, 'SCREENSHOT_INVALID');
     if (local.sha(bytes) !== shot.sha256) throw fail('SCREENSHOT_INVALID');
@@ -177,19 +178,19 @@ function comparison(dir: string, a: Shot, b: Shot) {
 </style>
 <main>
   <header>
-    <h1>样式对比</h1>
+    <h1>${title}</h1>
     <small>Gold Experience &nbsp; · &nbsp; ${a.width} × ${a.height} px &nbsp; · &nbsp; <output>50%</output></small>
   </header>
   <figure>
-    <img alt="修改前" src="data:image/png;base64,${data(a)}">
-    <img id="after" alt="修改后" src="data:image/png;base64,${data(b)}">
+    <img alt="${left}" src="data:image/png;base64,${data(a)}">
+    <img id="after" alt="${right}" src="data:image/png;base64,${data(b)}">
     <div class="divider"></div>
     <input aria-label="分界位置" type="range" min="0" max="100" value="50">
   </figure>
   <footer>
-    <button data-at="100">修改前</button>
+    <button data-at="100">${left}</button>
     <span>拖动分界线或使用左右方向键</span>
-    <button data-at="0">修改后</button>
+    <button data-at="0">${right}</button>
   </footer>
 </main>
 <script>
@@ -496,5 +497,5 @@ async function run(o: Options, progress: Progress = () => {}) {
     }
   });
 }
-const preview = { run, change };
+const preview = { run, change, comparison };
 export = preview;

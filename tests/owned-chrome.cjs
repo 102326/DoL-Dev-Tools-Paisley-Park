@@ -21,8 +21,8 @@ async function port(){
   await new Promise(resolve=>server.close(resolve));
   return String(value);
 }
-function run(args, expected=0) {
-  const result=spawnSync(process.execPath,[cli,...args],{encoding:'utf8',windowsHide:true,timeout:45000});
+function run(args, expected=0, cwd=undefined) {
+  const result=spawnSync(process.execPath,[cli,...args],{cwd,encoding:'utf8',windowsHide:true,timeout:45000});
   assert.equal(result.status,expected,[args[0],args[1],result.error,result.stderr,result.stdout].join(' '));
   return result;
 }

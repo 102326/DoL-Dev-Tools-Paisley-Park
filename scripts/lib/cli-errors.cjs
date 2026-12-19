@@ -1,4 +1,4 @@
-// Generated from cli-errors.cts by TypeScript 6.0.2; source-lf-sha256=f08e205eea1b2213e8c90289267bd343f76808441c528616b95e40023e377506
+// Generated from cli-errors.cts by TypeScript 6.0.2; source-lf-sha256=e00dc5873302603ad1e8bfc0388672c95e3777485edf304e3cd90bdc5ad2fb20
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.snapshotHint = snapshotHint;
@@ -26,6 +26,21 @@ function errorMessage(value) {
         return `[${detail.code} stage=${detail.stage}] ${method}${field}${reason}${detail.hint}`;
     }
     const known = {
+        FIXTURE_TARGET: ['fixture.target', 'Use an authorized disposable copy with --test-environment yes. Android requires an exact page and matching save/load-save scope.'],
+        FIXTURE_NAME: ['fixture.path', 'Use one local name under artifacts/fixtures. Do not use paths, links or reserved device names.'],
+        FIXTURE_INVALID: ['fixture.input', 'Check the original fixture.json and save.dat together. Do not import unknown saves.'],
+        FIXTURE_UNSUPPORTED: ['fixture.native', 'This game does not expose the supported native SugarCube save and render APIs. No slot fallback.'],
+        FIXTURE_BUSY: ['fixture.ready', 'Wait for a playable scene, a closed dialog and an idle engine. No fixture operation was sent.'],
+        FIXTURE_INCOMPATIBLE: ['fixture.identity', 'The game or engine does not match this fixture. No import was sent.'],
+        FIXTURE_REFUSED: ['fixture.save', 'The current scene changed or does not allow saving. No export was requested.'],
+        FIXTURE_STATE: ['fixture.state', 'Cannot verify the selected paths. Check --paths against the game and use a supported scene.'],
+        PLAY_RUN_INVALID: ['play.run', 'Check the original run directory and intact start/end records. A missing end cannot prove the result.'],
+        PLAY_RUN_CHANGED: ['play.run', 'The document, game or native load changed. Recheck the active run. No endpoint recorded.'],
+        PLAY_RUN_MISMATCH: ['play.compare', 'Use two distinct verified loads of the same fixture with matching initial state.'],
+        PLAY_STEP_INVALID: ['play.compare', 'Check step-* folders, action digests, document and capture times. Keep records from other runs separate.'],
+        FIXTURE_UNCONFIRMED: ['fixture.result', 'The native operation may have run. Inspect the current scene and local output before continuing. Do not replay automatically.'],
+        FIXTURE_UNSTABLE: ['fixture.render', 'Load was sent but a stable new passage was not confirmed. Inspect the live page. Do not retry blindly.'],
+        FIXTURE_MISMATCH: ['fixture.verify', 'The loaded scene or selected variables differ from the saved start. Stop the comparison and inspect the live game.'],
         OUTPUT_REQUIRED: ['cli.output', 'field=out: add --out with a new private output path for this operation.'],
         AUDIT_RESULT: ['audit.read', 'Incomplete inspection data. Check the selected document and scope before drawing conclusions.'],
         CANVAS_LAYER_RANGE: [

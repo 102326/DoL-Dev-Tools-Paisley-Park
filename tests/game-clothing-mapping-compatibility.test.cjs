@@ -36,4 +36,47 @@ async function prepare(old,mode){
  const api=load('game-shop',old,{'./game-contract.cjs':{async attestFunctionMacro(...args){frames.push({attest:args.slice(1)});return{objectGroup:'native-money',objectId:'original-handler',functionId:'native-debit'}},async sameObject(){return mode!=='handler-changed'}}},price);
  let result,error;try{result=mode==='inspect'?await api.inspect(client):await api.prepare(client,{type:'dol-shop',operation:mode==='quantity'?'quantity-one':'buy-one'},{kind:'purchase-one'},{quote:mode==='quote-changed'?{variant:{variable:'hairpin',colour:'black',accessoryColour:'white',modder:null},baselineMoney:99,baselineCount:0,baselineWornCount:0,unitCost:10}:undefined})}catch(e){error=project(e)}return copy({frames,result,error});
 }
-test('shop mapping preserves global/native debit ownership, snapshot/quote refusal and cleanup frames',async()=>{for(const mode of ['normal','global','quantity','inspect','bad-price','missing-snapshot','quote-changed','handler-changed','cleanup-failure']){const current=await prepare(false,mode);assert.deepEqual(current,await prepare(true,mode),mode);assert.equal(!!current.result,['normal','global','quantity','inspect'].includes(mode),mode)}});
+test('shop purchases preserve native debit ownership, quotes, refusals and cleanup frames', async () => {
+  for (const mode of ['normal','global','bad-price','missing-snapshot','quote-changed','handler-changed','cleanup-failure']) {
+    const current = await prepare(false, mode);
+    assert.deepEqual(current, await prepare(true, mode), mode);
+    assert.equal(!!current.result, ['normal','global'].includes(mode), mode);
+  }
+});
+
+test('shop read preserves visible facts without debit bindings or a quantity action', async () => {
+  const old = await prepare(true, 'inspect');
+  const now = await prepare(false, 'inspect');
+  const {moneyHandlerSha256, moneyFunctionSha256, debitBinding, ...facts} = old.result;
+  assert.ok(moneyHandlerSha256 && moneyFunctionSha256 && debitBinding);
+  assert.deepEqual(now.result, facts);
+  assert.deepEqual(now.frames.map(f => f.method), [
+    'Runtime.evaluate', 'Runtime.callFunctionOn', 'Runtime.callFunctionOn', 'Runtime.releaseObject',
+  ]);
+  assert.equal(now.frames[0].params.expression, 'window.getClothingCost');
+  assert.equal(now.frames.at(-1).params.objectId, 'object-1');
+  const oldSlider = await prepare(true, 'quantity');
+  assert.equal(oldSlider.result.action.type, 'web-input');
+  const refused = await prepare(false, 'quantity');
+  assert.equal(refused.error.code, 'MAPPING_UNAVAILABLE');
+  assert.deepEqual(refused.frames, []);
+});
+
+test('shop inspection releases the price handle even when rejected and reports cleanup failures', async () => {
+  for (const unrestored of [false, true]) {
+    const calls = [];
+    const client = {
+      async send(method, params) {
+        calls.push(method);
+        if (method === 'Runtime.evaluate') return {result:{objectId:'price'}};
+        assert.equal(params.objectId, 'price');
+        if (method === 'Runtime.releaseObject' && unrestored) throw Error('lost');
+        return {result:{value:'untrusted price reader'}};
+      },
+    };
+    await assert.rejects(shop.inspect(client), {
+      code: unrestored ? 'NATIVE_BINDING_CLEANUP_FAILED' : 'MAPPING_UNAVAILABLE',
+    });
+    assert.deepEqual(calls, ['Runtime.evaluate','Runtime.callFunctionOn','Runtime.releaseObject']);
+  }
+});

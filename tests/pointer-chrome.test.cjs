@@ -41,6 +41,8 @@ test('web-click hits the rendered control, never falls through a cover or falls 
   assert.equal(act('ambiguous','web-click',1,'button,span').report.failure.reason,'ambiguous');
   const pointer=act('open','web-click');
   assert.equal(JSON.parse(pointer.r.stdout).input,'cdp-mouse');
+  assert.equal(JSON.parse(pointer.r.stdout).diff.focus.after,'button');
+  assert.equal(json(f.file('open','diff.json')).focus.after,'button#sample');
   assert.equal(pointer.report.status,'dispatch-acknowledged');
   assert.equal(pointer.report.action.type,'web-click');
   assert.deepEqual(await f.evaluate('received.slice(1)'),[['span',true,90,30]]);

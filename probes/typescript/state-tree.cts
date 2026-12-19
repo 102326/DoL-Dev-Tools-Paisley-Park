@@ -48,9 +48,20 @@ function inspectState(selection:stateTree.Selection):stateTree.Capture|null{
     active.add(value);
     try{
       const array=Array.isArray(value),proto=Object.getPrototypeOf(value);
-      if(array?proto!==Array.prototype:proto!==null&&proto!==Object.prototype){gap(path||null,'unsupported');return}
+      // An explicit leaf may be an own data field of a game class (e.g.
+      // ClothesItem.name). Never enumerate an entire class as selected state,
+      // visit an inherited property or evaluate a getter.
+      const objectInstance = !array && proto !== null && proto !== Object.prototype;
+      if ((array && proto !== Array.prototype) || (objectInstance && (selected || !path))) {
+        gap(path || null, 'unsupported');
+        return;
+      }
       if(selected&&path)put(path,array?{type:'array',length:value.length}:{type:'object'});
-      for(const key of Object.keys(value)){
+      const keys = objectInstance
+        ? [...new Set(selection.paths.filter(p => under(p, path))
+            .map(p => p.slice(path.length + 1).split(/[.\[\]]/, 1)[0]))]
+        : Object.keys(value);
+      for(const key of keys){
         if(stopped)break;
         if(++visits>60000||((visits&127)===0&&performance.now()-start>220)){limit();break}
         const index=path&&/^(0|[1-9][0-9]{0,8})$/.test(key);
@@ -68,6 +79,11 @@ function inspectState(selection:stateTree.Selection):stateTree.Capture|null{
         }
         if(name.length>384){gap(null,'limit');continue}
         const d=Object.getOwnPropertyDescriptor(value,key);
+        if (objectInstance && !d) {
+          if (key in value) gap(name, 'unsupported');
+          continue;
+        }
+        if (objectInstance && d && !d.enumerable) { gap(name, 'unsupported'); continue; }
         if(!d||!('value' in d)){gap(name,'accessor');continue}
         walk(d.value,name,depth+1,selected);
       }
