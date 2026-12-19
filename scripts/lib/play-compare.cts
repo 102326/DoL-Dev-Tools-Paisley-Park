@@ -20,6 +20,7 @@ interface Point {
   status?: string;
   frames?: number;
   quietMs?: number;
+  ignoredTicks?: number;
   start?: string;
   screenshot?: Shot;
 }

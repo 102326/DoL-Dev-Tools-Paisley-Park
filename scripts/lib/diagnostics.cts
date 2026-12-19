@@ -2,7 +2,7 @@ declare namespace diagnostics {
   type CdpStage = 'cdp.discovery' | 'cdp.connect' | 'cdp.command';
   type Code = keyof typeof entries | 'CDP_DISCOVERY_TIMEOUT' | 'CDP_CONNECT_TIMEOUT' | 'ETIMEDOUT' | 'WEB_ACTION_REJECTED';
   type Stage = (typeof entries)[keyof typeof entries][0] | CdpStage | 'action.result';
-  interface ErrorMetadata { code?:unknown; cdpStage?:unknown; cdpMethod?:unknown; actionReason?:unknown; actionField?:unknown; pcDocumentReason?:unknown }
+  interface ErrorMetadata { code?:unknown; cdpStage?:unknown; cdpMethod?:unknown; actionReason?:unknown; actionField?:unknown; pcDocumentReason?:unknown; pcDialogPending?:unknown }
   interface Diagnostic { code:Code; stage:Stage; hint:string; method?:string; field?:string; reason?:string; source?:'page-reported' }
 }
 // Public diagnostic metadata is finite; page messages, input and paths never pass through.
@@ -80,11 +80,13 @@ function describe(error: unknown): diagnostics.Diagnostic | null {
   const method = typeof metadata?.cdpMethod === 'string' ? metadata.cdpMethod : '';
   const field = typeof metadata?.actionField === 'string' ? metadata.actionField : '';
   const reason = typeof metadata?.actionReason === 'string' ? metadata.actionReason : '';
+  const pendingDialog = code === 'ETIMEDOUT' && phase === 'cdp.command' && metadata?.pcDialogPending === true;
   const initialReason = typeof metadata?.pcDocumentReason==='string'&&initialDocumentReasons.has(metadata.pcDocumentReason)?metadata.pcDocumentReason:undefined;
   let stage: diagnostics.Stage, hint: string;
   if (code === 'CDP_DISCOVERY_TIMEOUT' || code === 'CDP_CONNECT_TIMEOUT' || code === 'ETIMEDOUT' && cdpStages.includes(phase)) {
     stage = code === 'CDP_DISCOVERY_TIMEOUT' ? 'cdp.discovery' : code === 'CDP_CONNECT_TIMEOUT' ? 'cdp.connect' : phase as diagnostics.CdpStage;
     hint = 'The CDP phase timed out; this is not proof of device failure or remote cancellation. Check the original target and execution evidence. Do not blindly replay an operation that may have been dispatched.';
+    if (pendingDialog) hint = 'A page dialog opened with no observed close event. Check the dialog first. ' + hint;
   } else if (code === 'WEB_ACTION_REJECTED') {
     stage = 'action.result';
     hint = Object.hasOwn(rejections,reason) ? rejections[reason] : 'The web action was not confirmed; the rejection cause is unknown.';
@@ -97,6 +99,7 @@ function describe(error: unknown): diagnostics.Diagnostic | null {
     ...(stage === 'action.validate' && fields.includes(field) ? {field} : {}),
     ...(code === 'WEB_ACTION_REJECTED' ? {source:'page-reported'} : {}),
     ...(code === 'WEB_ACTION_REJECTED' && Object.hasOwn(rejections,reason) ? {reason} : {}),
+    ...(pendingDialog ? { reason: 'page-dialog-opened' } : {}),
     ...(code==='PC_DOCUMENT_CHANGED'&&initialReason?{reason:initialReason}:{}),hint};
 }
 function knownCode(code: unknown): code is keyof typeof entries { return typeof code === 'string' && Object.hasOwn(entries,code); }

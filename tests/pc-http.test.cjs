@@ -13,6 +13,36 @@ test('selected HTTP resources are snapshotted; private siblings and invalid mani
   assert.throws(()=>load(html,manifest),{code:'PC_RESOURCES_INVALID'});
  }
 });
+test('large explicit sprite lists retain the non-raster limit and never expose sibling files', t => {
+  const root = fixture(t);
+  const html = path.join(root, 'page.html');
+  const manifest = path.join(root, 'sprites.json');
+  const file = path.join(root, 'sprite.png');
+  fs.writeFileSync(file, Buffer.from('89504e470d0a1a0a', 'hex'));
+  const read = resources => {
+    fs.writeFileSync(manifest, JSON.stringify({ schemaVersion: 1, resources }));
+    return load(html, manifest);
+  };
+  const entries = Array.from({ length: 1024 }, (_, i) => ({
+    urlPath: '/img/' + 'x'.repeat(200) + i + '.png', file,
+  }));
+  const bundle = read(entries);
+  assert.ok(fs.statSync(manifest).size > 262144);
+  assert.equal(bundle.inventory.length, 1025);
+  assert.equal(bundle.files.has('/private.txt'), false);
+  for (const ext of ['.js', '.svg', '.png']) {
+    const scripts = entries.slice(0, 513).map((_, i) => ({
+      urlPath: '/other/' + i + ext, file: path.join(root, 'app.js'),
+    }));
+    assert.throws(() => read(scripts), { code: 'PC_RESOURCES_INVALID' });
+  }
+  const tooMany = Array.from({ length: 32769 }, (_, i) => ({ urlPath: '/' + i + '.png', file }));
+  assert.throws(() => read(tooMany), { code: 'PC_RESOURCES_INVALID' });
+  assert.ok(fs.statSync(manifest).size < 12 * 1024 * 1024);
+  const valid = JSON.stringify({ schemaVersion: 1, resources: [] });
+  fs.writeFileSync(manifest, valid + ' '.repeat(12 * 1024 * 1024));
+  assert.throws(() => load(html, manifest), { code: 'PC_RESOURCES_INVALID' });
+});
 test('HTTP accepts only the selected authority and files, closes its own port',async t=>{
  const root=fixture(t),manifest=path.join(root,'manifest.json');fs.writeFileSync(manifest,JSON.stringify({schemaVersion:1,resources:[{urlPath:'/assets/虚构 file.js',file:path.join(root,'app.js')}]}));const bundle=load(path.join(root,'page.html'),manifest);
  const allocator=net.createServer();await new Promise(r=>allocator.listen(0,'127.0.0.1',r));const port=allocator.address().port;await new Promise(r=>allocator.close(r));

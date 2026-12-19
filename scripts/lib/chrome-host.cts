@@ -31,6 +31,7 @@ class ChromeHost {
  declare assertActive:()=>void; declare timeoutMs:number; declare capture:Capture;
  declare contexts:Map<unknown,Record<string,unknown>>; declare client:cdp.Client|null;
  declare binding:Readonly<targetTypes.Document>|null; declare invalid?:boolean;
+ dialogPending = false;
  declare objects:Map<unknown,unknown>; declare releasedObjects:Set<unknown>; declare groups:Set<string>;
  declare globalGroup:string; declare globalId:unknown;
 
@@ -59,6 +60,11 @@ class ChromeHost {
   if(!this.onDocumentEvent)this.capture.onEvent(method,params);
   else if(this.client&&this.binding&&!this.invalid)relayRuntime(this.onDocumentEvent,this.contexts,this.binding.uniqueContextId,method,params);
   if(this.binding&&(method==='Runtime.executionContextsCleared'||method==='Runtime.executionContextDestroyed'&&this.contexts.get(params.executionContextId)?.uniqueId===this.binding!.uniqueContextId||method==='Page.navigatedWithinDocument'&&params.frameId===this.binding.frameId))this.invalid=true;
+  // Preserve only an unmatched event on the current binding. Never collect
+  // page text, answer a prompt or infer whether an action took effect.
+  if (this.invalid || method === 'Page.javascriptDialogClosed') this.dialogPending = false;
+  else if (method === 'Page.javascriptDialogOpening' && this.client && this.binding &&
+           (params.frameId === undefined || params.frameId === this.binding.frameId)) this.dialogPending = true;
   if(method==='Runtime.executionContextCreated'){if(!object(params.context))throw failure('CDP_INVALID_RESPONSE');this.contexts.set(params.context.id,params.context);}
   if(method==='Runtime.executionContextDestroyed')this.contexts.delete(params.executionContextId);
   if(method==='Runtime.executionContextsCleared')this.contexts.clear();
@@ -152,7 +158,7 @@ class ChromeHost {
   return result;
  }
  expression(source:unknown){return `(()=>{if(location.href!==${JSON.stringify(this.binding!.url)})throw Error('Bound URL changed');return (${source});})()`}
- close(){this.client?.close();this.client=null;this.objects.clear();this.releasedObjects.clear();this.groups.clear();this.globalId=null}
+ close(){this.dialogPending=false;this.client?.close();this.client=null;this.objects.clear();this.releasedObjects.clear();this.groups.clear();this.globalId=null}
 }
 const api={ChromeHost};
 export = api;

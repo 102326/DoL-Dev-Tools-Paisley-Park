@@ -11,8 +11,19 @@ function page(mode) {
   let tick = 0, idle = true, alarm, observer, frames = [], loads = 0, disconnected = false;
   const variables = { money: 500, location: 'home', timeStamp: 0 };
   const State = { passage: 'Home', variables };
+  class Leaf {
+    isConnected = true;
+    firstChild = { nodeType: 3 };
+    childNodes = [this.firstChild];
+    matches() { return false; }
+    closest() { return this.control ? this : null; }
+  }
+  const clock = new Leaf();
+  const other = new Leaf();
+  other.control = mode === 'button';
   const node = () => ({
     isConnected: true, matches: () => false, closest: () => null, getAttribute: () => State.passage,
+    contains: el => el instanceof Leaf,
     getBoundingClientRect: () => ({ width: 400, height: mode === 'resize' ? 100 + Math.min(1000, tick) : 320 }),
   });
   let root = node();
@@ -33,6 +44,7 @@ function page(mode) {
     },
   };
   const context = vm.createContext({
+    Element: Leaf, Node: { TEXT_NODE: 3 },
     window: { SugarCube: sc, StartConfig: { version: 'fixture' } },
     document: { readyState: 'complete', querySelectorAll: () => [root] },
     getComputedStyle: () => ({ opacity: '1', visibility: 'visible' }),
@@ -56,10 +68,22 @@ function page(mode) {
       const promise = api({ mode: 'load', token: 'owned', expected, data: 'AA==' });
       await new Promise(resolve => setImmediate(resolve));
       for (tick = 100; tick < 2000 && frames.length; tick += 100) {
+        if (['clock', 'button', 'progress', 'words', 'structural'].includes(mode) && tick > 100) {
+          clock.textContent = '00:' + tick / 100;
+          other.textContent = mode === 'progress' ? tick / 100 + '%' :
+            mode === 'words' ? 'x'.repeat(tick / 100) : 'Option ' + tick;
+          const records = [{ type: 'characterData', target: { parentElement: clock } }];
+          if (mode === 'structural') {
+            records.push({ type: 'childList', target: other, addedNodes: [{ nodeType: 1 }], removedNodes: [] });
+          } else if (mode !== 'clock') {
+            records.push({ type: 'characterData', target: { parentElement: other } });
+          }
+          observer(records);
+        }
         if (mode === 'late') {
           if (tick === 600) { variables.money = 500; idle = false; }
           if (tick === 800) { replace(); idle = true; }
-          if (tick === 1100) observer();
+          if (tick === 1100) observer([{ type: 'attributes' }]);
         }
         frames.shift()();
       }
@@ -79,6 +103,30 @@ test('restore waits past a stable placeholder, replacement, busy engine and late
   assert.ok(p.elapsed >= 1500);
   assert.ok(result.quietMs >= 400);
   assert.equal(p.loads, 1);
+});
+
+test('recurring display text never masks control, progress, prose or structural churn in the same batch', async () => {
+  const timer = page('clock');
+  const loaded = await timer.load();
+  assert.equal(loaded.status, 'loaded');
+  assert.ok(timer.elapsed >= 700 && loaded.ignoredTicks > 0);
+  for (const mode of ['button', 'progress', 'words', 'structural']) {
+    const p = page(mode);
+    assert.equal((await p.load()).status, 'unstable', mode);
+    assert.equal(p.loads, 1);
+  }
+});
+
+test('missing scene fields differ from invalid data and a zero balance', async () => {
+  const p = page('normal');
+  delete p.sc.State.variables.location;
+  p.sc.State.variables.money = 0;
+  const ready = await p.api({ mode: 'inspect' });
+  assert.equal(ready.scene.location, null);
+  assert.equal(ready.scene.money, 0);
+  assert.equal((await p.load()).status, 'loaded');
+  p.sc.State.variables.money = NaN;
+  assert.equal((await p.api({ mode: 'inspect' })).status, 'busy');
 });
 
 test('idle engine and matching variables alone cannot settle a still resizing scene', async () => {
@@ -109,6 +157,16 @@ test('unavailable, mismatched or disallowed native APIs never fall back to slot 
 
 test('fixture help and scope/path errors work without connecting or disclosing a target', () => {
   assert.match(run(['play','fixture','load','--help']).stdout, /--name NAME/);
+  for (const opts of [
+    ['--target', 'chrome:PRIVATE', '--test-environment', 'no'],
+    ['--target', 'chrome:PRIVATE', '--target-id', 'another'],
+    ['--target', 'android:PRIVATE/org.game', '--target-id', 'a'],
+    ['--target', 'android:PRIVATE/org.game', '--target-id', 'a', '--test-environment', 'yes'],
+  ]) {
+    const r = run(['play', 'fixture', 'save', '--name', 'test', ...opts], 1);
+    assert.match(r.stderr, /FIXTURE_TARGET/);
+    assert.doesNotMatch(r.stderr, /PRIVATE/);
+  }
   for (const name of ['../private', 'x:y', 'NUL', 'CON', 'com1', 'a/b', 'bad.', 'a\\b']) {
     const r = run(['play','fixture','save','--target','chrome:PRIVATE','--name',name,'--test-environment','yes'],1);
     assert.match(r.stderr, /FIXTURE_NAME/);

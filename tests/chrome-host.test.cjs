@@ -16,6 +16,26 @@ test('execution-context events cannot store scalar values as context objects',()
  const context={id:1,uniqueId:'context',auxData:{isDefault:true,frameId:'frame'},origin:'http://127.0.0.1:8000'};
  host.onEvent('Runtime.executionContextCreated',{context});assert.equal(host.contexts.get(1),context);
 });
+test('dialog hints stay on the current frame and clear on close or invalidation', () => {
+  const host = Object.create(ChromeHost.prototype);
+  host.capture = { onEvent() {} };
+  host.binding = { frameId: 'main' };
+  host.client = {};
+  host.contexts = new Map();
+  const open = frameId => host.onEvent('Page.javascriptDialogOpening', { frameId, message: 'PRIVATE_DIALOG' });
+  open('child');
+  assert.ok(!host.dialogPending);
+  open('main');
+  assert.equal(host.dialogPending, true);
+  assert.doesNotMatch(JSON.stringify(host), /PRIVATE_DIALOG/);
+  host.onEvent('Page.javascriptDialogClosed', {});
+  assert.equal(host.dialogPending, false);
+  open('main');
+  host.onEvent('Runtime.executionContextsCleared', {});
+  assert.equal(host.dialogPending, false);
+  open('main');
+  assert.equal(host.dialogPending, false);
+});
 test('malformed frame metadata invalidates an existing binding permanently',async()=>{
  const host=Object.create(ChromeHost.prototype);let malformed=true;
  host.assertActive=()=>{};host.verifyBrowser=async()=>{};

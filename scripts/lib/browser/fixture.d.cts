@@ -1,13 +1,14 @@
-// Generated from fixture.cts by TypeScript 6.0.2; source-lf-sha256=7460c23c898ee8085b1f084357b86392e3de84d5644738b50b3b7d3367f3c7aa
+// Generated from fixture.cts by TypeScript 6.0.2; source-lf-sha256=950f4d58d59b303d6b80779ee8e59c0d85d6ba78d4b0085cd4d959343714bc82
 interface Scene {
     game: string[];
     passage: string;
-    money: number;
-    time: number;
-    location: string;
+    money: number | null;
+    time: number | null;
+    location: string | null;
 }
 type Request = {
     mode: 'inspect';
+    forSave?: boolean;
 } | {
     mode: 'save';
     token: string;
@@ -31,6 +32,7 @@ type Result = {
     scene: Scene;
     frames: number;
     quietMs: number;
+    ignoredTicks: number;
 } | {
     status: 'unsupported' | 'busy' | 'incompatible' | 'refused' | 'unconfirmed' | 'unstable' | 'mismatch';
 };

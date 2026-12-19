@@ -1,4 +1,4 @@
-// Generated from pc-http.cts by TypeScript 6.0.2; source-lf-sha256=72b9ef0bea18768c49ea6b75fbae252aef021d8fbd4f8c68a0ea934685ea62d4
+// Generated from pc-http.cts by TypeScript 6.0.2; source-lf-sha256=8d81371058bf97c13706e411c74c4fc141f021e106b1523b57a629f0b8498801
 "use strict";
 'use strict';
 const fs = require('node:fs');
@@ -10,6 +10,11 @@ const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
     '.webp': 'image/webp', '.gif': 'image/gif', '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2',
     '.ttf': 'font/ttf', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.mp4': 'video/mp4' };
 const error = () => Object.assign(Error('Review the selected HTML and explicit resource manifest'), { code: 'PC_RESOURCES_INVALID' });
+// A packaged game may have tens of thousands of sprite files. Only explicitly
+// mapped raster assets get the extra capacity, never scripts or SVG documents.
+const raster = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/x-icon']);
+const maxManifestBytes = 12 * 1024 * 1024;
+const maxResources = 32768;
 function resourcePath(value) {
     if (typeof value !== 'string' || !value.startsWith('/') || /[\\?#\u0000-\u001f\u007f]/.test(value))
         throw error();
@@ -30,16 +35,18 @@ function resourcePath(value) {
 function load(html, manifest) {
     const entries = [{ urlPath: '/index.html', file: html }];
     if (manifest !== undefined) {
-        if (!path.isAbsolute(manifest) || fs.statSync(manifest).size > 262144)
+        if (!path.isAbsolute(manifest) || fs.statSync(manifest).size > maxManifestBytes)
             throw error();
         const raw = JSON.parse(fs.readFileSync(manifest, 'utf8'));
         const data = raw;
-        if (!data || Object.keys(data).sort().join() !== 'resources,schemaVersion' || data.schemaVersion !== 1 || !Array.isArray(data.resources) || data.resources.length > 512)
+        if (!data || Object.keys(data).sort().join() !== 'resources,schemaVersion' || data.schemaVersion !== 1 ||
+            !Array.isArray(data.resources) || data.resources.length > maxResources)
             throw error();
         entries.push(...data.resources);
     }
     const files = new Map();
     let total = 0;
+    let otherResources = 0;
     for (const raw of entries) {
         const entry = raw;
         if (!entry || Object.keys(entry).sort().join() !== 'file,urlPath' || typeof entry.file !== 'string' || !path.isAbsolute(entry.file))
@@ -49,6 +56,9 @@ function load(html, manifest) {
             throw error();
         const type = mime[path.extname(key).toLowerCase()];
         if (!type || fs.lstatSync(entry.file).isSymbolicLink())
+            throw error();
+        const image = raster.has(type) && mime[path.extname(entry.file).toLowerCase()] === type;
+        if (raw !== entries[0] && !image && ++otherResources > 512)
             throw error();
         const fd = fs.openSync(entry.file, 'r');
         let bytes;

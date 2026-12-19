@@ -67,6 +67,20 @@ test('real CLI binds one document, compares observations, acts and refuses same-
   assert.deepEqual(json(file('current','state-after.json')),{n:1});
 });
 
+test('an alert during a click adds a private timeout hint without dismissing or replaying', options, async t => {
+  const f = await browser(t, `<!doctype html><button id="one"
+    onclick="alert('PRIVATE_DIALOG_TEXT')">Open</button>`);
+  const action = f.write('click.json', { type: 'web-click', selector: '#one' });
+  const failed = f.run(['play', 'action', ...f.isolated, '--file', action, '--out', f.file('attempt')], 1);
+  const record = json(f.file('attempt', 'manifest.json'));
+  assert.equal(record.automaticReplay, false);
+  assert.notEqual(record.status, 'not-dispatched');
+  assert.equal(record.failure.code, 'ETIMEDOUT');
+  assert.equal(record.failure.reason, 'page-dialog-opened');
+  assert.match(failed.stderr, /ETIMEDOUT.*page-dialog-opened.*close event/);
+  assert.doesNotMatch(failed.stderr + JSON.stringify(record), /PRIVATE_DIALOG_TEXT/);
+});
+
 test('Chrome evidence reports console counts while keeping the body and replay attribution private',options,async t=>{
   const f=await browser(t,'<!doctype html><title>Neutral</title><script>console.error("PRIVATE_TEST_EVENT")</script>');
   const r=f.run(['evidence',...f.target,'--window-ms','30','--out',f.file('report')]);

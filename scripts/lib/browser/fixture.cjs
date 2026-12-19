@@ -1,4 +1,4 @@
-// Generated from fixture.cts by TypeScript 6.0.2; source-lf-sha256=7460c23c898ee8085b1f084357b86392e3de84d5644738b50b3b7d3367f3c7aa
+// Generated from fixture.cts by TypeScript 6.0.2; source-lf-sha256=950f4d58d59b303d6b80779ee8e59c0d85d6ba78d4b0085cd4d959343714bc82
 "use strict";
 async function fixture(request) {
     const w = window;
@@ -25,11 +25,14 @@ async function fixture(request) {
             roots.length !== 1 || !node.isConnected || node.matches('.passage-in,.passage-out') ||
             node.closest('[hidden],[aria-busy="true"]') ||
             !valid(state?.passage) || node.getAttribute('data-passage') !== state.passage ||
-            !valid(v?.location) || !Number.isFinite(v.money) || !Number.isFinite(v.timeStamp))
+            !v || ('location' in v && !valid(v.location)) || ('money' in v && !Number.isFinite(v.money)) ||
+            ('timeStamp' in v && !Number.isFinite(v.timeStamp)))
             return null;
+        // A prologue may not have created every game variable yet. Missing is
+        // distinct from zero, and a malformed existing value is still rejected.
         const scene = {
-            game, passage: state.passage, money: v.money,
-            time: v.timeStamp, location: v.location,
+            game, passage: state.passage, money: (v.money ?? null),
+            time: (v.timeStamp ?? null), location: (v.location ?? null),
         };
         const rect = node.getBoundingClientRect();
         const style = getComputedStyle(node);
@@ -41,6 +44,8 @@ async function fixture(request) {
     if (!original)
         return { status: 'busy' };
     if (request.mode === 'inspect') {
+        if (request.forSave && sc.Config?.saves?.isAllowed?.() === false)
+            return { status: 'refused' };
         const details = sc.State?.variables?.saveDetails;
         const date = details?.loadTime;
         const stamp = date instanceof Date ? Date.prototype.getTime.call(date) : null;
@@ -74,7 +79,45 @@ async function fixture(request) {
         let since = 0;
         let frame = 0;
         let finished = false;
-        const observer = new MutationObserver(() => { frames = 0; });
+        let ignoredTicks = 0;
+        const ticks = new WeakMap();
+        function recurringText(change) {
+            const leaf = change.type === 'characterData' ? change.target.parentElement : change.target;
+            if (change.type === 'attributes' || !(leaf instanceof Element) || leaf === root ||
+                !leaf.isConnected || leaf.childNodes.length !== 1 || leaf.firstChild?.nodeType !== Node.TEXT_NODE)
+                return false;
+            const control = leaf.closest('a,button,input,select,textarea,label,progress,meter,[onclick],[contenteditable],[tabindex],' +
+                '[role]:not([role="timer"]),[aria-busy="true"],.link-internal,.macro-link,.error,.error-view');
+            if (control && control !== root && root?.contains(control))
+                return false;
+            if (change.type === 'childList' && (change.removedNodes.length !== 1 || change.addedNodes.length !== 1 ||
+                change.removedNodes[0].nodeType !== Node.TEXT_NODE || change.addedNodes[0].nodeType !== Node.TEXT_NODE)) {
+                return false;
+            }
+            // Only a repeating, short display value qualifies. New words, control
+            // replacement and layout changes still restart the settle window.
+            const text = leaf.textContent?.trim() ?? '';
+            if (!text || text.length > 64)
+                return false;
+            const decorative = leaf.matches('[aria-hidden="true"]');
+            if (!decorative && (!/\d/.test(text) || /[%％]/.test(text)))
+                return false;
+            const shape = decorative ? 'decoration' : text.replace(/\d+/g, '#');
+            const at = performance.now();
+            const last = ticks.get(leaf);
+            const count = last && last.shape === shape && at - last.at < 400 ? last.count + 1 : 1;
+            ticks.set(leaf, { shape, at, count });
+            return count >= 3;
+        }
+        const observer = new MutationObserver(changes => {
+            let ignored = 0;
+            for (const change of changes)
+                if (recurringText(change))
+                    ignored++;
+            if (!changes.length || ignored < changes.length)
+                frames = 0;
+            ignoredTicks += ignored;
+        });
         // A placeholder scene can itself look stable. Give the engine the entire
         // render budget to converge and report a stable mismatch separately.
         const timeout = setTimeout(() => {
@@ -103,7 +146,7 @@ async function fixture(request) {
                         observer.disconnect();
                         observer.observe(node, {
                             childList: true, subtree: true, characterData: true,
-                            attributeFilter: ['data-passage', 'hidden', 'inert', 'disabled'],
+                            attributeFilter: ['data-passage', 'hidden', 'inert', 'disabled', 'aria-busy'],
                         });
                         root = node;
                         frames = 0;
@@ -115,7 +158,7 @@ async function fixture(request) {
                     }
                     const quietMs = Math.floor(performance.now() - since);
                     if (++frames >= 3 && quietMs >= 400 && matches(scene)) {
-                        return finish({ status: 'loaded', scene, frames, quietMs });
+                        return finish({ status: 'loaded', scene, frames, quietMs, ignoredTicks });
                     }
                 }
                 frame = requestAnimationFrame(tick);

@@ -1,4 +1,4 @@
-// Generated from cli-help.cts by TypeScript 6.0.2; source-lf-sha256=43b5b49e0b0a15c1263e3efc1978caad1711e1ee1e2c8aa7335c582312994d44
+// Generated from cli-help.cts by TypeScript 6.0.2; source-lf-sha256=b086a7cb9f953cf3790a14aab3f936b4040413683400c6554ceee75018b56d11
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.summary = exports.targetHelp = exports.usage = void 0;
@@ -82,10 +82,11 @@ exports.usage = {
     Center hit counts only. Add --gameplay yes or --shop yes with --out for private details.
     With --gameplay yes, --format text shows labels, regions and blockers locally.
     Or use --run RUN_DIR [--screenshot yes] to record the endpoint of a loaded fixture once.
-  play fixture save|load --name NAME --target TARGET --test-environment yes
-    Save: optional --paths '$score,$inventory[0].name'. Load: optional --out NEW_RUN_DIR.
+  play fixture save --name NAME --target TARGET [--paths '$score,$inventory[0].name']
+  play fixture load --name NAME --target TARGET --test-environment yes [--out NEW_RUN_DIR]
     Local artifacts/fixtures, no player slot. Native hooks may write outside the snapshot.
-    Only authorized disposable copies. Android also needs --target-id ID --authorization-file SCOPE_JSON.
+    Only authorized disposable copies. Only an owned Chrome save can omit --test-environment yes.
+    Android: --test-environment yes --target-id ID --authorization-file SCOPE_JSON for both commands.
   play compare --before RUN_A --after RUN_B [--out NEW_DIR] [--format text|json]
     Same fixture, two independent runs. Use --out RUN_DIR/step-01 on each action or journey.
     Close each run with play observe --run RUN_DIR. Two matching screenshots enable offline compare.html.

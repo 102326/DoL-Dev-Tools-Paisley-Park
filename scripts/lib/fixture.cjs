@@ -1,4 +1,4 @@
-// Generated from fixture.cts by TypeScript 6.0.2; source-lf-sha256=3441e311b90761cddbd1b0169e07e554b681f088ef2ae5ed2217582e3037e494
+// Generated from fixture.cts by TypeScript 6.0.2; source-lf-sha256=b9fedb4f4fe275f6d07b556b67174fea676a9ef09fbabd0cbd075f89ac1e50be
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
@@ -10,12 +10,23 @@ const local = require("./local-evidence.cjs");
 const grant = require("./game-scope.cjs");
 const probe = require("./browser/fixture.cjs");
 const replay = require("./play-compare.cjs");
-const core = ['$location', '$money', '$timeStamp'];
 const { fail } = local;
 const equal = (a, b) => pages.digest(a) === pages.digest(b);
-function selection(paths) {
-    const selected = state.paths(paths).filter(p => !core.includes(p));
-    return state.selection({ paths: [...core, ...selected] });
+function selection(scene, paths) {
+    const core = [];
+    if (scene.location !== null)
+        core.push('$location');
+    if (scene.money !== null)
+        core.push('$money');
+    if (scene.time !== null)
+        core.push('$timeStamp');
+    const selected = [...new Set([...core, ...paths])];
+    if (!selected.length)
+        throw fail('FIXTURE_STATE');
+    return state.selection({ paths: selected });
+}
+function verifiable(snapshot) {
+    return snapshot.complete && snapshot.rows.length > 0 && !snapshot.rows.some(([, value]) => typeof value === 'object' && value !== null && value.type === 'absent');
 }
 function destination(name, create) {
     if (typeof name !== 'string' || !/^[\p{L}\p{N}_-]{1,64}$/u.test(name) ||
@@ -55,7 +66,7 @@ function read(dir) {
             input.data.filename !== 'save.dat' || input.expected.game.length !== 5)
             throw fail('FIXTURE_INVALID');
         const baseline = state.checked(input.baseline);
-        if (!baseline.complete || !equal(selection(baseline.selection.paths.join(',')), baseline.selection)) {
+        if (!verifiable(baseline) || !equal(selection(input.expected, baseline.selection.paths), baseline.selection)) {
             throw fail('FIXTURE_INVALID');
         }
         const bytes = local.read(path.join(dir, 'save.dat'), 3 * 1024 * 1024, 'FIXTURE_INVALID');
@@ -81,7 +92,10 @@ async function native(page, request) {
     throw fail(Object.hasOwn(reasons, result.status) ? reasons[result.status] : 'FIXTURE_UNCONFIRMED');
 }
 function checkTarget(options, op) {
-    if (options['test-environment'] !== 'yes')
+    // pages.use verifies the owned browser profile, exact target and document
+    // before any native hook. A save still counts as a possible side effect.
+    const ownedExport = op === 'save' && options.host === 'chrome' && options['test-environment'] === undefined;
+    if (!ownedExport && options['test-environment'] !== 'yes')
         throw fail('FIXTURE_TARGET');
     if (options.host === 'chrome') {
         if (options['authorization-file'] !== undefined || options['target-id'] !== undefined)
@@ -116,23 +130,29 @@ async function run(args) {
     const verify = checkTarget(options, op);
     const dir = destination(options.name, op === 'save');
     const archive = op === 'load' ? read(dir) : undefined;
-    const fields = archive?.input.baseline.selection ?? selection(options.paths);
+    const requested = state.paths(options.paths);
     const out = options.out === undefined ? undefined : local.fresh(options.out);
     const token = archive?.input.token ?? (0, node_crypto_1.randomUUID)();
     let sent = false;
     try {
         const report = await pages.use(options, async (page) => {
             await verify(page);
-            const ready = await native(page, { mode: 'inspect' });
+            const ready = await native(page, { mode: 'inspect', forSave: op === 'save' });
             if (ready.status !== 'ready')
                 throw fail('FIXTURE_UNSUPPORTED');
             const expected = archive?.input.expected ?? ready.scene;
             if (!equal(expected.game, ready.scene.game))
                 throw fail('FIXTURE_INCOMPATIBLE');
+            const fields = archive?.input.baseline.selection ?? selection(expected, requested);
+            const verified = fields.paths.length;
             const capture = () => state.capture(page, page.documentHash, fields);
             const baseline = archive?.input.baseline ?? await capture();
-            if (!baseline.complete)
+            if (!verifiable(baseline)) {
+                if (baseline.gaps.some(gap => gap.reason === 'accessor')) {
+                    throw Object.assign(fail('FIXTURE_STATE'), { fixtureReason: 'accessor' });
+                }
                 throw fail('FIXTURE_STATE');
+            }
             if (!archive)
                 reserve(dir);
             if (out) {
@@ -160,19 +180,22 @@ async function run(args) {
                 const data = local.write(path.join(dir, 'save.dat'), result.data);
                 const body = { kind: 'ge-native-fixture', schemaVersion: 1, token, expected, baseline, data };
                 local.save(path.join(dir, 'fixture.json'), { ...body, sha256: pages.digest(body) });
-                return { status: 'saved', fixture: read(dir).input.sha256, bytes: data.bytes };
+                return { status: 'saved', fixture: read(dir).input.sha256, bytes: data.bytes, verified };
             }
             if (result.status !== 'loaded' || !archive)
                 throw fail('FIXTURE_UNCONFIRMED');
-            const summary = { status: 'loaded', fixture: archive.input.sha256, frames: result.frames, quietMs: result.quietMs };
+            const summary = {
+                status: 'loaded', fixture: archive.input.sha256, frames: result.frames,
+                quietMs: result.quietMs, ignoredTicks: result.ignoredTicks,
+            };
             if (out) {
                 replay.record(out, {
                     ...summary, kind: 'start', scene: final.scene, loadTime: final.loadTime, state: actual, host: page.host,
                 });
             }
-            return summary;
+            return { ...summary, verified };
         }, { connectTimeoutMs: 15000, timeoutMs: 30000 });
-        console.log(JSON.stringify({ ...report, name: options.name, verified: fields.paths.length, externalRollback: false }));
+        console.log(JSON.stringify({ ...report, name: options.name, externalRollback: false }));
     }
     catch (error) {
         const code = error?.code;

@@ -1,4 +1,4 @@
-// Generated from diagnostics.cts by TypeScript 6.0.2; source-lf-sha256=a12e49ef86b0b2c6a8dd5f30e8054e373e9f43f2ebddfdd3884accb2dbef5ddf
+// Generated from diagnostics.cts by TypeScript 6.0.2; source-lf-sha256=3da018affe3011f0c04b36c93c4bfcdc200e3fa1b79a45f1b0597797d3dcb2b8
 "use strict";
 // Public diagnostic metadata is finite; page messages, input and paths never pass through.
 const methods = new Set(['Input.dispatchMouseEvent', 'Runtime.evaluate', 'Runtime.callFunctionOn', 'Runtime.getProperties', 'Runtime.enable',
@@ -69,11 +69,14 @@ function describe(error) {
     const method = typeof metadata?.cdpMethod === 'string' ? metadata.cdpMethod : '';
     const field = typeof metadata?.actionField === 'string' ? metadata.actionField : '';
     const reason = typeof metadata?.actionReason === 'string' ? metadata.actionReason : '';
+    const pendingDialog = code === 'ETIMEDOUT' && phase === 'cdp.command' && metadata?.pcDialogPending === true;
     const initialReason = typeof metadata?.pcDocumentReason === 'string' && initialDocumentReasons.has(metadata.pcDocumentReason) ? metadata.pcDocumentReason : undefined;
     let stage, hint;
     if (code === 'CDP_DISCOVERY_TIMEOUT' || code === 'CDP_CONNECT_TIMEOUT' || code === 'ETIMEDOUT' && cdpStages.includes(phase)) {
         stage = code === 'CDP_DISCOVERY_TIMEOUT' ? 'cdp.discovery' : code === 'CDP_CONNECT_TIMEOUT' ? 'cdp.connect' : phase;
         hint = 'The CDP phase timed out; this is not proof of device failure or remote cancellation. Check the original target and execution evidence. Do not blindly replay an operation that may have been dispatched.';
+        if (pendingDialog)
+            hint = 'A page dialog opened with no observed close event. Check the dialog first. ' + hint;
     }
     else if (code === 'WEB_ACTION_REJECTED') {
         stage = 'action.result';
@@ -92,6 +95,7 @@ function describe(error) {
         ...(stage === 'action.validate' && fields.includes(field) ? { field } : {}),
         ...(code === 'WEB_ACTION_REJECTED' ? { source: 'page-reported' } : {}),
         ...(code === 'WEB_ACTION_REJECTED' && Object.hasOwn(rejections, reason) ? { reason } : {}),
+        ...(pendingDialog ? { reason: 'page-dialog-opened' } : {}),
         ...(code === 'PC_DOCUMENT_CHANGED' && initialReason ? { reason: initialReason } : {}), hint };
 }
 function knownCode(code) { return typeof code === 'string' && Object.hasOwn(entries, code); }

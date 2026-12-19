@@ -102,6 +102,9 @@ async function capture(options:pcSession.Options,act=false){
   report.status=act?'dispatch-acknowledged':'observed';checkpoint();return report;
  }catch(e){
   report.failure={code:['PC_DOCUMENT_CHANGED','WEB_ACTION_REJECTED','ETIMEDOUT','CDP_CONNECTION_CLOSED'].includes((e as {code?:unknown}|null|undefined)?.code as string)?(e as {code:string}).code:'PC_CAPTURE_FAILED',cause:'See current target and original action evidence; no automatic retry'};
+  if (host?.dialogPending && report.failure.code === 'ETIMEDOUT' && e instanceof Error && Object.isExtensible(e)) {
+    Object.assign(e, { pcDialogPending: true });
+  }
   const diagnostic=(require('./diagnostics.cjs') as typeof import('./diagnostics.cjs')).describe(e);
   if(diagnostic?.reason)report.failure.reason=diagnostic.reason;
   if(!act)report.status='failed';checkpoint();throw e;

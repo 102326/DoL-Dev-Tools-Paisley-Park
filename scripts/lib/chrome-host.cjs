@@ -1,4 +1,4 @@
-// Generated from chrome-host.cts by TypeScript 6.0.2; source-lf-sha256=6cdff55a8ada65e7e8428f5eb30bd67809a1375339b5856a24b440ec97d1fde5
+// Generated from chrome-host.cts by TypeScript 6.0.2; source-lf-sha256=bace20dd847c4281d52efc74224703aec14970bba1e62137f6a62cddb2d47509
 "use strict";
 const object = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 function mainFrame(value) {
@@ -19,6 +19,7 @@ const failure = (code) => Object.assign(Error(code), { code });
 // M1 supports an explicitly owned Chrome and one immutable document. No title
 // selection, automatic retarget, navigation adoption or dispatched-action retry.
 class ChromeHost {
+    dialogPending = false;
     constructor(target, { timeoutMs = 5000, binding = null, assertActive = () => { }, allowMetrics = false, allowPointer = false, onDocumentEvent, operationTimeoutMs = timeoutMs } = {}) {
         this.target = validateTarget(target);
         binding ??= target.document ?? null;
@@ -74,6 +75,13 @@ class ChromeHost {
             relayRuntime(this.onDocumentEvent, this.contexts, this.binding.uniqueContextId, method, params);
         if (this.binding && (method === 'Runtime.executionContextsCleared' || method === 'Runtime.executionContextDestroyed' && this.contexts.get(params.executionContextId)?.uniqueId === this.binding.uniqueContextId || method === 'Page.navigatedWithinDocument' && params.frameId === this.binding.frameId))
             this.invalid = true;
+        // Preserve only an unmatched event on the current binding. Never collect
+        // page text, answer a prompt or infer whether an action took effect.
+        if (this.invalid || method === 'Page.javascriptDialogClosed')
+            this.dialogPending = false;
+        else if (method === 'Page.javascriptDialogOpening' && this.client && this.binding &&
+            (params.frameId === undefined || params.frameId === this.binding.frameId))
+            this.dialogPending = true;
         if (method === 'Runtime.executionContextCreated') {
             if (!object(params.context))
                 throw failure('CDP_INVALID_RESPONSE');
@@ -259,7 +267,7 @@ class ChromeHost {
         return result;
     }
     expression(source) { return `(()=>{if(location.href!==${JSON.stringify(this.binding.url)})throw Error('Bound URL changed');return (${source});})()`; }
-    close() { this.client?.close(); this.client = null; this.objects.clear(); this.releasedObjects.clear(); this.groups.clear(); this.globalId = null; }
+    close() { this.dialogPending = false; this.client?.close(); this.client = null; this.objects.clear(); this.releasedObjects.clear(); this.groups.clear(); this.globalId = null; }
 }
 const api = { ChromeHost };
 module.exports = api;

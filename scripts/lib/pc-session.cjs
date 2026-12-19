@@ -1,4 +1,4 @@
-// Generated from pc-session.cts by TypeScript 6.0.2; source-lf-sha256=d6eeec1b30304e3c2f7b3634937b901345778946335b946f440730aea38e7174
+// Generated from pc-session.cts by TypeScript 6.0.2; source-lf-sha256=3338c8e9c461c0ca60a9b36e38d0f2f8daf803ebbf92de0f5895e86caa07e542
 "use strict";
 const stepDiff = require("./step-diff.cjs");
 const state = require("./state-diff.cjs");
@@ -187,6 +187,9 @@ async function capture(options, act = false) {
     }
     catch (e) {
         report.failure = { code: ['PC_DOCUMENT_CHANGED', 'WEB_ACTION_REJECTED', 'ETIMEDOUT', 'CDP_CONNECTION_CLOSED'].includes(e?.code) ? e.code : 'PC_CAPTURE_FAILED', cause: 'See current target and original action evidence; no automatic retry' };
+        if (host?.dialogPending && report.failure.code === 'ETIMEDOUT' && e instanceof Error && Object.isExtensible(e)) {
+            Object.assign(e, { pcDialogPending: true });
+        }
         const diagnostic = require('./diagnostics.cjs').describe(e);
         if (diagnostic?.reason)
             report.failure.reason = diagnostic.reason;

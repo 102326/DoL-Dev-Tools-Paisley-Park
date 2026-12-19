@@ -9,7 +9,7 @@ export function snapshotHint(steps: unknown[]) {
   return flags.join(' ');
 }
 export function errorMessage(value: unknown) {
-  const error = value as { code?: unknown; cliOperation?: unknown } | null;
+  const error = value as { code?: unknown; cliOperation?: unknown; fixtureReason?: unknown } | null;
   const detail = (require('./diagnostics.cjs') as typeof import('./diagnostics.cjs')).describe(error);
   if (detail) {
     const method = detail.method ? 'method=' + detail.method + '; ' : '';
@@ -18,14 +18,19 @@ export function errorMessage(value: unknown) {
     return `[${detail.code} stage=${detail.stage}] ${method}${field}${reason}${detail.hint}`;
   }
   const known: Record<string, [string, string]> = {
-    FIXTURE_TARGET: ['fixture.target', 'Use an authorized disposable copy with --test-environment yes. Android requires an exact page and matching save/load-save scope.'],
+    FIXTURE_TARGET: ['fixture.target', 'Use an authorized disposable copy. Loads and Android exports require --test-environment yes. Android needs an exact page and matching save/load-save scope.'],
     FIXTURE_NAME: ['fixture.path', 'Use one local name under artifacts/fixtures. Do not use paths, links or reserved device names.'],
     FIXTURE_INVALID: ['fixture.input', 'Check the original fixture.json and save.dat together. Do not import unknown saves.'],
     FIXTURE_UNSUPPORTED: ['fixture.native', 'This game does not expose the supported native SugarCube save and render APIs. No slot fallback.'],
     FIXTURE_BUSY: ['fixture.ready', 'Wait for a playable scene, a closed dialog and an idle engine. No fixture operation was sent.'],
     FIXTURE_INCOMPATIBLE: ['fixture.identity', 'The game or engine does not match this fixture. No import was sent.'],
     FIXTURE_REFUSED: ['fixture.save', 'The current scene changed or does not allow saving. No export was requested.'],
-    FIXTURE_STATE: ['fixture.state', 'Cannot verify the selected paths. Check --paths against the game and use a supported scene.'],
+    FIXTURE_STATE: [
+      'fixture.state',
+      error?.fixtureReason === 'accessor'
+        ? 'A selected path crosses a getter. Choose an own data field instead. See docs/REPLAY.md. No export was requested.'
+        : 'Choose existing state with --paths. Include a verifiable field if all three default fields are absent.',
+    ],
     PLAY_RUN_INVALID: ['play.run', 'Check the original run directory and intact start/end records. A missing end cannot prove the result.'],
     PLAY_RUN_CHANGED: ['play.run', 'The document, game or native load changed. Recheck the active run. No endpoint recorded.'],
     PLAY_RUN_MISMATCH: ['play.compare', 'Use two distinct verified loads of the same fixture with matching initial state.'],

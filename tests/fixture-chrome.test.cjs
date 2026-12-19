@@ -62,7 +62,7 @@ test('same start, two bound documents, independent deltas, action + Journey and 
   const a = await browser(t, html);
   const b = await browser(t, html);
   const cli = (args, status) => run(args, status, a.dir);
-  const saved = JSON.parse(cli([...save, ...a.isolated]).stdout);
+  const saved = JSON.parse(cli([...save, ...a.target]).stdout);
   assert.equal(saved.verified, 6);
   assert.equal(saved.externalRollback, false);
   assert.match(cli([...save, ...a.isolated], 1).stderr, /OUTPUT_EXISTS/);
@@ -130,6 +130,74 @@ test('same start, two bound documents, independent deltas, action + Journey and 
   // Even intact action evidence cannot be borrowed from another document.
   fs.cpSync(a.file('A', 'step-0'), a.file('B', 'step-other'), { recursive:true });
   assert.match(cli(compare, 1).stderr, /PLAY_STEP_INVALID/);
+});
+
+test('a repeating clock does not mask late controls or prevent a stable native load', options, async t => {
+  const f = await browser(t, html.replace('root.querySelector(\'button\').onclick', `
+        document.querySelector('#passages').setAttribute('role', 'main');
+        const clock = document.createElement('span');
+        clock.textContent = '00:00';
+        root.append(clock);
+        const spinner = document.createElement('span');
+        spinner.setAttribute('aria-hidden', 'true');
+        spinner.textContent = '|';
+        root.append(spinner);
+        let n = 0;
+        setInterval(() => {
+          const text = '00:' + String(++n % 60).padStart(2, '0');
+          if (n % 2) clock.textContent = text;
+          else clock.firstChild.data = text;
+          spinner.textContent = n % 2 ? '/' : '|';
+        }, 60);
+        setTimeout(() => {
+          root.append(document.createElement('button'));
+          window.controlAt = performance.now();
+        }, 320);
+        root.querySelector('button').onclick`));
+  run([...save, ...f.isolated], 0, f.dir);
+  const loaded = JSON.parse(run([...load, ...f.isolated, '--out', 'clock'], 0, f.dir).stdout);
+  assert.ok(loaded.ignoredTicks > 0);
+  assert.ok(loaded.quietMs >= 400);
+  assert.equal(json(f.file('clock', 'start.json')).ignoredTicks, loaded.ignoredTicks);
+  assert.equal(await f.evaluate('loads === 1 && performance.now() - window.controlAt >= 400'), true);
+});
+
+test('owned save follows native policy and verifies only available or explicitly selected state', options, async t => {
+  const f = await browser(t, html);
+  const cli = (args, status) => run(args, status, f.dir);
+  const simple = ['play', 'fixture', 'save', '--name', 'intro', ...f.target];
+  const stale = structuredClone(f.record);
+  stale.target.document.loaderId += '-stale';
+  const old = cli([...save, '--target', 'chrome:' + f.write('stale.json', stale)], 1);
+  assert.match(old.stderr, /PC_DOCUMENT_CHANGED/);
+  assert.equal(await f.evaluate('exports'), 0);
+  await f.evaluate('(SugarCube.Config.saves.isAllowed = () => false, true)');
+  assert.match(cli(simple, 1).stderr, /FIXTURE_REFUSED/);
+  assert.equal(fs.existsSync(f.file('artifacts', 'fixtures', 'intro')), false);
+  await f.evaluate('(SugarCube.Config.saves.isAllowed = () => true, State.variables = { chapter: 1 }, true)');
+  assert.match(cli(simple, 1).stderr, /FIXTURE_STATE/);
+  assert.match(cli([...simple, '--paths', '$typo'], 1).stderr, /FIXTURE_STATE/);
+  await f.evaluate(`(() => {
+    window.getterCalls = 0;
+    Object.defineProperty(State.variables, 'worn', {
+      enumerable: true, configurable: true, get() { window.getterCalls++; return {}; }
+    });
+    return true;
+  })()`);
+  assert.match(cli([...simple, '--paths', '$worn.upper.name'], 1).stderr, /FIXTURE_STATE.*getter/);
+  assert.equal(await f.evaluate('window.getterCalls'), 0);
+  await f.evaluate('delete State.variables.worn');
+  assert.equal(await f.evaluate('exports'), 0);
+  const saved = JSON.parse(cli([...simple, '--paths', '$chapter']).stdout);
+  assert.equal(saved.verified, 1);
+  await f.evaluate('State.variables = { chapter: 2, money: 11, location: "home", timeStamp: 0 }');
+  const restore = ['play', 'fixture', 'load', '--name', 'intro'];
+  assert.match(cli([...restore, ...f.target], 1).stderr, /FIXTURE_TARGET/);
+  assert.equal(await f.evaluate('loads'), 0);
+  const loaded = JSON.parse(cli([...restore, ...f.isolated, '--out', 'intro']).stdout);
+  assert.equal(loaded.fixture, saved.fixture);
+  assert.deepEqual(await f.evaluate('[State.variables.chapter, exports, loads]'), [1, 1, 1]);
+  assert.equal(JSON.parse(cli(['play', 'observe', '--run', 'intro', ...f.target]).stdout).complete, true);
 });
 
 test('reload within a document invalidates the old run, native restore leaves external writes intact', options, async t => {

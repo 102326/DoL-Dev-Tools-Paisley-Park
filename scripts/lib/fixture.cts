@@ -21,13 +21,22 @@ interface Fixture {
   data: ReturnType<typeof local.write>;
   sha256: string;
 }
-const core = ['$location', '$money', '$timeStamp'];
 const { fail } = local;
 const equal = (a: unknown, b: unknown) => pages.digest(a) === pages.digest(b);
 
-function selection(paths?: string) {
-  const selected = state.paths(paths).filter(p => !core.includes(p));
-  return state.selection({ paths: [...core, ...selected] });
+function selection(scene: Scene, paths: string[]) {
+  const core = [];
+  if (scene.location !== null) core.push('$location');
+  if (scene.money !== null) core.push('$money');
+  if (scene.time !== null) core.push('$timeStamp');
+  const selected = [...new Set([...core, ...paths])];
+  if (!selected.length) throw fail('FIXTURE_STATE');
+  return state.selection({ paths: selected });
+}
+
+function verifiable(snapshot: state.Snapshot) {
+  return snapshot.complete && snapshot.rows.length > 0 && !snapshot.rows.some(([, value]) =>
+    typeof value === 'object' && value !== null && value.type === 'absent');
 }
 
 function destination(name: unknown, create: boolean) {
@@ -65,7 +74,7 @@ function read(dir: string) {
         typeof input.token !== 'string' || !/^[a-f0-9-]{36}$/.test(input.token) ||
         input.data.filename !== 'save.dat' || input.expected.game.length !== 5) throw fail('FIXTURE_INVALID');
     const baseline = state.checked(input.baseline);
-    if (!baseline.complete || !equal(selection(baseline.selection.paths.join(',')), baseline.selection)) {
+    if (!verifiable(baseline) || !equal(selection(input.expected, baseline.selection.paths), baseline.selection)) {
       throw fail('FIXTURE_INVALID');
     }
     const bytes = local.read(path.join(dir, 'save.dat'), 3 * 1024 * 1024, 'FIXTURE_INVALID');
@@ -91,7 +100,10 @@ async function native(page: pages.Page, request: Request) {
 }
 
 function checkTarget(options: Options, op: 'save' | 'load') {
-  if (options['test-environment'] !== 'yes') throw fail('FIXTURE_TARGET');
+  // pages.use verifies the owned browser profile, exact target and document
+  // before any native hook. A save still counts as a possible side effect.
+  const ownedExport = op === 'save' && options.host === 'chrome' && options['test-environment'] === undefined;
+  if (!ownedExport && options['test-environment'] !== 'yes') throw fail('FIXTURE_TARGET');
   if (options.host === 'chrome') {
     if (options['authorization-file'] !== undefined || options['target-id'] !== undefined) throw fail('FIXTURE_TARGET');
     return async (_page: pages.Page) => {};
@@ -125,20 +137,27 @@ async function run(args: string[]) {
   const verify = checkTarget(options, op);
   const dir = destination(options.name, op === 'save');
   const archive = op === 'load' ? read(dir) : undefined;
-  const fields = archive?.input.baseline.selection ?? selection(options.paths);
+  const requested = state.paths(options.paths);
   const out = options.out === undefined ? undefined : local.fresh(options.out);
   const token = archive?.input.token ?? randomUUID();
   let sent = false;
   try {
     const report = await pages.use(options, async page => {
       await verify(page);
-      const ready = await native(page, { mode: 'inspect' });
+      const ready = await native(page, { mode: 'inspect', forSave: op === 'save' });
       if (ready.status !== 'ready') throw fail('FIXTURE_UNSUPPORTED');
       const expected = archive?.input.expected ?? ready.scene;
       if (!equal(expected.game, ready.scene.game)) throw fail('FIXTURE_INCOMPATIBLE');
+      const fields = archive?.input.baseline.selection ?? selection(expected, requested);
+      const verified = fields.paths.length;
       const capture = () => state.capture(page, page.documentHash, fields);
       const baseline = archive?.input.baseline ?? await capture();
-      if (!baseline.complete) throw fail('FIXTURE_STATE');
+      if (!verifiable(baseline)) {
+        if (baseline.gaps.some(gap => gap.reason === 'accessor')) {
+          throw Object.assign(fail('FIXTURE_STATE'), { fixtureReason: 'accessor' });
+        }
+        throw fail('FIXTURE_STATE');
+      }
       if (!archive) reserve(dir);
       if (out) {
         local.directory(out);
@@ -164,18 +183,21 @@ async function run(args: string[]) {
         const data = local.write(path.join(dir, 'save.dat'), result.data);
         const body = { kind: 'ge-native-fixture', schemaVersion: 1, token, expected, baseline, data };
         local.save(path.join(dir, 'fixture.json'), { ...body, sha256: pages.digest(body) });
-        return { status: 'saved', fixture: read(dir).input.sha256, bytes: data.bytes };
+        return { status: 'saved', fixture: read(dir).input.sha256, bytes: data.bytes, verified };
       }
       if (result.status !== 'loaded' || !archive) throw fail('FIXTURE_UNCONFIRMED');
-      const summary = { status: 'loaded', fixture: archive.input.sha256, frames: result.frames, quietMs: result.quietMs };
+      const summary = {
+        status: 'loaded', fixture: archive.input.sha256, frames: result.frames,
+        quietMs: result.quietMs, ignoredTicks: result.ignoredTicks,
+      };
       if (out) {
         replay.record(out, {
           ...summary, kind: 'start', scene: final.scene, loadTime: final.loadTime, state: actual, host: page.host,
         });
       }
-      return summary;
+      return { ...summary, verified };
     }, { connectTimeoutMs: 15000, timeoutMs: 30000 });
-    console.log(JSON.stringify({ ...report, name: options.name, verified: fields.paths.length, externalRollback: false }));
+    console.log(JSON.stringify({ ...report, name: options.name, externalRollback: false }));
   } catch (error) {
     const code = (error as {code?: string})?.code;
     if (sent && (!code || !Object.values<string>(reasons).includes(code))) throw fail('FIXTURE_UNCONFIRMED');
