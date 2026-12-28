@@ -92,3 +92,72 @@ test('Chrome evidence reports console counts while keeping the body and replay a
   assert.match(r.stdout,/cached Runtime events/);
   assert.deepEqual(data.received,{consoleErrors:1,exceptions:0});
 });
+
+test('delayed action sample keeps the initial evidence and counts late errors only once', options, async t => {
+  const f = await browser(t, `<!doctype html><button id="one">Go</button><script>
+    window.n=0;
+    document.querySelector('button').onclick=()=>{
+      window.n++;
+      console.error('PRIVATE_FIRST');
+      setTimeout(()=>{console.error('PRIVATE_LATE');document.querySelector('button').remove()},350);
+    }
+  </script>`);
+  const file = f.write('click.json',{type:'web-click',selector:'#one'});
+  const args=['play','action',...f.isolated,'--file',file,'--observe-ms'];
+  for(const bad of ['0','5001','1.5','-1']){
+    f.run([...args,bad,'--out',f.file('invalid')],1);
+    assert.equal(fs.existsSync(f.file('invalid')),false);
+  }
+  const run=f.run([...args,'650','--out',f.file('attempt')]);
+  const report=JSON.parse(run.stdout);
+  assert.equal(report.status,'dispatch-acknowledged');
+  assert.equal(report.businessOutcome,'not-inferred');
+  assert.equal(report.observation.status,'observed');
+  assert.equal(report.observation.initial.consoleErrors,1);
+  assert.deepEqual(report.observation.initial.control,{match:'same',previousDetached:false,focusWithin:true});
+  assert.deepEqual(report.diff.control,{match:'missing',previousDetached:true,focusWithin:null});
+  assert.equal(report.observation.laterConsoleErrors,1);
+  assert.equal(report.diff.consoleErrors,2);
+  assert.equal(json(f.file('attempt','manifest.json')).toolVersion,f.run(['--version']).stdout.trim());
+  assert.equal(json(f.file('attempt','initial.json')).consoleErrors,1);
+  assert.equal(json(f.file('attempt','diff.json')).consoleErrors,2);
+  assert.equal(await f.evaluate('window.n'),1);
+  assert.doesNotMatch(run.stdout,/PRIVATE_/);
+});
+
+test('late alert interrupts observation without hiding the dispatch or answering the dialog',options, async t=>{
+  const f=await browser(t,`<!doctype html><button id="one"
+    onclick="setTimeout(()=>alert('PRIVATE_LATE_ALERT'),350)">Go</button>`);
+  const file=f.write('click.json',{type:'web-click',selector:'#one'});
+  const failed=f.run(['play','action',...f.isolated,'--file',file,'--out',f.file('attempt'),'--observe-ms','650','--format','text'],1);
+  const report=json(f.file('attempt','manifest.json'));
+  assert.equal(report.status,'dispatch-acknowledged');
+  assert.equal(report.observation.status,'interrupted');
+  assert.equal(report.observation.initial.file,'initial.json');
+  assert.equal(report.failure.code,'PC_DIALOG_PENDING');
+  assert.equal(report.automaticReplay,false);
+  assert.equal(report.businessOutcome,'not-inferred');
+  assert.match(failed.stderr,/PC_DIALOG_PENDING/);
+  assert.match(failed.stderr,/已收到输入回执，业务结果待核对/);
+  assert.match(failed.stderr,/复查不完整。已保留 initial.json/);
+  assert.match(failed.stderr,/勿重复操作/);
+  assert.doesNotMatch(failed.stderr+JSON.stringify(report),/PRIVATE_LATE_ALERT/);
+});
+
+test('a delayed sample refuses a changed document and does not replay the original click',options,async t=>{
+  const f=await browser(t,`<!doctype html><button id="one"
+    onclick="window.n++;setTimeout(()=>location.hash='next',350)">Go</button><script>window.n=0</script>`);
+  const file=f.write('click.json',{type:'web-click',selector:'#one'});
+  const args=['play','action',...f.isolated,'--file',file,'--observe-ms','650'];
+  f.run([...args,'--out',f.file('plan'),'--plan'],1);
+  assert.equal(fs.existsSync(f.file('plan')),false);
+  const failed=f.run([...args,'--out',f.file('attempt')],1);
+  const report=json(f.file('attempt','manifest.json'));
+  assert.match(failed.stderr,/PC_DOCUMENT_CHANGED/);
+  assert.equal(report.status,'dispatch-acknowledged');
+  assert.equal(report.observation.status,'interrupted');
+  assert.equal(report.observation.initial.file,'initial.json');
+  assert.equal(report.failure.code,'PC_DOCUMENT_CHANGED');
+  assert.equal(report.automaticReplay,false);
+  assert.equal(fs.existsSync(f.file('attempt','diff.json')),false);
+});

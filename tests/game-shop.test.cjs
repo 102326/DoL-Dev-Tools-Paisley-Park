@@ -103,8 +103,11 @@ test('native shop preparation retains the registered money closure without a glo
   const module={exports:{}},require=name=>name==='./game-contract.cjs'?contracts:nativeRequire(name);
   // Substitute only the fixture price fingerprint; actual source rejection is
   // covered above, and closure source validation belongs to game-contract tests.
-  const source=fs.readFileSync(file,'utf8').replace(shop.costSourceSha256,createHash('sha256').update(String(f.fn)).digest('hex'));
-  vm.runInNewContext('(function(require,module){'+source+'\n})',{})(require,module);
+  const query={exports:{}};
+  const source=fs.readFileSync(nativeRequire.resolve('./game-shop-query.cjs'),'utf8').replace(shop.costSourceSha256,createHash('sha256').update(String(f.fn)).digest('hex'));
+  vm.runInNewContext('(function(require,module){'+source+'\n})',{})(nativeRequire,query);
+  const binding=name=>name==='./game-shop-query.cjs'?query.exports:require(name);
+  vm.runInNewContext('(function(require,module){'+fs.readFileSync(file,'utf8')+'\n})',{})(binding,module);
   if(fault){await assert.rejects(module.exports.prepare(client,{type:'dol-shop',operation:'buy-one'},f.request.goal),e=>e.code===(fault==='cleanup'?'NATIVE_BINDING_CLEANUP_FAILED':'MAPPING_UNAVAILABLE'));
    assert.equal(released.length,6);assert.deepEqual(groups,fault==='attestation'?[]:['native-money']);
   }else{

@@ -1,4 +1,4 @@
-// Generated from fixture.cts by TypeScript 6.0.2; source-lf-sha256=b9fedb4f4fe275f6d07b556b67174fea676a9ef09fbabd0cbd075f89ac1e50be
+// Generated from fixture.cts by TypeScript 6.0.2; source-lf-sha256=2036a94194ba46e3dc089325fa4b5db92ae432cc745072f67fe14b788edabbc1
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
@@ -103,7 +103,7 @@ function checkTarget(options, op) {
         return async (_page) => { };
     }
     const scope = local.json(options['authorization-file'], 8192, 'FIXTURE_TARGET');
-    const intent = op === 'save' ? 'save' : 'load-save';
+    const intent = cli_common_cjs_1.fixtureIntents[op];
     if (!options['target-id'] || !grant.validate(scope) || scope.host === 'chrome' ||
         options.serial !== scope.serial || options.package !== scope.package || !scope.intents.includes(intent)) {
         throw fail('FIXTURE_TARGET');

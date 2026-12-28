@@ -1,4 +1,4 @@
-// Generated from journey.cts by TypeScript 6.0.2; source-lf-sha256=c795f010f03412327b954b3a887d0e4dc549bab8929cbf8b722af2b185b4ddd1
+// Generated from journey.cts by TypeScript 6.0.2; source-lf-sha256=f6f17c0e729f429ebe18a43fa1774eaaa6bc2838813fcedbb35b1a2327f2cf28
 "use strict";
 const state = require("./state-diff.cjs");
 const pages = require("./bound-page.cjs");
@@ -228,7 +228,7 @@ async function run(options, loaded, overrides = {}) {
                     }
                     const baseline = options.stateSelection ? await observeState() : null;
                     const web = options.observeWebSteps && step.type.startsWith('web-') ? await ctx.ensureWebview() : null;
-                    const sample = web && ctx.capture ? await stepDiff.before(web, ctx.capture, pages.documentHash(ctx)) : null;
+                    const sample = web && ctx.capture ? await stepDiff.before(web, ctx.capture, pages.documentHash(ctx), step.selector) : null;
                     try {
                         if (options.host === 'chrome' || baseline || sample) {
                             entry.outcome = 'unknown; side effect may have occurred';

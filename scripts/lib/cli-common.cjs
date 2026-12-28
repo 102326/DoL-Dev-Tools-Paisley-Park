@@ -1,7 +1,7 @@
-// Generated from cli-common.cts by TypeScript 6.0.2; source-lf-sha256=dd84d63c530bdb2707df2371454d9f6817ccd0307498ec9f76c36adbcbdc9bcb
+// Generated from cli-common.cts by TypeScript 6.0.2; source-lf-sha256=02e50bd09fcfae9d12bf99440d30f91df951e005d4479c7c992f64d8b80b4d34
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.targetFlags = exports.sessions = exports.invalid = void 0;
+exports.targetFlags = exports.maxActionObserveMs = exports.fixtureIntents = exports.sessions = exports.invalid = void 0;
 exports.selectList = selectList;
 exports.parse = parse;
 exports.write = write;
@@ -12,6 +12,8 @@ const { redact } = require('./privacy.cjs');
 const invalid = (code = 'INVALID_CLI_ARGUMENTS') => Object.assign(Error('Invalid command input'), { code });
 exports.invalid = invalid;
 exports.sessions = ['request', 'propose', 'dispatch', 'resume', 'reconcile', 'checkpoint', 'cancel', 'status'];
+exports.fixtureIntents = { save: 'save', load: 'load-save' };
+exports.maxActionObserveMs = 5000;
 exports.targetFlags = ['--target', '--target-id', '--webview-socket'];
 function selectTarget(options) {
     if (options.target === undefined)

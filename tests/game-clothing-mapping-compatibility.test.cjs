@@ -33,7 +33,7 @@ async function prepare(old,mode){
    }
    if(['Runtime.releaseObject','Runtime.releaseObjectGroup'].includes(method)){if(mode==='cleanup-failure')throw Error('synthetic cleanup');return{}}throw Error('Unexpected method');
  }};
- const api=load('game-shop',old,{'./game-contract.cjs':{async attestFunctionMacro(...args){frames.push({attest:args.slice(1)});return{objectGroup:'native-money',objectId:'original-handler',functionId:'native-debit'}},async sameObject(){return mode!=='handler-changed'}}},price);
+ const api=load('game-shop',old,{...(!old && {'./game-shop-query.cjs':load('game-shop-query',false,{},price)}),'./game-contract.cjs':{async attestFunctionMacro(...args){frames.push({attest:args.slice(1)});return{objectGroup:'native-money',objectId:'original-handler',functionId:'native-debit'}},async sameObject(){return mode!=='handler-changed'}}},price);
  let result,error;try{result=mode==='inspect'?await api.inspect(client):await api.prepare(client,{type:'dol-shop',operation:mode==='quantity'?'quantity-one':'buy-one'},{kind:'purchase-one'},{quote:mode==='quote-changed'?{variant:{variable:'hairpin',colour:'black',accessoryColour:'white',modder:null},baselineMoney:99,baselineCount:0,baselineWornCount:0,unitCost:10}:undefined})}catch(e){error=project(e)}return copy({frames,result,error});
 }
 test('shop purchases preserve native debit ownership, quotes, refusals and cleanup frames', async () => {
@@ -60,6 +60,32 @@ test('shop read preserves visible facts without debit bindings or a quantity act
   const refused = await prepare(false, 'quantity');
   assert.equal(refused.error.code, 'MAPPING_UNAVAILABLE');
   assert.deepEqual(refused.frames, []);
+});
+
+test('shop query accepts a reviewed price without loading purchase preparation or debit bindings', async () => {
+  const price = 'function syntheticPrice(){return 10}';
+  const allowed = new Set(['node:crypto', './browser-abi/shop-mapping.cjs']);
+  const query = load('game-shop-query', false, new Proxy({}, {
+    getOwnPropertyDescriptor(_, id) {
+      assert.ok(allowed.has(id), 'Unexpected dependency: ' + id);
+    },
+  }), price);
+  assert.equal(query.prepare, undefined);
+  const calls = [];
+  const result = await query.inspect({async send(method, params) {
+    calls.push(method);
+    if (method === 'Runtime.evaluate') {
+      assert.equal(params.expression, 'window.getClothingCost');
+      return {result:{objectId:'price'}};
+    }
+    assert.equal(params.objectId, 'price');
+    if (method === 'Runtime.releaseObject') return {};
+    return {result:{value:params.arguments ? {status:'available', cost:10} : price}};
+  }});
+  assert.deepEqual(calls, ['Runtime.evaluate','Runtime.callFunctionOn','Runtime.callFunctionOn','Runtime.releaseObject']);
+  assert.equal(result.cost, 10);
+  assert.equal(result.actions, false);
+  assert.equal(result.bindingCleanup, 'completed');
 });
 
 test('shop inspection releases the price handle even when rejected and reports cleanup failures', async () => {

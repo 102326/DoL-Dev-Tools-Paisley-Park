@@ -17,6 +17,7 @@ const initialDocumentReasons = new Set(['initial-empty-document','initial-url-mi
 
 
 const entries = {
+  PC_DIALOG_PENDING: ['action.result','A page dialog opened without an observed close event. Inspect the original page and manifest before any further action. Do not replay the input.'],
   PC_DOCUMENT_CHANGED: ['pc.document','The original document binding is invalid. Preserve pending effects; a fresh binding is for new work, not settlement or automatic replay.'],
   PC_TARGET_UNAVAILABLE: ['pc.target','The exact owned page is unavailable. Inspect host pages; no replacement page was adopted.'],
   PC_BROWSER_METADATA_INVALID: ['pc.browser','The original browser identity response is malformed. Inspect the owned endpoint; this does not prove a device fault or process change. No other browser was adopted.'],

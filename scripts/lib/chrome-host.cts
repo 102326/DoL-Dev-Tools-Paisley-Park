@@ -58,7 +58,7 @@ class ChromeHost {
  onEvent(method:string,raw:unknown){
   const params=raw as Record<string,unknown>;
   if(!this.onDocumentEvent)this.capture.onEvent(method,params);
-  else if(this.client&&this.binding&&!this.invalid)relayRuntime(this.onDocumentEvent,this.contexts,this.binding.uniqueContextId,method,params);
+  else if(this.client&&this.binding&&!this.invalid)relayRuntime(this.onDocumentEvent,this.contexts,this.binding.uniqueContextId,method,params,this.binding.frameId);
   if(this.binding&&(method==='Runtime.executionContextsCleared'||method==='Runtime.executionContextDestroyed'&&this.contexts.get(params.executionContextId)?.uniqueId===this.binding!.uniqueContextId||method==='Page.navigatedWithinDocument'&&params.frameId===this.binding.frameId))this.invalid=true;
   // Preserve only an unmatched event on the current binding. Never collect
   // page text, answer a prompt or infer whether an action took effect.

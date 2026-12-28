@@ -1,4 +1,4 @@
-// Generated from cli-errors.cts by TypeScript 6.0.2; source-lf-sha256=adaae7e9ac34d143301f60090e4623d99dd922151fc05900ac20528fabb1c793
+// Generated from cli-errors.cts by TypeScript 6.0.2; source-lf-sha256=3716fe0e5e0c6ce930f869c5fe6a4fb0a5187f96482fce4b6d32e0b38748c43b
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.snapshotHint = snapshotHint;
@@ -124,6 +124,10 @@ function errorMessage(value) {
         WATCH_PROBE: [
             'star.watch',
             'Unable to validate the bound observer. Check target generation and document readiness.',
+        ],
+        WATCH_DIALOG_OPENED: [
+            'star.watch',
+            'A main-frame dialog opened. No reply was sent. Check the original page and partial incident before further input. Do not replay.',
         ],
         WATCH_INCOMPLETE: [
             'star.capture',

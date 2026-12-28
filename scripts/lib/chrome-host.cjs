@@ -1,4 +1,4 @@
-// Generated from chrome-host.cts by TypeScript 6.0.2; source-lf-sha256=bace20dd847c4281d52efc74224703aec14970bba1e62137f6a62cddb2d47509
+// Generated from chrome-host.cts by TypeScript 6.0.2; source-lf-sha256=0734742e63b784fab76edfbbf3b49bb6b3c00a19862899e03ff4302b5a0f5044
 "use strict";
 const object = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 function mainFrame(value) {
@@ -72,7 +72,7 @@ class ChromeHost {
         if (!this.onDocumentEvent)
             this.capture.onEvent(method, params);
         else if (this.client && this.binding && !this.invalid)
-            relayRuntime(this.onDocumentEvent, this.contexts, this.binding.uniqueContextId, method, params);
+            relayRuntime(this.onDocumentEvent, this.contexts, this.binding.uniqueContextId, method, params, this.binding.frameId);
         if (this.binding && (method === 'Runtime.executionContextsCleared' || method === 'Runtime.executionContextDestroyed' && this.contexts.get(params.executionContextId)?.uniqueId === this.binding.uniqueContextId || method === 'Page.navigatedWithinDocument' && params.frameId === this.binding.frameId))
             this.invalid = true;
         // Preserve only an unmatched event on the current binding. Never collect

@@ -293,3 +293,109 @@ test('preview interrupted before first apply reports a stop, not invalid CSS',t=
   assert.match(r.stderr,/PATCH_WATCH_STOPPED.*before the first/i);
   assert.doesNotMatch(r.stderr,/PATCH_INPUT|PRIVATE|COMMAND_FAILED/);
 });
+
+test('compact help lists CLI features without loading any runtime, target or installer',t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'ge-help-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const hook=path.join(root,'offline.cjs');
+  fs.writeFileSync(hook,`
+    const mod=require('node:module'),load=mod._load;
+    mod._load=function(id,...args){
+      if(/(?:cli-play|cli-host|pc-session|chrome-host|game-goal|game-store|install-skill|doctor|execution-context|xstate|node:sqlite|child_process|node:net|node:http)/.test(id))
+        throw Error('unexpected runtime '+id);
+      return load.call(this,id,...args);
+    };
+  `);
+  const result=run(['--help','json'],['--require',hook]);
+  assert.equal(result.status,0,result.stderr);
+  const index=JSON.parse(result.stdout);
+  assert.equal(index.schemaVersion,1);
+  assert.equal(index.version,run(['--version']).stdout.trim());
+  assert.equal(index.scope,'cli-only');
+  assert.deepEqual(index.commands,Object.keys(fromCLI('./lib/cli-help.cjs').usage));
+  assert.deepEqual(index.play.fixture.android.intents,{save:'save',load:'load-save'});
+  assert.equal(index.play.fixture.externalRollback,false);
+  assert.deepEqual(index.play.action.observeMs,{host:'chrome',min:1,max:5000});
+  assert.equal(index.play.journey.observeMs,undefined);
+  for(const mode of ['action','journey']) {
+    assert.equal(index.play[mode].controlDiff,true);
+    assert.equal(index.play[mode].text,true);
+    assert.match(run(['play',mode,'--help']).stdout,/--format text/);
+  }
+  assert.equal(index.play.compare.offline,true);
+  assert.equal(index.play.compare.actionGaps,true);
+  assert.equal(index.star.watch.mainFrameDialog,true);
+  assert.equal(index.star.watch.automaticReply,false);
+  assert.ok(result.stdout.length < 1600);
+  assert.equal(run(['--help','json','--target','chrome:PRIVATE_TARGET']).status,1);
+  assert.equal(run(['--help','unknown']).status,1);
+});
+
+test('focused fixture help exposes both operations or exactly the requested one',()=>{
+  for(const op of ['save','load']){
+    const r=run(['play','fixture',op,'--help']);
+    assert.equal(r.status,0,r.stderr);
+    assert.match(r.stdout,new RegExp('^play fixture '+op+' --name'));
+    assert.match(r.stdout,/--authorization-file/);
+    assert.match(r.stdout,/--target-id/);
+    assert.match(r.stdout,/--test-environment yes/);
+    if(op==='load'){
+      assert.match(r.stdout,/--out NEW_RUN_DIR/);
+      assert.doesNotMatch(r.stdout,/--paths|play fixture save/);
+    }else{
+      assert.match(r.stdout,/--paths/);
+      assert.doesNotMatch(r.stdout,/--out|play fixture load/);
+    }
+  }
+  const both=run(['play','fixture','--help']);
+  assert.match(both.stdout,/play fixture save/);
+  assert.match(both.stdout,/play fixture load/);
+  assert.equal(run(['play','fixture','unknown','--help']).status,1);
+  assert.doesNotMatch(run(['play','journey','--help']).stdout,/--observe-ms|--probe/);
+  assert.match(run(['play','action','--help']).stdout,/--observe-ms 1\.\.5000/);
+});
+
+test('brief plans and malformed options are offline and leave private inputs out of the terminal',t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'ge-brief-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const file=path.join(root,'PRIVATE_ACTION.json'), out=path.join(root,'output');
+  fs.writeFileSync(file,JSON.stringify({type:'web-click',selector:'#PRIVATE_ITEM'}));
+  const args=['play','action','--file',file,'--target','android:PRIVATE_PHONE/com.example.app','--out',out,'--plan'];
+  for(const flags of [['--format','xml'],['--format','text','--format','text'],['--observe-ms','20']]){
+    const refused=run([...args,...flags]);
+    assert.equal(refused.status,1);
+    assert.doesNotMatch(refused.stderr,/PRIVATE_/);
+    assert.equal(fs.existsSync(out),false);
+  }
+  const plan=run([...args,'--format','text']);
+  assert.equal(plan.status,0,plan.stderr);
+  assert.match(plan.stdout,/仅检查计划，共 1 步，未执行/);
+  assert.doesNotMatch(plan.stdout,/PRIVATE_/);
+});
+
+test('brief observations keep unknown counts and focus distinct from zero and suppress raw data',()=>{
+  const brief=fromCLI('./lib/play-summary.cjs');
+  const unknown=brief.observe({controls:{visible:'PRIVATE_LABEL',hits:{blocked:0},truncated:true}});
+  assert.match(unknown,/可见控件 未知（仅部分）/);
+  assert.match(unknown,/被挡 0/);
+  assert.doesNotMatch(unknown,/PRIVATE_LABEL/);
+  const partial=brief.action({status:'dispatch-acknowledged',
+    diff:{warnings:[],focus:null,macroErrorsAdded:null,consoleErrors:0,exceptions:0},
+    stateDiff:{changed:0,complete:false}});
+  const first={match:'same',previousDetached:false,focusWithin:true};
+  assert.equal(brief.initialControl(first,{...first}),'');
+  assert.match(brief.initialControl(first,{match:'missing',previousDetached:true,focusWithin:null}),/首次采样时仍匹配原控件/);
+  assert.match(partial,/焦点未知/);
+  assert.match(partial,/新增宏错误 未知/);
+  assert.match(partial,/所选状态变化 0（仅部分可比）/);
+  const stopped=brief.sequence({status:'partial',steps:[...Array.from({length:16},()=>({type:'wait',status:'completed'})),
+    {status:'failed',type:'web-click',diagnostic:{code:'WEB_ACTION_REJECTED',reason:'covered'}}]});
+  assert.match(stopped,/step-16.*WEB_ACTION_REJECTED.*covered/);
+  assert.match(stopped,/不要重放/);
+  const guarded=brief.sequence({status:'partial',steps:[
+    {type:'web-activate',status:'completed'},
+    {type:'web-click',status:'failed',outcome:'not dispatched; guard rejection acknowledged'},
+  ]});
+  assert.match(guarded,/step-0.*DOM 激活，跳过遮挡检查/);
+  assert.match(guarded,/step-1.*未派发输入/);
+});

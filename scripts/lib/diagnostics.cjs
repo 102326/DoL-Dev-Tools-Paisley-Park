@@ -1,4 +1,4 @@
-// Generated from diagnostics.cts by TypeScript 6.0.2; source-lf-sha256=3da018affe3011f0c04b36c93c4bfcdc200e3fa1b79a45f1b0597797d3dcb2b8
+// Generated from diagnostics.cts by TypeScript 6.0.2; source-lf-sha256=4ad995eeecd7911afc8e51a3fc14c5bbbde6eec3ad51e04f22d18583c19d01a4
 "use strict";
 // Public diagnostic metadata is finite; page messages, input and paths never pass through.
 const methods = new Set(['Input.dispatchMouseEvent', 'Runtime.evaluate', 'Runtime.callFunctionOn', 'Runtime.getProperties', 'Runtime.enable',
@@ -8,6 +8,7 @@ const cdpStages = ['cdp.discovery', 'cdp.connect', 'cdp.command'];
 const fields = ['action', 'type', 'selector', 'value', 'x', 'y', 'degrees'];
 const initialDocumentReasons = new Set(['initial-empty-document', 'initial-url-mismatch', 'initial-context-unavailable', 'initial-loader-unavailable']);
 const entries = {
+    PC_DIALOG_PENDING: ['action.result', 'A page dialog opened without an observed close event. Inspect the original page and manifest before any further action. Do not replay the input.'],
     PC_DOCUMENT_CHANGED: ['pc.document', 'The original document binding is invalid. Preserve pending effects; a fresh binding is for new work, not settlement or automatic replay.'],
     PC_TARGET_UNAVAILABLE: ['pc.target', 'The exact owned page is unavailable. Inspect host pages; no replacement page was adopted.'],
     PC_BROWSER_METADATA_INVALID: ['pc.browser', 'The original browser identity response is malformed. Inspect the owned endpoint; this does not prove a device fault or process change. No other browser was adopted.'],

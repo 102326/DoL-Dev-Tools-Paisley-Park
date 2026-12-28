@@ -1,6 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{execFileSync}=require('node:child_process');
 const {install}=require('../scripts/lib/install-skill.cjs'),{resolve,validateRoot}=require('../.agents/skills/dol-dev-tools-paisley-park/scripts/resolve.cjs');
-test('installed creator route needs only the guide in its own Tools tree', t => {
+test('installed Skill resolves its own offline CLI features and creator guide', t => {
  const base=fs.mkdtempSync(path.join(os.tmpdir(),'creator route '));
  t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
  const dest=path.join(base,'skills/dol-dev-tools-paisley-park');
@@ -10,6 +10,14 @@ test('installed creator route needs only the guide in its own Tools tree', t => 
  assert.ok(link,'installed Skill needs an absolute creator guide link');
  const guide=path.resolve(link[1]);
  assert.equal(guide,path.join(toolsRoot,'docs','CREATOR.md'));
+ assert.match(installed,/--help json/);
+ assert.match(installed,/--observe-ms 650/);
+ const env={...process.env};delete env.DOL_DEV_TOOLS_HOME;
+ const resolved=JSON.parse(execFileSync(process.execPath,[path.join(dest,'scripts/resolve.cjs')],{env,encoding:'utf8'}));
+ const index=JSON.parse(execFileSync(process.execPath,[resolved.cli,'--help','json'],{env,cwd:base,encoding:'utf8'}));
+ assert.equal(resolved.root,toolsRoot);
+ assert.equal(index.version,resolved.version);
+ assert.equal(index.play.action.observeMs.host,'chrome');
  const source=fs.readFileSync(guide,'utf8');
  assert.match(source,/作品接续/);
  assert.doesNotMatch(source,/examples\/creator\/|\.html\)/);

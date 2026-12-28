@@ -16,7 +16,10 @@ declare namespace journeyAPI {
  interface Loaded {plan:unknown;sha256:string}
  interface Options extends actionTypes.Options {stateSelection?:state.Selection;out?:string;plan?:boolean;testEnvironment?:boolean;observeWebSteps?:boolean}
  interface Artifact {filename:string;sha256:string;[key:string]:unknown}
- interface Entry {index?:number;type:string;status:'failed'|'completed'|'planned';captureStart?:string;captureEnd?:string;durationMs?:number;artifacts?:Artifact[];outcome?:string;reason?:string;errorContent?:string;diagnostic?:ReturnType<typeof diagnostics.describe>;[key:string]:unknown}
+ interface Entry {
+   diff?: Awaited<ReturnType<typeof stepDiff.after>>['summary'];
+   stateDiff?: ReturnType<typeof state.summary>;
+   index?:number;type:string;status:'failed'|'completed'|'planned';captureStart?:string;captureEnd?:string;durationMs?:number;artifacts?:Artifact[];outcome?:string;reason?:string;errorContent?:string;diagnostic?:ReturnType<typeof diagnostics.describe>;[key:string]:unknown}
  interface Report {schemaVersion:number;incidentId:string;toolVersion:unknown;source:string;planSha256:string;captureStart:string;captureEnd?:string;timeoutMs:number;status:'failed'|'partial'|'planned'|'complete';steps:Entry[];cleanup:executionTypes.CleanupResult[];privacy:{inputContent:string;screenshotsRequireManualReview:true};remoteCancellationGuaranteed:false;device?:unknown;app?:unknown;[key:string]:unknown}
  interface Overrides extends executionTypes.Overrides {executeAction?:(ctx:executionTypes.Context,action:actionTypes.Action)=>Promise<unknown>}
 }
@@ -182,7 +185,7 @@ async function run(options:journeyAPI.Options, loaded:journeyAPI.Loaded, overrid
           }
           const baseline=options.stateSelection?await observeState():null;
           const web = options.observeWebSteps && step.type.startsWith('web-') ? await ctx.ensureWebview() : null;
-          const sample = web && ctx.capture ? await stepDiff.before(web, ctx.capture, pages.documentHash(ctx)) : null;
+          const sample = web && ctx.capture ? await stepDiff.before(web, ctx.capture, pages.documentHash(ctx), step.selector) : null;
           try {
             if (options.host === 'chrome' || baseline || sample) {
               entry.outcome = 'unknown; side effect may have occurred';

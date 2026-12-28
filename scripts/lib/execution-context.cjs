@@ -1,4 +1,4 @@
-// Generated from execution-context.cts by TypeScript 6.0.2; source-lf-sha256=2c135980785204dd98f8a1884fe1eb1a499696449c150cda73738e808602f08f
+// Generated from execution-context.cts by TypeScript 6.0.2; source-lf-sha256=d3b19cddc115594316e86080153ed3d5edfe0bfd87514c78d1555188f329f60a
 "use strict";
 const collectors = require('./collectors.cjs');
 const { connect } = require('./cdp.cjs');
@@ -36,10 +36,22 @@ async function documentURL(frame, transport) {
 }
 // Only the bound default document may contribute a watch event. Runtime.enable
 // may also send buffered events before the connection is ready.
-function relayRuntime(observer, contexts, uniqueId, method, raw) {
+function relayRuntime(observer, contexts, uniqueId, method, raw, frameId) {
     if (!raw || typeof raw !== 'object' || !uniqueId)
         return;
     const params = raw;
+    // A dialog event carries no Runtime context or trustworthy page clock.
+    // Require the exact main frame and its still-live default realm. Do not
+    // forward the message, URL, default text or any user response.
+    if (method === 'Page.javascriptDialogOpening') {
+        if (!frameId || params.frameId !== frameId)
+            return;
+        const bound = [...contexts.values()].some(c => c.uniqueId === uniqueId &&
+            c.auxData?.frameId === frameId && c.auxData.isDefault === true);
+        if (bound)
+            observer(method, { type: params.type });
+        return;
+    }
     const id = method === 'Runtime.consoleAPICalled' ? params.executionContextId :
         method === 'Runtime.exceptionThrown' ? params.exceptionDetails?.executionContextId : undefined;
     if (typeof id === 'number' && contexts.get(id)?.uniqueId === uniqueId)
@@ -145,7 +157,7 @@ function create(options, overrides = {}, settings = {}) {
                 if (method === 'Page.navigatedWithinDocument' && binding && params.frameId === binding.frameId)
                     invalid = 'ANDROID_DOCUMENT_CHANGED';
                 if (settings.onDocumentEvent && ctx.client && binding && !invalid)
-                    relayRuntime(settings.onDocumentEvent, contexts, binding.uniqueContextId, method, params);
+                    relayRuntime(settings.onDocumentEvent, contexts, binding.uniqueContextId, method, params, binding.frameId);
                 capture?.onEvent(method, params);
             };
             try {

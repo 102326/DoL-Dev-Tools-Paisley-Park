@@ -19,6 +19,12 @@ Before editing, check the project's short decision notes for what the author wan
 
 Use the [project’s build](../../../docs/WORKSHOP.md). Check source inputs, package, loaded scripts and behavior separately. Resume from the original [receipt](../../../docs/DEV_RECEIPT.md) with `project resume --receipt . --format text`. An old success may belong to a different build. Use a clean reload to confirm preview fixes.
 
+## Playtest with 8.5
+
+Check `node <cli> --help json` offline for CLI features. Confirm the live target separately. Use `--format text` for a short observation, action or Journey report. After each fixture load, keep its new run directory and finish it with `play observe --run DIR` on the same document. [Compare](../../../docs/REPLAY.md) only runs from the same fixture. Unobserved intervals stay unknown.
+
+Check `diff.control` for a replaced button and `diff.focus` for a lost focus target. On owned Chrome, add [`--observe-ms 650`](../../../docs/PC_RUNTIME.md#动作与结果) to the first single `play action` when the response may be delayed. For sporadic dialogs start [`star watch`](../../../docs/STAR.md) first. Preserve partial evidence and inspect the original page before deciding what happened. Never repeat an uncertain action.
+
 ## Diagnose DoL behavior
 
 - Use `play observe --target TARGET` for a quick check. Add `--gameplay yes --out NEW_DIR` only when you need private choices and text.

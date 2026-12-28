@@ -92,3 +92,45 @@ test('repeated paint errors retain their counts without creating a new source on
   assert.equal(c.errorCounts().unlocated,0);
   assert(!JSON.stringify(c.snapshot()).includes('PRIVATE_URL'));
 });
+
+test('selector samples separate changed matches from the original focus and omit selectors',()=>{
+  const {page,globals}=fixture();
+  const query=page.querySelectorAll.bind(page);
+  const selector='[data-item="PRIVATE_CATEGORY"]';
+  const node=()=>({isConnected:true,localName:'a',id:'',contains(other){return other===this},matches:()=>false});
+  const original=node(), replacement=node();
+  let current=[original];
+  page.querySelectorAll=css=>{
+    if(css!==selector)return query(css);
+    if(!current)throw Error('PRIVATE_QUERY');
+    return current;
+  };
+  const start=()=>vm.runInNewContext('('+begin.toString()+')('+JSON.stringify(selector)+')',globals);
+  const capture=start(),read=()=>JSON.parse(JSON.stringify(capture()));
+  assert.deepEqual(read().control,{match:'same',previousDetached:false,focusWithin:false});
+  current=[replacement];page.activeElement=replacement;
+  assert.deepEqual(read().control,{match:'different',previousDetached:false,focusWithin:true});
+  original.isConnected=false;
+  assert.equal(read().focus.previousDetached,false);
+  assert.deepEqual(read().control,{match:'different',previousDetached:true,focusWithin:true});
+  current=[replacement,node()];
+  assert.deepEqual(read().control,{match:'multiple',previousDetached:true,focusWithin:null});
+  const ambiguous=start();
+  current=[];
+  assert.deepEqual(read().control,{match:'missing',previousDetached:true,focusWithin:null});
+  current=null;
+  assert.deepEqual(read().control,{match:'unavailable',previousDetached:true,focusWithin:null});
+  assert.doesNotMatch(JSON.stringify(read()),/PRIVATE_/);
+  current=[replacement];
+  assert.equal(ambiguous().control.match,'unavailable');
+  assert.equal(ambiguous().control.focusWithin,null);
+  assert.equal(fixture().start()().control,null);
+});
+
+test('control summary accepts only known observations and old diffs stay unknown',()=>{
+  const {control}=require('../scripts/lib/step-diff.cjs');
+  for(const x of [undefined,null,'PRIVATE_INPUT',{}, {match:'PRIVATE_LABEL',previousDetached:true},
+    {match:'same',previousDetached:1}])assert.equal(control(x),null);
+  assert.deepEqual(control({match:'multiple',previousDetached:false,focusWithin:true,selector:'PRIVATE'}),
+    {match:'multiple',previousDetached:false,focusWithin:null});
+});

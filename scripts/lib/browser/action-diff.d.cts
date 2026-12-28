@@ -1,5 +1,5 @@
-// Generated from action-diff.cts by TypeScript 6.0.2; source-lf-sha256=60e90d7dea5301b47943e79972079133d432636315e94f0d22cf6e7eebc6a561
-declare function begin(): () => {
+// Generated from action-diff.cts by TypeScript 6.0.2; source-lf-sha256=cc771c433ff16c7dfadf412364b0ee59f168559ee9652babc75d8cfb83f430a0
+declare function begin(selector?: string): () => {
     scene: {
         before: {
             passage: string | null;
@@ -13,6 +13,19 @@ declare function begin(): () => {
         };
         changed: boolean;
     };
+    control: {
+        match: "unavailable";
+        previousDetached: null;
+        focusWithin: null;
+    } | {
+        match: "multiple" | "missing" | "unavailable";
+        previousDetached: boolean;
+        focusWithin: null;
+    } | {
+        match: "same" | "different";
+        previousDetached: boolean;
+        focusWithin: boolean | null;
+    } | null;
     focus: {
         before: string | null;
         after: string | null;

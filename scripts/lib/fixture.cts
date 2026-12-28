@@ -1,7 +1,7 @@
 import fs = require('node:fs');
 import path = require('node:path');
 import { randomUUID } from 'node:crypto';
-import { parse, invalid, targetFlags, type Options } from './cli-common.cjs';
+import { parse, invalid, targetFlags, fixtureIntents, type Options } from './cli-common.cjs';
 import pages = require('./bound-page.cjs');
 import state = require('./state-diff.cjs');
 import local = require('./local-evidence.cjs');
@@ -109,7 +109,7 @@ function checkTarget(options: Options, op: 'save' | 'load') {
     return async (_page: pages.Page) => {};
   }
   const scope = local.json(options['authorization-file'], 8192, 'FIXTURE_TARGET');
-  const intent = op === 'save' ? 'save' : 'load-save';
+  const intent = fixtureIntents[op];
   if (!options['target-id'] || !grant.validate(scope) || scope.host === 'chrome' ||
       options.serial !== scope.serial || options.package !== scope.package || !scope.intents.includes(intent)) {
     throw fail('FIXTURE_TARGET');

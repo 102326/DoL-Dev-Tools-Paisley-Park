@@ -1,6 +1,6 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-const {browser,options,background,json,example}=require('./owned-chrome.cjs');
+const {browser,options,background,json,example,ChromeHost}=require('./owned-chrome.cjs');
 const html=`<!doctype html><title>Neutral watch</title><input id="private_input" type="password">
 <button id="one" onclick="window.count++">Read</button><div>Landmark</div>
 <script>window.count=0;console.error('private_cached');</script>`;
@@ -71,6 +71,59 @@ test('watch records exceptions, promises and sustained layout symptoms separatel
     if(['error','unhandledrejection'].includes(kind))assert.ok(incident.trigger.stack.length);
   }
 });
+test('watch retains a main-frame dialog after the action exits without reading the prompt or replying',options,async t=>{
+  const f=await browser(t,`<!doctype html><button id="one" onclick="setTimeout(()=>
+    prompt('private_message','private_default'),1150)">Open</button>`);
+  const observer=await new ChromeHost(f.record.target).open();
+  try{
+    const monitor=await watch(t,f,'late',6);
+    const file=f.write('act.json',{type:'web-click',selector:'#one'});
+    const run=f.run(['play','action',...f.isolated,'--file',file,'--out',f.file('step')]);
+    assert.equal(JSON.parse(run.stdout).status,'dispatch-acknowledged');
+    assert.equal(observer.dialogPending,false);
+    const result=await monitor.exit;
+    assert.equal(result.code,1);
+    const m=json(f.file('late','manifest.json')),i=json(f.file('late','incident.json'));
+    assert.doesNotMatch(JSON.stringify([m,i,result]),/private_|#one/);
+    assert.equal(m.status,'partial');
+    assert.equal(m.documentHash,json(f.file('step','diff.json')).documentHash);
+    assert.equal(m.screenshot,null);
+    assert.equal(m.screenshotReason,'WATCH_DIALOG_OPENED');
+    assert.equal(m.automaticReplay,false);
+    assert.equal(i.trigger.kind,'page-dialog-opened');
+    assert.equal(i.trigger.clock,'node');
+    assert.equal(i.trigger.dialogType,'prompt');
+    assert.equal(i.after,null);
+    assert.equal(i.classification,'symptom');
+    assert.match(result.errors,/WATCH_DIALOG_OPENED/);
+    assert.equal(observer.dialogPending,true);
+  }finally{observer.close()}
+});
+
+test('a prompt during an outstanding poll preserves the earlier exception and prior observation',options,async t=>{
+  // Raise both signals from the next requested sample, while CDP is awaiting the reply.
+  const f=await browser(t,`<!doctype html><div>Visible</div><script>
+    const tree=document.createTreeWalker.bind(document);
+    let reads=0;
+    document.createTreeWalker=(...args)=>{
+      if(++reads===2){console.error('private_first');alert('private_second')}
+      return tree(...args);
+    };
+  </script>`);
+  const monitor=await watch(t,f,'inflight',6);
+  const result=await monitor.exit;
+  assert.equal(result.code,1);
+  assert.match(result.errors,/WATCH_DIALOG_OPENED/);
+  const m=json(f.file('inflight','manifest.json')),i=json(f.file('inflight','incident.json'));
+  assert.equal(m.screenshot,null);
+  assert.equal(i.trigger.kind,'console.error');
+  assert.equal(i.dialog.kind,'page-dialog-opened');
+  assert.equal(i.dialog.dialogType,'alert');
+  assert.ok(i.before);
+  assert.equal(i.after,null);
+  assert.doesNotMatch(JSON.stringify([result,m,i]),/private_/);
+});
+
 test('watch cannot adopt a different same-tab location',options,async t=>{
   const f=await browser(t,html);
   const monitor=await watch(t,f,'stale');

@@ -1,8 +1,38 @@
-// Generated from action-diff.cts by TypeScript 6.0.2; source-lf-sha256=60e90d7dea5301b47943e79972079133d432636315e94f0d22cf6e7eebc6a561
+// Generated from action-diff.cts by TypeScript 6.0.2; source-lf-sha256=cc771c433ff16c7dfadf412364b0ee59f168559ee9652babc75d8cfb83f430a0
 "use strict";
 // Held only as a remote function in the bound document until play action finishes.
 // No page globals, hooks, storage writes or raw before-state export.
-function begin() {
+function begin(selector) {
+    // A selector is a sampling hint, not a new dispatch guard. Keep the original
+    // node in this closure and never export the selector, text or DOM handles.
+    const match = () => {
+        try {
+            const nodes = document.querySelectorAll(selector);
+            return nodes.length === 1 ? nodes[0] : nodes.length ? 'multiple' : 'missing';
+        }
+        catch {
+            return 'unavailable';
+        }
+    };
+    const first = selector ? match() : null;
+    function control(focus) {
+        if (!first)
+            return null;
+        const unknown = { match: 'unavailable', previousDetached: null, focusWithin: null };
+        if (typeof first === 'string')
+            return unknown;
+        try {
+            const current = match();
+            const previousDetached = !first.isConnected;
+            if (typeof current === 'string')
+                return { match: current, previousDetached, focusWithin: null };
+            return { match: current === first ? 'same' : 'different',
+                previousDetached, focusWithin: focus ? current.contains(focus) : null };
+        }
+        catch {
+            return unknown;
+        }
+    }
     const capture = () => {
         const node = document.activeElement;
         const id = node?.id && /^[A-Za-z_][\w-]{0,63}$/.test(node.id) ? '#' + node.id : '';
@@ -88,6 +118,7 @@ function begin() {
         return {
             scene: { before: before.scene, after: after.scene, changed: before.scene.passage !== after.scene.passage ||
                     before.scene.dom !== after.scene.dom || before.scene.roots !== after.scene.roots },
+            control: control(after.node),
             focus: { before: before.focus, after: after.focus, changed: before.node !== after.node,
                 previousDetached: !!before.node && !before.node.isConnected, fellBackToBody: lost },
             macroErrors: { before: before.markers.size, after: after.markers.size, truncated: partial,

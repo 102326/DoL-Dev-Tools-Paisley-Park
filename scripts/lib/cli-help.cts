@@ -1,6 +1,19 @@
-import { invalid, sessions } from './cli-common.cjs';
+import { fixtureIntents, invalid, maxActionObserveMs, sessions } from './cli-common.cjs';
 
 const { version, displayName } = require('../../package.json');
+const fixtureSyntax = {
+  save: "play fixture save --name NAME --target TARGET [--paths '$score,$inventory[0].name']",
+  load: 'play fixture load --name NAME --target TARGET --test-environment yes [--out NEW_RUN_DIR]',
+};
+export function fixtureHelp(operation?: keyof typeof fixtureSyntax) {
+  const lines = operation ? [fixtureSyntax[operation]] : Object.values(fixtureSyntax);
+  lines.push('  Local artifacts/fixtures, no player slot. Native hooks may write outside the snapshot.');
+  if (operation !== 'load') lines.push('  Only owned Chrome may omit --test-environment yes for save.');
+  if (operation !== 'save') lines.push('  Loading replaces current progress. Inspect unknown results before any further input.');
+  const intent = operation ? fixtureIntents[operation] : 'save / load-save';
+  lines.push('  Android: --test-environment yes --target-id ID --authorization-file SCOPE_JSON (' + intent + ').');
+  return lines.join('\n  ');
+}
 export const usage = {
   doctor: 'doctor [--out NEW_JSON] [--target android:SERIAL/PACKAGE] [--endpoint LOCAL_CDP]',
   install: `install --out NEW_SKILL_DIRECTORY_NAMED_dol-dev-tools-paisley-park
@@ -65,6 +78,7 @@ export const usage = {
     Owned Chrome needs no extra flags. Android and --goal require --test-environment yes.
     Wait 1..3600 s. Quiet 0 (no files), first incident 2 (private evidence), interrupted capture 1.
     Inspect incident.json for focus, passage, center hits, mutation bursts or slow replies.
+    A main-frame dialog leaves a partial incident without an answer or screenshot. Check the original page.
     If binding is lost, review the partial manifest. No screenshot from another document.`,
   inject: `inject --target TARGET [--test-environment yes] --css REVIEWED.css --out NEW_DIR
     [--asset LOCAL.webp|LOCAL.png] [--token NAME]   (CSS var(--NAME), default --ge-asset)
@@ -76,23 +90,21 @@ export const usage = {
   project:
     'project live --help for build, preview and verification. project resume --receipt . [--format text] is read-only.',
   play: `play observe --target TARGET [--out NEW_DIR]
-    Center hit counts only. Add --gameplay yes or --shop yes with --out for private details.
+    Center hit counts only. Optional --format text. For private details add --gameplay yes or --shop yes with --out (shop alone is JSON only).
     With --gameplay yes, --format text shows labels, regions and blockers locally.
-    Or use --run RUN_DIR [--screenshot yes] to record the endpoint of a loaded fixture once.
-  play fixture save --name NAME --target TARGET [--paths '$score,$inventory[0].name']
-  play fixture load --name NAME --target TARGET --test-environment yes [--out NEW_RUN_DIR]
-    Local artifacts/fixtures, no player slot. Native hooks may write outside the snapshot.
-    Only authorized disposable copies. Only an owned Chrome save can omit --test-environment yes.
-    Android: --test-environment yes --target-id ID --authorization-file SCOPE_JSON for both commands.
+    Or use --run RUN_DIR [--screenshot yes] to record the endpoint of a loaded fixture once (JSON only).
+  ${fixtureHelp()}
   play compare --before RUN_A --after RUN_B [--out NEW_DIR] [--format text|json]
     Same fixture, two independent runs. Use --out RUN_DIR/step-01 on each action or journey.
     Close each run with play observe --run RUN_DIR. Two matching screenshots enable offline compare.html.
   play action | journey --file REVIEWED_JSON --target TARGET --out NEW_DIR --test-environment yes [--plan]
     web-click checks the center and sends CDP mouse input. web-activate calls DOM click even under a cover.
     Neither proves Android touch or a business result. Inspect the original receipt before any further input.
+    Chrome single actions: --observe-ms 1..${maxActionObserveMs} saves the first diff and samples again after a delay.
+    Optional --format text summarizes dispatch and observations without page labels. Preserve the original manifest.json.
     Optional --state-diff yes [--paths '$money,$kit'] [--ignore '$clock'] [--show-strings yes]
     Net state changes for bound web actions. Review coverage in state-diff.json or step-N-state-diff.json.
-    Bound web actions include focus and error signals in diff.json or step-N-diff.json.
+    Web diffs track focus and the selector match separately. A changed match alone cannot prove the cause.
     Chrome single actions accept optional --scope SELECTOR and --probe ABS_REVIEWED_JS.
     Android protected steps use --authorization-file SCOPE_JSON --store ORIGINAL_SQLITE. No automatic replay.
   play record --target TARGET --scope SELECTOR --milliseconds 1000 --out NEW_JSON
@@ -103,6 +115,25 @@ export const usage = {
   play request|propose|dispatch|resume|reconcile|checkpoint|cancel --goal DIR --test-environment yes
     propose and checkpoint require --file JSON. Preserve original Store, target, budgets and unknown effects.`,
 };
+// Static discovery only. Do not load the doctor, an installed Skill or a live target.
+export function capabilities() {
+  return {
+    schemaVersion: 1, version, scope: 'cli-only', commands: Object.keys(usage),
+    star: { watch: { seconds: [1, 3600], mainFrameDialog: true, automaticReply: false } },
+    play: {
+      observe: { quick: true, text: true, privateChoices: '--gameplay yes --out NEW_DIR', endpoint: '--run RUN_DIR' },
+      fixture: {
+        chrome: { owned: true, loadRequiresTestEnvironment: true },
+        android: { requires: ['--target-id', '--authorization-file', '--test-environment yes'], intents: fixtureIntents },
+        externalRollback: false,
+      },
+      action: { stateDiff: true, controlDiff: true, text: true, observeMs: { host: 'chrome', min: 1, max: maxActionObserveMs } },
+      journey: { stateDiff: true, controlDiff: true, text: true },
+      compare: { offline: true, actionGaps: true, formats: ['text', 'json'] },
+      status: { formats: ['text', 'json'], originalGoalRequired: true },
+    },
+  };
+}
 export const targetHelp = `TARGET = chrome:HOST_JSON or android:SERIAL/PACKAGE [--target-id ID] [--webview-socket VERIFIED_PID_SOCKET]
 Use authorized isolated targets. Keep screenshots, page state and logs private. Inspect before sharing.`;
 export const summary = `${displayName} ${version}
@@ -111,18 +142,19 @@ export const summary = `${displayName} ${version}
   源码与接手  source  project
   试玩与恢复  play  star  inject
 
-<command> --help  ·  --help all  ·  --version  ·  README.md  ·  README.en.md
+<command> --help  ·  --help json  ·  --help all  ·  --version  ·  README.md  ·  README.en.md
 ${targetHelp}
 核对原任务的未决动作请用 play status --goal DIR`;
 // Extract the same syntax used in the grouped and full help. A nested
 // command must match a declared token, never a user's substring or regexp.
 export function focusedHelp(group: string, body: string, sub: string) {
+  if (group === 'play' && sub === 'fixture') return fixtureHelp();
   const entries = body.split(/\n  (?=[a-z])/);
   for (const block of entries) {
     const names = block.match(/^([a-z]+) ([a-z-]+(?: *\| *[a-z-]+)*) /);
     if (names?.[1] !== group || !names[2].split(/ *\| */).includes(sub)) continue;
     let text = block.replace(names[0], group + ' ' + sub + ' ');
-    if (group === 'play' && sub === 'journey') text = text.replace(/\n    Chrome single actions[^\n]*/, '');
+    if (group === 'play' && sub === 'journey') text = text.replace(/\n    Chrome single actions[^\n]*/g, '');
     if (group === 'play' && sessions.includes(sub)) {
       text = text.replace('propose and checkpoint require --file JSON. ', '');
       if (sub === 'propose' || sub === 'checkpoint') text = text.replace('--goal DIR', '--goal DIR --file JSON');

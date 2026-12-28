@@ -1,9 +1,27 @@
-// Generated from step-diff.cts by TypeScript 6.0.2; source-lf-sha256=3932f5ecd7a99612c9f408bddc28d0a91c226f51447432b25d4ac30011e4063e
+// Generated from step-diff.cts by TypeScript 6.0.2; source-lf-sha256=a4637b1fd98637609495507bf5966215fae771e6f966bec640879f473d3789dd
 "use strict";
 const action_diff_cjs_1 = require("./browser/action-diff.cjs");
-async function before(client, capture, documentHash) {
+// Project bounded, enumerated fields from the page or an older offline artifact.
+function control(value) {
+    if (!value || typeof value !== 'object')
+        return null;
+    const { match, previousDetached, focusWithin } = value;
+    if (match === 'unavailable' && previousDetached === null) {
+        return { match, previousDetached, focusWithin: null };
+    }
+    if (typeof previousDetached !== 'boolean')
+        return null;
+    if (match === 'same' || match === 'different') {
+        return { match, previousDetached, focusWithin: typeof focusWithin === 'boolean' ? focusWithin : null };
+    }
+    if (match === 'unavailable' || match === 'missing' || match === 'multiple') {
+        return { match, previousDetached, focusWithin: null };
+    }
+    return null;
+}
+async function before(client, capture, documentHash, selector) {
     const response = await client.send('Runtime.evaluate', {
-        expression: `(${action_diff_cjs_1.begin.toString()})()`, returnByValue: false,
+        expression: `(${action_diff_cjs_1.begin.toString()})(${selector ? JSON.stringify(selector) : ''})`, returnByValue: false,
     });
     return {
         id: !response.exceptionDetails && response.result?.type === 'function' ? response.result.objectId : undefined,
@@ -31,6 +49,8 @@ async function after(client, capture, sample, file = 'diff.json') {
         warnings.push('errors-observed');
     if (data?.variables.nonFinite)
         warnings.push('non-finite-value');
+    if (data?.variables.truncated)
+        warnings.push('variable-sample-truncated');
     const status = data ? 'observed' : 'unavailable';
     // Keep site-specific IDs in the local diff. A redrawn button can have the
     // same tag as its predecessor, so retain the actual node identity flags.
@@ -42,12 +62,12 @@ async function after(client, capture, sample, file = 'diff.json') {
     } : null;
     const summary = {
         file, status, warnings, changedVariables: data?.variables.changed ?? null,
-        focus, macroErrorsAdded: data?.macroErrors.added ?? null, consoleErrors, exceptions,
+        control: control(data?.control), focus, macroErrorsAdded: data?.macroErrors.added ?? null, consoleErrors, exceptions,
     };
     return {
         summary,
         detail: {
-            schemaVersion: 1, ...summary, ...data, newErrorSites, unlocatedErrors,
+            schemaVersion: 1, ...summary, ...data, control: summary.control, newErrorSites, unlocatedErrors,
             documentHash: sample.documentHash, startedAt: sample.startedAt, finishedAt: new Date().toISOString(),
             window: 'Received during this action window; not proof of causation or business completion',
         },
@@ -57,5 +77,5 @@ async function release(client, sample) {
     if (sample.id)
         await client.send('Runtime.releaseObject', { objectId: sample.id });
 }
-const stepDiff = { before, after, release };
+const stepDiff = { before, after, release, control };
 module.exports = stepDiff;

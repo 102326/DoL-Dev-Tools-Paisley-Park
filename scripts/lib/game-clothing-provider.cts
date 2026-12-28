@@ -21,7 +21,7 @@ const {createHash}:typeof import('node:crypto')=require('node:crypto');
 const predicates:typeof import('./game-goal-reader.cjs')=require('./game-goal-reader.cjs');
 const {withinSpend}:typeof import('./game-spend.cjs')=require('./game-spend.cjs');
 const semantic:typeof import('./game-semantic.cjs')=require('./game-semantic.cjs');
-const shop:typeof import('./game-shop.cjs')=require('./game-shop.cjs');
+const shop:typeof import('./game-shop-query.cjs')=require('./game-shop-query.cjs');
 const wardrobe:typeof import('../../integrations/soft-and-wet/gameplay.cjs')=require('../../integrations/soft-and-wet/gameplay.cjs');
 const nativeWardrobe:typeof import('./game-wardrobe.cjs')=require('./game-wardrobe.cjs');
 

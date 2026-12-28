@@ -1,3 +1,4 @@
+import { maxActionObserveMs } from './cli-common.cjs';
 import stepDiff = require('./step-diff.cjs');
 import state = require('./state-diff.cjs');
 import pagesApi = require('./bound-page.cjs');
@@ -6,7 +7,14 @@ declare namespace pcSession {
  type DiffSummary = Awaited<ReturnType<typeof stepDiff.after>>['summary'];
  interface OwnedRecord {format:'paisley-owned-chrome';version:1;profilePath:string;executable:string;resourceDigest:string;target:targetsType.Chrome&{document:targetsType.Document};[key:string]:unknown}
  interface Options {stateSelection?:state.Selection;out?:string;file?:string;chrome?:string;mode?:string;port?:string;resources?:string;scope?:string;probe?:string;'host-file'?:string;'resume-from'?:string;'allow-resource-update'?:string;'test-environment'?:string;[key:string]:unknown}
- interface CaptureReport {schemaVersion:number;incidentId:string;capturedAt:string;status:'not-dispatched'|'dispatching-unknown'|'dispatch-acknowledged'|'observed'|'failed';identity:unknown;action:unknown;input?:'cdp-mouse'|'dom-activation';businessOutcome:'not-inferred';automaticReplay:false;remoteCancellationGuaranteed:false;probeSha256?:string;artifacts:{file:string;sha256:string}[];diff?:DiffSummary;stateDiff?:ReturnType<typeof state.summary>;privacy:string;failure?:{code:string;cause:string;reason?:string}}
+ interface Observation {
+  requestedMs:number;
+  status:'pending'|'observed'|'unavailable'|'interrupted';
+  initial?:DiffSummary;
+  laterConsoleErrors?:number;
+  laterExceptions?:number;
+ }
+ interface CaptureReport {observation?:Observation;schemaVersion:number;toolVersion:string;incidentId:string;capturedAt:string;status:'not-dispatched'|'dispatching-unknown'|'dispatch-acknowledged'|'observed'|'failed';identity:unknown;action:unknown;input?:'cdp-mouse'|'dom-activation';businessOutcome:'not-inferred';automaticReplay:false;remoteCancellationGuaranteed:false;probeSha256?:string;artifacts:{file:string;sha256:string}[];diff?:DiffSummary;stateDiff?:ReturnType<typeof state.summary>;privacy:string;failure?:{code:string;cause:string;reason?:string}}
 }
 'use strict';
 const fs:typeof import('node:fs')=require('node:fs'),path:typeof import('node:path')=require('node:path'),{createHash,randomUUID}:typeof import('node:crypto')=require('node:crypto');
@@ -56,20 +64,26 @@ async function start(options:pcSession.Options,prepared?:ReturnType<typeof impor
  return {...browser,url:server.url,async stop(){let failed=false,failure:unknown;try{await browser!.stop()}catch(e){failed=true;failure=e}
   try{await server.close()}catch(cleanup){throw pcCleanup([...(failed?[failure]:[]),cleanup])}if(failed)throw failure}};
 }
-async function capture(options:pcSession.Options,act=false){
+async function capture(options:pcSession.Options,act=false,onFailure?:(report:pcSession.CaptureReport)=>void){
  const r=record(options['host-file']);
+ const delay=options['observe-ms'];
+ if(delay!==undefined&&(!act||typeof delay!=='string'||!/^[1-9][0-9]{0,3}$/.test(delay)||Number(delay)>maxActionObserveMs))throw invalid();
  const scope=options.scope||'body';if(typeof scope!=='string'||!scope.trim()||scope.length>256||!options.out)throw invalid();
- let action:unknown,probe:string|undefined;
- if(act){if(options['test-environment']!=='yes')throw invalid();action=json(options.file,65536);(require('./action.cjs') as typeof import('./action.cjs')).validate(action);if(!(action as {type:string}).type.startsWith('web-'))throw invalid()}
+ let action:import('./action.cjs').Action|undefined,probe:string|undefined;
+ if(act){
+  if(options['test-environment']!=='yes')throw invalid();
+  action=(require('./action.cjs') as typeof import('./action.cjs')).validate(json(options.file,65536));
+  if(!action.type.startsWith('web-'))throw invalid();
+ }
  if(options.probe){if(!path.isAbsolute(options.probe)||fs.statSync(options.probe).size>32768)throw invalid();probe=fs.readFileSync(options.probe,'utf8');if(!probe.trim())throw invalid()}
  const output=path.resolve(options.out);fs.mkdirSync(output,{mode:0o700});
- const report:pcSession.CaptureReport={schemaVersion:1,incidentId:randomUUID(),capturedAt:new Date().toISOString(),status:'not-dispatched',
+ const report:pcSession.CaptureReport={schemaVersion:1,toolVersion:require('../../package.json').version,incidentId:randomUUID(),capturedAt:new Date().toISOString(),status:'not-dispatched',
   identity:{profileId:r.target.profileId,browserId:r.target.browserId,targetId:r.target.targetId,document:r.target.document},
   action:act?(require('./action.cjs') as typeof import('./action.cjs')).summary(action):undefined,businessOutcome:'not-inferred',automaticReplay:false,remoteCancellationGuaranteed:false,
   probeSha256:probe?createHash('sha256').update(probe).digest('hex'):undefined,artifacts:[],privacy:'Local; review screenshots, probe results and document URLs before sharing'};
  const checkpoint=()=>{save(path.join(output,'manifest.pending'),report);fs.renameSync(path.join(output,'manifest.pending'),path.join(output,'manifest.json'))};
  const artifact=(name:string,value:unknown,binary=false)=>{const bytes=binary?value as Buffer:Buffer.from(JSON.stringify(value,null,2));fs.writeFileSync(path.join(output,name),bytes,{flag:'wx',mode:0o600});report.artifacts.push({file:name,sha256:createHash('sha256').update(bytes).digest('hex')})};
- const type=(action as {type?:unknown}|undefined)?.type;
+ const type=action?.type;
  if(type==='web-click')report.input='cdp-mouse';
  if(type==='web-activate')report.input='dom-activation';
  checkpoint();let host:InstanceType<typeof ChromeHost>|undefined;
@@ -78,15 +92,37 @@ async function capture(options:pcSession.Options,act=false){
   if(probe)artifact('state-before.json',await host.evaluate(probe));
   if(act){
    const baseline=options.stateSelection?await state.capture(host,pagesApi.digest(r.target),options.stateSelection):null;
-   const before = await stepDiff.before(host, host.capture, pagesApi.digest(r.target));
+   const before = await stepDiff.before(host, host.capture, pagesApi.digest(r.target), action?.selector);
    // Durable intent precedes dispatch. Process death here keeps uncertainty, never an instruction to retry.
    await (require('./action.cjs') as typeof import('./action.cjs')).executeWeb({
      assertForeground:()=>host!.assertBound(),ensureWebview:async()=>host,client:host,
      markSideEffect(){report.status='dispatching-unknown';checkpoint()}
    },action);
-   report.status='dispatch-acknowledged';checkpoint();
+   report.status='dispatch-acknowledged';
+   if(delay!==undefined)report.observation={requestedMs:Number(delay),status:'pending'};
+   checkpoint();
+   const observation=report.observation;
+   if(observation){
+     const checkDialog=()=>{
+       if(host?.dialogPending)throw Object.assign(Error('PC_DIALOG_PENDING'),{code:'PC_DIALOG_PENDING'});
+     };
+     checkDialog();
+     const initial=await stepDiff.after(host,host.capture,before,'initial.json');
+     artifact(initial.summary.file,initial.detail);
+     observation.initial=initial.summary;
+     checkpoint();
+     await new Promise<void>(resolve=>setTimeout(resolve,observation.requestedMs));
+     checkDialog();
+     await host.assertBound();
+   }
    const { summary, detail } = await stepDiff.after(host, host.capture, before);
-   artifact(summary.file,detail);report.diff=summary;checkpoint();
+   artifact(summary.file,detail);report.diff=summary;
+   if(observation?.initial){
+     observation.status=summary.status==='observed'&&observation.initial.status==='observed'?'observed':'unavailable';
+     observation.laterConsoleErrors=summary.consoleErrors-observation.initial.consoleErrors;
+     observation.laterExceptions=summary.exceptions-observation.initial.exceptions;
+   }
+   checkpoint();
    await stepDiff.release(host, before);
    if(baseline){
      const next=await state.capture(host,pagesApi.digest(r.target),baseline.selection);
@@ -101,13 +137,17 @@ async function capture(options:pcSession.Options,act=false){
   artifact('events.json',host.capture.snapshot());
   report.status=act?'dispatch-acknowledged':'observed';checkpoint();return report;
  }catch(e){
-  report.failure={code:['PC_DOCUMENT_CHANGED','WEB_ACTION_REJECTED','ETIMEDOUT','CDP_CONNECTION_CLOSED'].includes((e as {code?:unknown}|null|undefined)?.code as string)?(e as {code:string}).code:'PC_CAPTURE_FAILED',cause:'See current target and original action evidence; no automatic retry'};
+  if(report.observation?.status==='pending')report.observation.status='interrupted';
+  report.failure={code:['PC_DIALOG_PENDING','PC_DOCUMENT_CHANGED','WEB_ACTION_REJECTED','ETIMEDOUT','CDP_CONNECTION_CLOSED'].includes((e as {code?:unknown}|null|undefined)?.code as string)?(e as {code:string}).code:'PC_CAPTURE_FAILED',cause:'See current target and original action evidence; no automatic retry'};
   if (host?.dialogPending && report.failure.code === 'ETIMEDOUT' && e instanceof Error && Object.isExtensible(e)) {
     Object.assign(e, { pcDialogPending: true });
   }
   const diagnostic=(require('./diagnostics.cjs') as typeof import('./diagnostics.cjs')).describe(e);
   if(diagnostic?.reason)report.failure.reason=diagnostic.reason;
-  if(!act)report.status='failed';checkpoint();throw e;
+  if(!act)report.status='failed';
+  checkpoint();
+  onFailure?.(report);
+  throw e;
  }finally{host?.close()}
 }
 const pcSession={record,pages,bind,start,capture};

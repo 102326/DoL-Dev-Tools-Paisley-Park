@@ -1,10 +1,10 @@
-// Generated from game-clothing-provider.cts by TypeScript 6.0.2; source-lf-sha256=2747dcb210674c7704015d88a8ad6d890d0fc9da341a97e72e2812400fa2cc26
+// Generated from game-clothing-provider.cts by TypeScript 6.0.2; source-lf-sha256=136b11bea850f98cb75977a7bc98371c0df794194475639edcee32073fd07d80
 "use strict";
 const { createHash } = require('node:crypto');
 const predicates = require('./game-goal-reader.cjs');
 const { withinSpend } = require('./game-spend.cjs');
 const semantic = require('./game-semantic.cjs');
-const shop = require('./game-shop.cjs');
+const shop = require('./game-shop-query.cjs');
 const wardrobe = require('../../integrations/soft-and-wet/gameplay.cjs');
 const nativeWardrobe = require('./game-wardrobe.cjs');
 const id = 'clothing';

@@ -1,11 +1,45 @@
-// Generated from cli-play.cts by TypeScript 6.0.2; source-lf-sha256=8e289c67b943fc5ac906bf7bdaf12955ada9f213e87c22022a6cc6001119e136
+// Generated from cli-play.cts by TypeScript 6.0.2; source-lf-sha256=b8a9694973b61185e02134f4f1effdd6a6a4cdc910b170df9ea8ba34771be890
 "use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.run = run;
 const cli_common_cjs_1 = require("./cli-common.cjs");
 const pages = require("./bound-page.cjs");
 const state = require("./state-diff.cjs");
 const pc = require("./pc-session.cjs");
+const brief = __importStar(require("./play-summary.cjs"));
 const fs = require("node:fs");
 const path = require("node:path");
 function sessionSummary(s) {
@@ -131,8 +165,9 @@ async function run(sub, args) {
             throw Error('Invalid gameplay view');
         options.gameplay = options.gameplay === 'yes';
         options.inspectControls = true;
-        if (options.format !== undefined && options.format !== 'json' &&
-            !(options.format === 'text' && options.gameplay))
+        if (options.format !== undefined && !['json', 'text'].includes(options.format))
+            throw (0, cli_common_cjs_1.invalid)();
+        if (options.format === 'text' && options.shop !== undefined && !options.gameplay)
             throw (0, cli_common_cjs_1.invalid)();
         if (options.shop !== undefined && options.shop !== 'yes')
             throw Error('Invalid shop view');
@@ -146,7 +181,7 @@ async function run(sub, args) {
             // Share the bound reader, without asking the persistent task provider
             // to create a directory or to collect private labels and story text.
             const observed = await pages.use(options, async (page) => site.project(await page.evaluate(site.expression(true))));
-            console.log(JSON.stringify({
+            console.log(options.format === 'text' ? brief.observe(observed) : JSON.stringify({
                 saved: false, status: 'observed', domAgrees: observed.domAgrees,
                 blockingSurface: observed.blockingSurface, originalStateReadable: observed.originalStateReadable,
                 controls: observed.controls,
@@ -165,6 +200,15 @@ async function run(sub, args) {
             fs.writeFileSync(path.join(options.out, 'semantic.json'), JSON.stringify(report, null, 2));
         }
         const flag = (value) => typeof value === 'boolean' ? value : null;
+        if (options.format === 'text' && !options.gameplay) {
+            if (report.status === 'observed' && report.observation)
+                console.log(brief.observe(report.observation));
+            else {
+                console.log('观察未完成，请核对 semantic.json。');
+                process.exitCode = 1;
+            }
+            return;
+        }
         if (options.format === 'text' && report.status === 'observed' && report.gameplay) {
             const clean = (s) => s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').trim();
             const scene = report.gameplay;
@@ -225,6 +269,8 @@ async function run(sub, args) {
             '--out',
             '--plan',
             '--state-diff',
+            '--observe-ms',
+            '--format',
             '--paths',
             '--ignore',
             '--show-strings',
@@ -246,21 +292,28 @@ async function run(sub, args) {
             options.stateSelection = state.selection(options);
         else if (['state-diff', 'paths', 'ignore', 'show-strings'].some((key) => options[key] !== undefined))
             throw (0, cli_common_cjs_1.invalid)();
+        if (options.format !== undefined && options.format !== 'text')
+            throw (0, cli_common_cjs_1.invalid)();
+        const text = options.format === 'text';
+        if (options['observe-ms'] !== undefined && (options.host !== 'chrome' || sub !== 'action' || options.plan))
+            throw (0, cli_common_cjs_1.invalid)();
         if (options.host === 'chrome' && sub === 'action' && !options.plan) {
             if (options['authorization-file'] || options.store || options.targetId || options.webviewSocket)
                 throw (0, cli_common_cjs_1.invalid)('INVALID_TARGET');
             // Resolve the reviewed action file from the caller's project, just like
             // Journey. The host still requires absolute, bounded inputs.
-            const report = await pc.capture({ ...options, file: path.resolve(options.file) }, true);
-            console.log(JSON.stringify({
+            const report = await pc.capture({ ...options, file: path.resolve(options.file) }, true, text ? partial => console.error(brief.action(partial)) : undefined);
+            console.log(text ? brief.action(report) : JSON.stringify({
                 status: report.status,
                 input: report.input,
                 businessOutcome: report.businessOutcome,
                 automaticReplay: false,
+                observation: report.observation,
                 diff: report.diff,
                 stateDiff: report.stateDiff,
             }));
-            if (report.stateDiff && !report.stateDiff.complete)
+            if ((report.stateDiff && !report.stateDiff.complete) ||
+                (report.observation && report.observation.status !== 'observed'))
                 process.exitCode = 2;
             return;
         }
@@ -276,7 +329,9 @@ async function run(sub, args) {
         const journey = require('./journey.cjs'), loaded = journey.read(options.file, sub === 'action');
         const report = await journey.run({ ...options, observeWebSteps: true }, loaded);
         const step = report.steps[0];
-        if (sub === 'action' && step?.diff) {
+        if (text)
+            console.log(brief.sequence(report));
+        else if (sub === 'action' && step?.diff) {
             console.log(JSON.stringify({ status: report.status, diff: step.diff, stateDiff: step.stateDiff,
                 businessOutcome: 'not-inferred', automaticReplay: false }));
         }

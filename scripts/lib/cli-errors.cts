@@ -117,6 +117,10 @@ export function errorMessage(value: unknown) {
       'star.watch',
       'Unable to validate the bound observer. Check target generation and document readiness.',
     ],
+    WATCH_DIALOG_OPENED: [
+      'star.watch',
+      'A main-frame dialog opened. No reply was sent. Check the original page and partial incident before further input. Do not replay.',
+    ],
     WATCH_INCOMPLETE: [
       'star.capture',
       'Inspect the partial incident in the private output directory. Verify the original document and free space.',

@@ -1,5 +1,5 @@
 import { invalid, parse } from './lib/cli-common.cjs';
-import { focusedHelp, summary, targetHelp, usage } from './lib/cli-help.cjs';
+import { capabilities, fixtureHelp, focusedHelp, summary, targetHelp, usage } from './lib/cli-help.cjs';
 import { errorMessage } from './lib/cli-errors.cjs';
 const { version } = require('../package.json');
 
@@ -8,6 +8,10 @@ async function main(args: string[] = process.argv.slice(2)) {
   if (!command || command === '--help') {
     if (args.length === 0) {
       console.log(summary);
+      return;
+    }
+    if (args.length === 1 && args[0] === 'json') {
+      console.log(JSON.stringify(capabilities()));
       return;
     }
     if (args.length === 1 && args[0] === 'all') {
@@ -31,7 +35,10 @@ async function main(args: string[] = process.argv.slice(2)) {
       ? args.shift()
       : undefined;
   if (command === 'play' && sub === 'fixture' && args.length === 2 &&
-      ['save', 'load'].includes(args[0]) && args[1] === '--help') args.shift();
+      (args[0] === 'save' || args[0] === 'load') && args[1] === '--help') {
+    console.log(fixtureHelp(args[0]) + '\n' + targetHelp);
+    return;
+  }
   if (args.length === 1 && args[0] === '--help') {
     const body = usage[command as keyof typeof usage];
     const text = sub ? focusedHelp(command, body, sub) : body;

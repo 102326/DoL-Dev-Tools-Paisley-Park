@@ -61,6 +61,15 @@ node scripts/dol-dev.cjs play action --target "chrome:$NEW_HOST_JSON" --file "$R
 
 `play action` 在同一文档内对比派发前和收到回执后的现场。无需写探针，命令会返回简报，详情保存在本次目录的 `diff.json`。
 
+怀疑重绘或异常来得较晚时，可以在**第一次执行**上加 `--observe-ms 650`。仅独立 Chrome 的单次 `play action` 支持，取值为 1 到 5000 的整数毫秒。省略时仍只采样一次。若刚才已经点过，先检查原有记录和页面，避免为了补采再次触发操作。
+
+- 收到回执后，先把动作前到首次采样的差分保存为 `initial.json`，等待指定时间，复核原文档，再把动作前到复查时的累计差分保存为 `diff.json`。启用 `--state-diff yes` 时，所选字段的终点也在等待后读取。
+- 默认 JSON 输出和 `manifest.json` 中的 `observation.initial` 是首份简报。加 `--format text` 可在终端核对输入方式、[控件变化](ACTIONS.md#使用)、焦点和报错。`laterConsoleErrors` 和 `laterExceptions` 只统计两次采样间新收到的事件，已包含在最终 `diff` 里。两个时间点可能漏掉中途短暂的状态，采样结束后仍可能发生错误。
+- `dispatch-acknowledged` 只说明输入有回执。`observation.status` 为 `observed` 表示两次差分都取得了现场，`unavailable` 表示有采样不可用（退出码 2）。`pending` 或 `interrupted` 表明复查未完成。以上结果都不证明购买或换装成功。
+- 复查前若仍有未关闭的页面弹窗，命令报告 `PC_DIALOG_PENDING` 并停止。先查看原页面、`manifest.json` 和已经写出的证据。不会替你回答弹窗或重发输入。
+
+怀疑输入后会延迟出现弹窗时，在第一次派发前另开终端启动 [`star watch`](STAR.md)，等它输出 `watching`。若收到绑定主框架的弹窗事件，监看会保留部分证据，退出码为 1。
+
 若超时信息带有 `reason=page-dialog-opened`，Chrome 报告过页面弹窗，但当前连接没收到关闭事件。若弹窗在动作命令退出后才出现，下一条命令可能只报超时。先检查页面和原动作记录。即使截图失败，之前的点击也可能已经生效。工具不会记录弹窗正文、代选答案或重放点击。
 
 - `scene` 对照 SugarCube 的 Passage 和页面上的场景标记。`focus` 记录实际焦点及原节点是否断开。例如 `a#dynamic-3` 变成 `body` 时，先查重绘后键盘还能否继续操作。

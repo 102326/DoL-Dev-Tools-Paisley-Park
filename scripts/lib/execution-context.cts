@@ -46,9 +46,19 @@ async function documentURL(frame:Pick<Frame,'url'|'urlFragment'>,transport:Pick<
 
 // Only the bound default document may contribute a watch event. Runtime.enable
 // may also send buffered events before the connection is ready.
-function relayRuntime(observer:cdp.OnEvent,contexts:ReadonlyMap<unknown,ContextView>,uniqueId:string,method:string,raw:unknown){
+function relayRuntime(observer:cdp.OnEvent,contexts:ReadonlyMap<unknown,ContextView>,uniqueId:string,method:string,raw:unknown,frameId?:string){
   if(!raw||typeof raw!=='object'||!uniqueId)return;
   const params=raw as Record<string,unknown>;
+  // A dialog event carries no Runtime context or trustworthy page clock.
+  // Require the exact main frame and its still-live default realm. Do not
+  // forward the message, URL, default text or any user response.
+  if(method==='Page.javascriptDialogOpening'){
+    if(!frameId || params.frameId!==frameId)return;
+    const bound=[...contexts.values()].some(c=>c.uniqueId===uniqueId &&
+      (c.auxData as AuxData|undefined)?.frameId===frameId && (c.auxData as AuxData).isDefault===true);
+    if(bound)observer(method,{type:params.type});
+    return;
+  }
   const id=method==='Runtime.consoleAPICalled'?params.executionContextId:
     method==='Runtime.exceptionThrown'?(params.exceptionDetails as {executionContextId?:unknown}|null)?.executionContextId:undefined;
   if(typeof id==='number'&&contexts.get(id)?.uniqueId===uniqueId)observer(method,params);
@@ -127,7 +137,7 @@ function create(options:execution.Options, overrides:execution.Overrides = {}, s
         if (method === 'Runtime.executionContextsCleared') { contexts.clear(); if (binding) invalid = 'ANDROID_DOCUMENT_CHANGED'; }
         if (method === 'Page.navigatedWithinDocument' && binding && params.frameId === binding!.frameId) invalid = 'ANDROID_DOCUMENT_CHANGED';
         if(settings.onDocumentEvent&&ctx.client&&binding&&!invalid)
-          relayRuntime(settings.onDocumentEvent,contexts,binding.uniqueContextId,method,params);
+          relayRuntime(settings.onDocumentEvent,contexts,binding.uniqueContextId,method,params,binding.frameId);
         capture?.onEvent(method, params);
       };
       try {

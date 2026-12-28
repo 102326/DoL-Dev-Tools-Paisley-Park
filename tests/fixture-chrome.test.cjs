@@ -78,6 +78,11 @@ test('same start, two bound documents, independent deltas, action + Journey and 
     const quick = cli(['play', 'observe', ...site.target]).stdout;
     assert.equal(JSON.parse(quick).controls.visible, 2);
     assert.doesNotMatch(quick, /private-|Serve/);
+    const brief = cli(['play', 'observe', ...site.target, '--format', 'text',
+      ...(name === 'B' ? ['--out', 'B/summary'] : [])]).stdout;
+    assert.match(brief, /可见控件 2/);
+    assert.match(brief, /未执行操作/);
+    assert.doesNotMatch(brief, /private-|#serve|Serve|Cafe/);
     const detail = cli(['play', 'observe', ...site.target, '--gameplay', 'yes',
       '--format', 'text', '--out', name + '/controls']).stdout;
     assert.match(detail, /private-link\s+#passages\s+self/);
@@ -90,13 +95,24 @@ test('same start, two bound documents, independent deltas, action + Journey and 
       for (const [i, step] of steps.entries()) {
         const file = 'action-' + i + '.json';
         a.write(file, step);
-        cli(['play', 'action', ...common, '--file', file, '--out', name + '/step-' + i]);
+        const action = cli(['play', 'action', ...common, '--file', file, '--out', name + (i === 0 ? '/step-03-private-label' : '/step-1'),
+          ...(i === 1 ? ['--observe-ms', '100', '--format', 'text'] : [])]).stdout;
+        if (i === 1) {
+          assert.match(action, /已收到输入回执，业务结果待核对/);
+          assert.match(action, /焦点 button → body（原节点已移除）/);
+          assert.match(action, /所选状态变化 1/);
+          assert.match(action, /首次采样后收到控制台错误 0/);
+          assert.doesNotMatch(action, /private-|#serve|Serve|Cafe|money/);
+        } else assert.equal(JSON.parse(action).status, 'dispatch-acknowledged');
       }
       assert.match(cli([...finish(name), ...b.target], 1).stderr, /PLAY_RUN_CHANGED/);
       assert.equal(fs.existsSync(a.file(name, 'end.png')), false);
     } else {
-      cli(['play', 'journey', ...common, '--file', a.write('journey.json', { schemaVersion:1, steps }),
-        '--out', 'B/step-1']);
+      const summary = cli(['play', 'journey', ...common, '--file', a.write('journey.json', { schemaVersion:1, steps }),
+        '--out', 'B/step-1', '--format', 'text']).stdout;
+      assert.match(summary, /已完成 2 步，业务结果待核对/);
+      assert.match(summary, /step-1.*web-click.*新增宏错误 1，控制台错误 1/);
+      assert.doesNotMatch(summary, /private-|#serve|Serve|Cafe|money/);
     }
     cli([...finish(name), ...site.target]);
     assert.match(cli([...finish(name), ...site.target], 1).stderr, /OUTPUT_EXISTS/);
@@ -106,12 +122,36 @@ test('same start, two bound documents, independent deltas, action + Journey and 
   const output = cli([...compare, '--out', 'report']).stdout;
   assert.match(output, /\$money\s+10 → 13 \(\+3\)/);
   assert.match(output, /焦点退回 body 1/);
+  assert.match(output, /#1 step-03-\*\/diff\.json/);
   assert.doesNotMatch(output, /private-/);
   const report = json(a.file('report', 'comparison.json'));
   assert.equal(report.fixture, saved.fixture);
   assert.notEqual(report.a.delta.documentHash, report.b.delta.documentHash);
   assert.equal(report.a.steps.observed, 2);
   assert.equal(report.b.steps.observed, 2);
+  assert.match(output, /动作窗口外共 .*期间有无异常未知/);
+  for (const side of [report.a, report.b]) {
+    const [first, second] = side.steps.windows;
+    const expected = [[side.delta.before.at, first.startedAt], [first.finishedAt, second.startedAt],
+      [second.finishedAt, side.delta.after.at]].filter(([a,b]) => a < b);
+    assert.deepEqual(side.steps.gaps, expected.map(([from,to]) => ({from,to,ms:Date.parse(to)-Date.parse(from)})));
+  }
+  assert.match(output, /step-1\/diff\.json  焦点 button → body/);
+  const last = report.a.steps.windows[1];
+  assert.equal(last.directory, 'step-1');
+  assert.equal(last.followUp.requestedMs, 100);
+  assert.deepEqual(last.followUp.initialControl,last.control);
+  assert.equal(last.followUp.laterExceptions, 0);
+  assert.equal(report.a.steps.windows[0].followUp, null);
+  assert.deepEqual(last.control,{match:'missing',previousDetached:true,focusWithin:null});
+  assert.deepEqual(report.b.steps.windows[0].control,{match:'same',previousDetached:false,focusWithin:true});
+  assert.deepEqual(report.b.steps.windows[1].control,last.control);
+  assert.equal(last.detached, true);
+  assert.equal(last.focusLoss, true);
+  assert.ok(last.changed >= 2);
+  assert.equal(report.b.steps.windows[1].macroErrors, 1);
+  assert.equal(report.b.steps.windows[1].consoleErrors, 1);
+  assert.doesNotMatch(JSON.stringify(report.b.steps.windows), /#serve|private-/);
   assert.equal(report.a.steps.counts.macroErrors, 0);
   assert.equal(report.b.steps.counts.macroErrors, 1);
   assert.equal(report.b.steps.counts.consoleErrors, 1);
@@ -127,9 +167,45 @@ test('same start, two bound documents, independent deltas, action + Journey and 
   assert.equal(await viewer.evaluate("document.querySelector('button').click(),document.querySelector('output').textContent"), '100%');
 
   assert.match(cli(['play', 'compare', '--before', 'A', '--after', 'A'], 1).stderr, /PLAY_RUN_MISMATCH/);
-  // Even intact action evidence cannot be borrowed from another document.
-  fs.cpSync(a.file('A', 'step-0'), a.file('B', 'step-other'), { recursive:true });
+  const early = a.file('A', 'step-1', 'initial.json');
+  const original = fs.readFileSync(early);
+  fs.appendFileSync(early, ' ');
   assert.match(cli(compare, 1).stderr, /PLAY_STEP_INVALID/);
+  fs.writeFileSync(early, original);
+  const missing = a.file('A', 'step-2');
+  fs.mkdirSync(missing);
+  fs.writeFileSync(a.file('A', 'step-2', 'manifest.json'), JSON.stringify({status:'complete', artifacts:[]}));
+  const partial = JSON.parse(cli([...compare, '--format', 'json'], 2).stdout);
+  assert.equal(partial.a.steps.incomplete, 1);
+  assert.deepEqual(partial.a.steps.windows, report.a.steps.windows);
+  // Even intact action evidence cannot be borrowed from another document.
+  fs.cpSync(a.file('A', 'step-03-private-label'), a.file('B', 'step-other'), { recursive:true });
+  assert.match(cli(compare, 1).stderr, /PLAY_STEP_INVALID/);
+});
+
+test('a truncated macro sample stays unknown in the action, comparison totals and individual windows', options, async t => {
+  const f = await browser(t, html.replace("root.textContent = 'Finished';",
+    "root.innerHTML = '<em class=error>private-error</em>'.repeat(129);"));
+  const cli = (args, status) => run(args, status, f.dir);
+  cli([...save, ...f.target]);
+  for (const name of ['A', 'B']) {
+    cli([...load, ...f.isolated, '--out', name]);
+    if (name === 'A') {
+      const file = f.write('click.json', {type:'web-click', selector:'#serve'});
+      const summary = cli(['play', 'action', ...f.isolated, '--file', file, '--out', 'A/step-1', '--format', 'text']);
+      assert.match(summary.stdout, /新增宏错误 未知/);
+      assert.equal(json(f.file('A', 'step-1', 'diff.json')).macroErrors.truncated, true);
+    }
+    cli(['play', 'observe', ...f.target, '--run', name]);
+  }
+  const { a } = JSON.parse(cli([...compare, '--format', 'json'], 2).stdout);
+  assert.equal(a.steps.incomplete, 1);
+  assert.equal(a.steps.windows[0].macroErrors, null);
+  assert.equal(a.steps.counts.macroErrors, null);
+  assert.equal(a.steps.counts.consoleErrors, 0);
+  const text = cli(compare, 2).stdout;
+  assert.match(text, /1 个动作窗口.*新增宏错误 未知/);
+  assert.doesNotMatch(text, /private-|新增宏错误 0/);
 });
 
 test('a repeating clock does not mask late controls or prevent a stable native load', options, async t => {
@@ -220,6 +296,9 @@ test('reload within a document invalidates the old run, native restore leaves ex
   const manual = JSON.parse(cli(['play', 'compare', '--before', 'again', '--after', 'manual', '--format', 'json']).stdout);
   assert.equal(manual.a.steps.counts, null);
   assert.equal(manual.b.steps.observed, 0);
+  assert.equal(manual.b.steps.gaps.length, 1);
+  assert.equal(manual.b.steps.gaps[0].from, manual.b.delta.before.at);
+  assert.equal(manual.b.steps.gaps[0].to, manual.b.delta.after.at);
   assert.equal(manual.visual, 'no-screenshot-pair');
   assert.deepEqual(manual.endpoints.different, []);
 

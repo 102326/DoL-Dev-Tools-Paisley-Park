@@ -1,11 +1,46 @@
-// Generated from play-compare.cts by TypeScript 6.0.2; source-lf-sha256=9e14398c78ce58f1fc4c9b162a14fb093a88582c33b8a4a6f033da6d99663734
+// Generated from play-compare.cts by TypeScript 6.0.2; source-lf-sha256=042b77d6327051f17c81a5e61eb5982327fb9c66bdc8210d465b45e78285b417
 "use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 const fs = require("node:fs");
 const path = require("node:path");
 const cli_common_cjs_1 = require("./cli-common.cjs");
 const local = require("./local-evidence.cjs");
 const pages = require("./bound-page.cjs");
 const state = require("./state-diff.cjs");
+const stepDiff = require("./step-diff.cjs");
+const brief = __importStar(require("./play-summary.cjs"));
 const { fail } = local;
 const same = (a, b) => pages.digest(a) === pages.digest(b);
 const valid = (v) => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v);
@@ -48,8 +83,12 @@ function signals(dir, from, to) {
         .filter(e => e.name.startsWith('step-') && !e.isFile());
     if (entries.length > 256)
         throw fail(code);
-    let observed = 0, incomplete = 0, focusLoss = 0, macroErrors = 0, consoleErrors = 0, exceptions = 0;
+    let observed = 0, incomplete = 0, focusLoss = 0, consoleErrors = 0, exceptions = 0;
+    let macroErrors = 0;
     let newErrorSites = 0, unlocatedErrors = 0;
+    const windows = [];
+    const tag = (value) => typeof value === 'string' && /^[a-z][a-z0-9-]{0,31}(?:#|$)/.test(value)
+        ? value.split('#', 1)[0] : null;
     const seen = new Set();
     for (const entry of entries) {
         if (!entry.isDirectory())
@@ -79,38 +118,78 @@ function signals(dir, from, to) {
                 throw fail(code);
             const { file, filename, sha256 } = matches[0];
             const name = file ?? filename;
-            if (typeof name !== 'string' || seen.has(sha256))
+            if (typeof name !== 'string')
                 throw fail(code);
-            const bytes = local.read(path.join(root, name), 512 * 1024, code);
-            if (local.sha(bytes) !== sha256)
-                throw fail(code);
-            seen.add(sha256);
-            let step;
-            try {
-                step = JSON.parse(bytes.toString('utf8'));
-            }
-            catch {
-                throw fail(code);
-            }
-            if (step?.schemaVersion !== 1 || step.file !== name || step.documentHash !== from.documentHash ||
-                !(Date.parse(from.capturedAt) <= Date.parse(step.startedAt) &&
-                    Date.parse(step.startedAt) <= Date.parse(step.finishedAt) &&
-                    Date.parse(step.finishedAt) <= Date.parse(to.capturedAt)))
-                throw fail(code);
+            const readStep = (file, digest) => {
+                const bytes = local.read(path.join(root, file), 512 * 1024, code);
+                if (seen.has(digest) || local.sha(bytes) !== digest)
+                    throw fail(code);
+                seen.add(digest);
+                let data;
+                try {
+                    data = JSON.parse(bytes.toString('utf8'));
+                }
+                catch {
+                    throw fail(code);
+                }
+                if (data?.schemaVersion !== 1 || data.file !== file || data.documentHash !== from.documentHash ||
+                    typeof data.startedAt !== 'string' || typeof data.finishedAt !== 'string' ||
+                    !(Date.parse(from.capturedAt) <= Date.parse(data.startedAt) &&
+                        Date.parse(data.startedAt) <= Date.parse(data.finishedAt) &&
+                        Date.parse(data.finishedAt) <= Date.parse(to.capturedAt)))
+                    throw fail(code);
+                if (data.status === 'observed' && ![data.consoleErrors, data.exceptions, data.newErrorSites, data.unlocatedErrors, data.macroErrorsAdded ?? 0]
+                    .every(v => Number.isSafeInteger(v) && v >= 0))
+                    throw fail(code);
+                return data;
+            };
+            const step = readStep(name, sha256);
             if (step.status !== 'observed') {
                 incomplete++;
                 continue;
             }
-            if (typeof step.focus?.fellBackToBody !== 'boolean' ||
-                ![step.consoleErrors, step.exceptions, step.newErrorSites, step.unlocatedErrors, step.macroErrorsAdded ?? 0]
-                    .every(v => Number.isSafeInteger(v) && v >= 0))
+            if (typeof step.focus?.fellBackToBody !== 'boolean')
                 throw fail(code);
+            let followUp = null;
+            const early = files.filter(a => (a?.file ?? a?.filename) === 'initial.json');
+            if (manifest.observation || early.length) {
+                const delay = manifest.observation?.requestedMs;
+                if (manifest.steps || early.length > 1 || typeof delay !== 'number' ||
+                    !Number.isInteger(delay) || delay < 1 || delay > 5000)
+                    throw fail(code);
+                const initial = early.length ? readStep('initial.json', early[0].sha256) : null;
+                if (initial && (initial.startedAt !== step.startedAt || Date.parse(initial.finishedAt) > Date.parse(step.finishedAt) ||
+                    initial.consoleErrors > step.consoleErrors || initial.exceptions > step.exceptions))
+                    throw fail(code);
+                if (initial?.status !== 'observed' || manifest.observation?.status !== 'observed')
+                    incomplete++;
+                else
+                    followUp = {
+                        requestedMs: delay, initialFocus: tag(initial.focus?.after), initialControl: stepDiff.control(initial.control),
+                        laterConsoleErrors: step.consoleErrors - initial.consoleErrors,
+                        laterExceptions: step.exceptions - initial.exceptions,
+                    };
+            }
+            const changed = step.variables?.changed;
+            windows.push({
+                directory: entry.name, file: name, followUp, startedAt: step.startedAt, finishedAt: step.finishedAt,
+                before: tag(step.focus.before), after: tag(step.focus.after), control: stepDiff.control(step.control),
+                detached: typeof step.focus.previousDetached === 'boolean' ? step.focus.previousDetached : null,
+                focusLoss: step.focus.fellBackToBody,
+                changed: typeof changed === 'number' && Number.isSafeInteger(changed) && changed >= 0 ? changed : null,
+                truncated: step.variables?.truncated === true,
+                macroErrors: step.macroErrorsAdded ?? null, consoleErrors: step.consoleErrors, exceptions: step.exceptions,
+                newErrorSites: step.newErrorSites, unlocatedErrors: step.unlocatedErrors,
+            });
             observed++;
             if (step.focus.fellBackToBody)
                 focusLoss++;
-            if (step.macroErrorsAdded == null)
+            if (step.macroErrorsAdded == null) {
                 incomplete++;
-            macroErrors += step.macroErrorsAdded ?? 0;
+                macroErrors = null;
+            }
+            else if (macroErrors !== null)
+                macroErrors += step.macroErrorsAdded;
             consoleErrors += step.consoleErrors;
             exceptions += step.exceptions;
             newErrorSites += step.newErrorSites;
@@ -118,7 +197,22 @@ function signals(dir, from, to) {
         }
     }
     const counts = observed ? { focusLoss, macroErrors, consoleErrors, exceptions, newErrorSites, unlocatedErrors } : null;
-    return { observed, incomplete, counts };
+    windows.sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
+    // Timestamps here are from the same host clock as the two snapshots.
+    // Only measure the complement of the action windows. Separate watch
+    // sessions and activity between the two DOM samples are not inferred.
+    const gaps = [];
+    let edge = Date.parse(from.capturedAt);
+    const gapUntil = (at) => {
+        if (at > edge)
+            gaps.push({ from: new Date(edge).toISOString(), to: new Date(at).toISOString(), ms: at - edge });
+    };
+    for (const w of windows) {
+        gapUntil(Date.parse(w.startedAt));
+        edge = Math.max(edge, Date.parse(w.finishedAt));
+    }
+    gapUntil(Date.parse(to.capturedAt));
+    return { observed, incomplete, counts, windows, gaps };
 }
 function result(name) {
     const dir = directory(name);
@@ -170,10 +264,29 @@ function render(label, report) {
     const c = steps.counts;
     lines.push(c
         ? '  ' + steps.observed + ' 个动作窗口，焦点退回 body ' + c.focusLoss + '，新增宏错误 ' +
-            c.macroErrors + '。收到控制台错误 ' + c.consoleErrors + '、异常 ' + c.exceptions +
+            (c.macroErrors ?? '未知') + '。收到控制台错误 ' + c.consoleErrors + '、异常 ' + c.exceptions +
             '，窗口内新增报错位置 ' + c.newErrorSites + (c.unlocatedErrors ? '，位置未知 ' + c.unlocatedErrors : '') +
             (steps.incomplete ? '（采集不全，仅列已观测项）' : '')
         : '  未取得动作窗口，焦点和新增报错未知。');
+    if (steps.gaps.length) {
+        const ms = steps.gaps.reduce((sum, g) => sum + g.ms, 0);
+        lines.push('  动作窗口外共 ' + steps.gaps.length + ' 段，合计 ' + ms + ' 毫秒，期间有无异常未知。');
+    }
+    for (const [index, w] of steps.windows.slice(0, 12).entries()) {
+        // Keep an ordinary step number, never a free-form folder label. The window
+        // index also locates non-numeric folders in the local JSON.
+        const number = /^step-([0-9]{1,6})(-|$)/.exec(w.directory);
+        const source = number ? 'step-' + number[1] + (number[2] ? '-*' : '') : 'step-*';
+        const first = w.followUp ? brief.initialControl(w.followUp.initialControl, w.control) : '';
+        lines.push('    #' + (index + 1) + ' ' + source + '/' + w.file + '  ' + first + '焦点 ' + (w.before ?? '?') + ' → ' + (w.after ?? '?') +
+            (w.detached ? '（原节点已移除）' : '') + (w.focusLoss ? '，退回 body' : '') +
+            (w.control ? '，' + brief.control(w.control) : '') +
+            '，变量变化 ' + (w.changed ?? '未知') + (w.truncated ? '（部分采集）' : '') +
+            '，新增宏错误 ' + (w.macroErrors ?? '未知') + '，控制台错误 ' + w.consoleErrors + '，异常 ' + w.exceptions +
+            (w.followUp ? '（首次采样后收到控制台错误 ' + w.followUp.laterConsoleErrors + '、异常 ' + w.followUp.laterExceptions + '）' : ''));
+    }
+    if (steps.windows.length > 12)
+        lines.push('    其余动作窗口见 JSON。');
     if (!report.loadTimeAvailable)
         lines.push('  游戏未提供读档时间，无法排除同页再次读档。');
     return lines.join('\n');

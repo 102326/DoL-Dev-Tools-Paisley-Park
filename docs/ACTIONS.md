@@ -4,7 +4,19 @@
 
 ## 使用
 
-8.2 开发版在 Web 动作前后对照焦点、场景和报错。终端的焦点摘要只显示标签和节点变化，具体 ID 留在本地。Chrome 单步看 `diff.json`，Journey 和 Android Web 步骤看 `step-N-diff.json`。检查 `focus.before`、`focus.after` 和 `previousDetached`，可以区分焦点退回页面、控件被换掉、同一控件保持焦点。只观察动作窗口，异步结果要另行核对。选定变量可加 [`--state-diff yes`](STATE_DIFF.md)。多轮对照见[同起点试玩](REPLAY.md)。
+8.5 在 Web 动作前后对照焦点、场景和报错。终端的焦点摘要只显示标签和节点变化，具体 ID 留在本地。Chrome 单步看 `diff.json`，Journey 和 Android Web 步骤看 `step-N-diff.json`。核对 `focus.before`、`focus.after` 和 `focus.fellBackToBody`，可以看出焦点是否退回页面。只观察动作窗口，异步结果要另行核对。独立 Chrome 单步可在首次执行时加 [`--observe-ms 650`](PC_RUNTIME.md#动作与结果) 复查。选定变量可加 [`--state-diff yes`](STATE_DIFF.md)。多轮对照见[同起点试玩](REPLAY.md)。
+
+**原焦点和操作控件可能不同。** 例如点击前焦点在 `body`，旧链接在重绘时被移除，新链接接到焦点。此时 `focus.previousDetached` 为 `false`，因为原焦点节点 `body` 仍在。用以下三个字段核对控件本身。
+
+| 差分字段 | 如何判断 |
+| --- | --- |
+| `control.match` | 同一选择器仍指向原节点为 `same`，指向另一节点为 `different`，找不到为 `missing`，出现多个匹配为 `multiple`。首次未唯一匹配或无法检查时为 `unavailable` |
+| `control.previousDetached` | 采样时，操作前匹配的节点是否已脱离文档。即使仍在文档中，选择器也可能因样式类变化而改指其他节点 |
+| `control.focusWithin` | 当前唯一匹配的控件或其子节点是否持有焦点。没有唯一匹配时为 `null` |
+
+只对比两次采样。无法据此证明派发瞬间命中了哪个节点、期间是否又重绘过或业务是否完成。旧记录缺少 `control` 时保留未知。首次采样和延迟复查的控件状态不同，简报会分别列出。
+
+8.5 的 `play action` 和 `play journey` 可以加 `--format text` 看中文简报。简报区分输入回执和观察结果，省略选择器、控件文案与变量值。Journey 列出前 12 步和失败步骤，编号对应本地文件。计划模式不执行动作。结果未知时先查原页面和 `manifest.json`，不要为补采而重复操作。省略格式参数可沿用原有输出。
 
 ```powershell
 node scripts/dol-dev.cjs play journey --file docs/journey.example.json --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/plan-001 --plan

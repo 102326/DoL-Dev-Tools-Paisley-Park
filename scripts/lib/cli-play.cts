@@ -2,6 +2,7 @@ import { parse, invalid, write, sessions, targetFlags } from './cli-common.cjs';
 import pages = require('./bound-page.cjs');
 import state = require('./state-diff.cjs');
 import pc = require('./pc-session.cjs');
+import * as brief from './play-summary.cjs';
 import fs = require('node:fs');
 import path = require('node:path');
 
@@ -136,8 +137,8 @@ export async function run(sub: string | undefined, args: string[]) {
     if (options.gameplay !== undefined && options.gameplay !== 'yes') throw Error('Invalid gameplay view');
     options.gameplay = options.gameplay === 'yes';
     options.inspectControls = true;
-    if (options.format !== undefined && options.format !== 'json' &&
-        !(options.format === 'text' && options.gameplay)) throw invalid();
+    if (options.format !== undefined && !['json', 'text'].includes(options.format as string)) throw invalid();
+    if (options.format === 'text' && options.shop !== undefined && !options.gameplay) throw invalid();
     if (options.shop !== undefined && options.shop !== 'yes') throw Error('Invalid shop view');
     options.shop = options.shop === 'yes';
     const site = require('./game-dol-provider.cjs') as typeof import('./game-dol-provider.cjs');
@@ -147,7 +148,7 @@ export async function run(sub: string | undefined, args: string[]) {
       // Share the bound reader, without asking the persistent task provider
       // to create a directory or to collect private labels and story text.
       const observed = await pages.use(options, async page => site.project(await page.evaluate(site.expression(true))));
-      console.log(JSON.stringify({
+      console.log(options.format === 'text' ? brief.observe(observed) : JSON.stringify({
         saved: false, status: 'observed', domAgrees: observed.domAgrees,
         blockingSurface: observed.blockingSurface, originalStateReadable: observed.originalStateReadable,
         controls: observed.controls,
@@ -177,6 +178,11 @@ export async function run(sub: string | undefined, args: string[]) {
       fs.writeFileSync(path.join(options.out!, 'semantic.json'), JSON.stringify(report, null, 2));
     }
     const flag = (value: unknown) => typeof value === 'boolean' ? value : null;
+    if (options.format === 'text' && !options.gameplay) {
+      if (report.status === 'observed' && report.observation) console.log(brief.observe(report.observation));
+      else { console.log('观察未完成，请核对 semantic.json。'); process.exitCode = 1; }
+      return;
+    }
     if (options.format === 'text' && report.status === 'observed' && report.gameplay) {
       const clean = (s: string) => s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').trim();
       const scene = report.gameplay;
@@ -230,6 +236,8 @@ export async function run(sub: string | undefined, args: string[]) {
       '--out',
       '--plan',
       '--state-diff',
+      '--observe-ms',
+      '--format',
       '--paths',
       '--ignore',
       '--show-strings',
@@ -252,23 +260,29 @@ export async function run(sub: string | undefined, args: string[]) {
     if (options['state-diff'] === 'yes') options.stateSelection = state.selection(options);
     else if (['state-diff', 'paths', 'ignore', 'show-strings'].some((key) => options[key] !== undefined))
       throw invalid();
+    if (options.format !== undefined && options.format !== 'text') throw invalid();
+    const text = options.format === 'text';
+    if (options['observe-ms'] !== undefined && (options.host !== 'chrome' || sub !== 'action' || options.plan)) throw invalid();
     if (options.host === 'chrome' && sub === 'action' && !options.plan) {
       if (options['authorization-file'] || options.store || options.targetId || options.webviewSocket)
         throw invalid('INVALID_TARGET');
       // Resolve the reviewed action file from the caller's project, just like
       // Journey. The host still requires absolute, bounded inputs.
-      const report = await pc.capture({ ...options, file: path.resolve(options.file) }, true);
+      const report = await pc.capture({ ...options, file: path.resolve(options.file) }, true,
+        text ? partial => console.error(brief.action(partial)) : undefined);
       console.log(
-        JSON.stringify({
+        text ? brief.action(report) : JSON.stringify({
           status: report.status,
           input: report.input,
           businessOutcome: report.businessOutcome,
           automaticReplay: false,
+          observation: report.observation,
           diff: report.diff,
           stateDiff: report.stateDiff,
         })
       );
-      if (report.stateDiff && !report.stateDiff.complete) process.exitCode = 2;
+      if ((report.stateDiff && !report.stateDiff.complete) ||
+          (report.observation && report.observation.status !== 'observed')) process.exitCode = 2;
       return;
     }
     if (options.probe !== undefined || options.scope !== undefined) throw invalid();
@@ -282,7 +296,8 @@ export async function run(sub: string | undefined, args: string[]) {
       loaded = journey.read(options.file, sub === 'action');
     const report = await journey.run({ ...options, observeWebSteps: true }, loaded);
     const step = report.steps[0];
-    if (sub === 'action' && step?.diff) {
+    if (text) console.log(brief.sequence(report));
+    else if (sub === 'action' && step?.diff) {
       console.log(JSON.stringify({ status: report.status, diff: step.diff, stateDiff: step.stateDiff,
         businessOutcome: 'not-inferred', automaticReplay: false }));
     } else console.log(`Journey ${report.status}; inspect local manifest and checkpoints.`);

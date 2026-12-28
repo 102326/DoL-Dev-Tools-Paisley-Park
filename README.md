@@ -2,7 +2,7 @@
 
 > **让模型自由选择解决问题的方法，让开发包负责提供可以被验证的事实。**
 
-[**下载 8.1.2 ZIP**](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/download/v8.1.2/DoL-Dev-Tools-8.1.2.zip) · [English](README.en.md) · [更新说明](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.1.2) · [从旧版升级](#从旧版升级) · [反馈](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/issues/new?template=feedback.md)
+[**下载 8.5.0 ZIP**](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/download/v8.5.0/DoL-Dev-Tools-8.5.0.zip) · [English](README.en.md) · [更新说明](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/releases/tag/v8.5.0) · [从旧版升级](#从旧版升级) · [反馈](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/issues/new?template=feedback.md)
 
 Gold Experience 是给 DoL Mod 作者用的本地工具箱。查一条 CSS、截张图、搜一段源码，直接用浏览器或编辑器就好。遇到下面三类问题，再打开开发包。
 
@@ -18,9 +18,9 @@ Gold Experience 是给 DoL Mod 作者用的本地工具箱。查一条 CSS、截
 
 ## 快速开始
 
-开发分支在试用[从同一个起点再玩一次](docs/REPLAY.md)。下方安装步骤适用于正式版 8.1.2。
+**8.5 新增了[同起点试玩](#从这里再玩一次)**。从同一份进度试两种选择，查清哪一步换了控件、丢了焦点或改变了游戏状态。
 
-安装 **Node.js 26 或更高版本**，把 `DoL-Dev-Tools-8.1.2.zip` 解压到电脑上的新目录。工具包不用导入游戏的 ModLoader。在新目录里运行下面两条命令，第一条应显示 `8.1.2`。
+安装 **Node.js 26 或更高版本**，把 `DoL-Dev-Tools-8.5.0.zip` 解压到电脑上的新目录。工具包不用导入游戏的 ModLoader。在新目录里运行下面两条命令，第一条应显示 `8.5.0`。
 
 ```sh
 node scripts/dol-dev.cjs --version
@@ -79,6 +79,26 @@ node scripts/dol-dev.cjs audit --mode hitboxes --target chrome:HOST_JSON --scope
 | 偶尔报错，之前做了什么？ | 试玩前启动 [`star watch`](docs/STAR.md)。第一次捕获异常时会记录最近的操作并尝试截图。 |
 | 为什么两个 Mod 一起用才出问题？ | [检查补丁、样式和画布图层](docs/MOD_AUDIT.md)，用 [`source`](docs/GAME_SOURCE.md) 查本地源码，再分别启用两个 Mod 做对照。 |
 | 能再走一遍同一条路线吗？ | 用 `play observe` 看当前状态，需要读取选项时再加 `--gameplay yes --out NEW_DIR`。用 [`play journey`](docs/ACTIONS.md) 复现一组操作，再回到游戏核对结果。 |
+
+### 从这里再玩一次
+
+在[独立 Chrome 测试窗口](docs/PC_RUNTIME.md)里走到能保存的场景。用 PowerShell 把 `$hostFile` 设为这次启动生成的 `host.json` 绝对路径。起点名和输出目录都用新的。任一步失败就停下检查。
+
+```powershell
+node scripts/dol-dev.cjs --help json
+node scripts/dol-dev.cjs play fixture save --name morning --target "chrome:$hostFile"
+node scripts/dol-dev.cjs play fixture load --name morning --target "chrome:$hostFile" --test-environment yes --out A
+# 在游戏里试第一种走法。
+node scripts/dol-dev.cjs play observe --target "chrome:$hostFile" --run A
+node scripts/dol-dev.cjs play fixture load --name morning --target "chrome:$hostFile" --test-environment yes --out B
+# 回到同一起点后试第二种走法。
+node scripts/dol-dev.cjs play observe --target "chrome:$hostFile" --run B
+node scripts/dol-dev.cjs play compare --before A --after B --out comparison
+```
+
+打开 `comparison/comparison.json` 查看所选字段的变化。两次记录终点时都加上 `--screenshot yes`，同尺寸截图可在本地拖动对照。要查中途哪一步出错，把每步[操作](docs/ACTIONS.md)的输出放到 `A/step-01`、`B/step-01` 等目录。没有采集的时段会标为未知。
+
+[起点](docs/REPLAY.md)含完整原生存档，请和截图一起留在本机。恢复会替换当前进度，无法撤销浏览器存储、文件或网络操作。超时后先看原页面和记录，避免重复点击。
 
 ### 验证修改和接手项目
 

@@ -2,7 +2,7 @@
 
 Tools保存采集器、CLI和格式；Skill选择诊断/复现/开发路径，调用同一份Tools与目标项目自己的构建部署命令。仓库内Skill可直接使用，也可装入本机Codex Skill目录，不复制Runtime或第三方项目。
 
-**8.1.2 正式版**　[讨论创意或给出试玩意见](CREATOR.md)无需安装 Skill。使用独立检出或解压目录。在工具根目录执行 `node scripts/dol-dev.cjs --version`，应显示 `8.1.2`。保留旧工具包与原任务记录，以便查阅旧证据。
+**8.5.0 正式版**　[讨论创意或给出试玩意见](CREATOR.md)无需安装 Skill。使用独立检出或解压目录。在工具根目录执行 `node scripts/dol-dev.cjs --version`，应显示 `8.5.0`。保留旧工具包与原任务记录，以便查阅旧证据。
 
 **想先保留现有安装？** 在新解压目录中直接运行 CLI，或让 Agent 读取该目录的 `.agents/skills/dol-dev-tools-paisley-park/SKILL.md` 并运行 `node .agents/skills/dol-dev-tools-paisley-park/scripts/resolve.cjs`。核对 `version` 和 `root`。无需替换全局 Skill。
 
@@ -17,11 +17,15 @@ node "$skill/scripts/resolve.cjs"
 
 安装目标必须是尚不存在的`dol-dev-tools-paisley-park`目录。已有安装会拒绝覆盖；本命令不下载、删除或自动更新。安装内容为SKILL.md、位置解析器、显示名元数据agents/openai.yaml和本地位置记录、校验清单 `install-manifest.json`；说明链接指向同一份Tools文档。工具包本体需要留在原位置；源码包不包含机器专属位置记录。
 
+在选定的工具包根目录运行 `node scripts/dol-dev.cjs --help json`，能离线查看版本和[同起点试玩](REPLAY.md)等功能。`play.action.observeMs` 列出延迟复查支持的宿主和等待范围。`scope: cli-only` 只描述命令入口，设备、依赖、授权和游戏状态还需单独检查。
+
+如果实际调用的仍是 8.1.2，请用相应命令的 `--help`。该版没有 `--help json`、同起点对照和延迟复查。
+
 ## 从旧版升级
 
-从 8.1.1、8.1.0、8.1 测试版或 8.0 升级时，保留旧 Tools、原有 SQLite 任务库和执行记录。将旧 Skill 目录移到宿主不会扫描的备份位置，确认原安装路径已空出，再从新包运行上方安装命令。解压新包不会自动更新全局 Skill。
+从 8.1.2、8.1.1、8.1.0、8.1 测试版或 8.0 升级时，保留旧 Tools、原有 SQLite 任务库和执行记录。将旧 Skill 目录移到宿主不会扫描的备份位置，确认原安装路径已空出，再从新包运行上方安装命令。解压新包不会自动更新全局 Skill。
 
-请用新包的安装器同时更新 Skill、解析器和位置记录。单改 `tool-location.json` 会使安装清单失效。核对解析结果的 `version` 为 `8.1.2`、`root` 为新包目录，`cli` 和 `docs` 都在该目录下。Windows 启动脚本为 `DoL-Dev.cmd`，跨平台入口为 `node scripts/dol-dev.cjs`。
+请用新包的安装器同时更新 Skill、解析器和位置记录。单改 `tool-location.json` 会使安装清单失效。核对解析结果的 `version` 为 `8.5.0`、`root` 为新包目录，`cli` 和 `docs` 都在该目录下。Windows 启动脚本为 `DoL-Dev.cmd`，跨平台入口为 `node scripts/dol-dev.cjs`。
 
 如果路径不符，先检查当前进程的 `DOL_DEV_TOOLS_HOME`。它优先于安装记录。临时切换工具时，按解析结果中的 `docs` 找对应指南。已安装 Skill 正文里的链接仍指向安装时的目录。解析失败可按下方步骤运行 `--diagnose`。
 

@@ -73,9 +73,33 @@ test('a lost click after pointer down is uncertain and never replays',options,as
     document.querySelector('button').addEventListener('mousedown',()=>{lid.hidden=false;window.down=(window.down||0)+1});
   })()`);
   const args=['play','action',...f.isolated,'--file',f.write('act.json',{type:'web-click',selector:'#sample'}),'--out',f.file('run')];
-  const r=f.run(args,1);
+  const r=f.run([...args,'--format','text'],1);
   assert.match(r.stderr,/pointer-unconfirmed/);
+  assert.match(r.stderr,/输入结果未知，不要重放/);
+  assert.doesNotMatch(r.stderr,/#sample|Private sample/);
   const report=json(f.file('run','manifest.json'));
   assert.equal(report.status,'dispatching-unknown');assert.equal(report.automaticReplay,false);
   assert.equal(await f.evaluate('window.down'),1);
+});
+
+test('a single click with body initially focused can replace the control and focus its successor',options,async t=>{
+  const f=await browser(t,`<!doctype html><button data-private="PRIVATE_CASE">Private label</button>
+    <script>
+      window.turns=0;
+      const original=document.querySelector('button');
+      original.onclick=()=>{
+        window.turns++;
+        const next=original.cloneNode(true);
+        original.replaceWith(next);next.focus();
+      };
+    </script>`);
+  const action=f.write('action.json',{type:'web-click',selector:'[data-private="PRIVATE_CASE"]'});
+  const r=f.run(['play','action',...f.isolated,'--file',action,'--out',f.file('run'),'--format','text']);
+  const diff=json(f.file('run','diff.json'));
+  assert.equal(diff.focus.before,'body');
+  assert.equal(diff.focus.previousDetached,false);
+  assert.deepEqual(diff.control,{match:'different',previousDetached:true,focusWithin:true});
+  assert.match(r.stdout,/匹配另一控件，原控件已移除，焦点在当前控件内/);
+  assert.doesNotMatch(JSON.stringify(diff)+r.stdout+r.stderr,/PRIVATE_CASE|Private label/);
+  assert.equal(await f.evaluate('window.turns'),1);
 });

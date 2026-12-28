@@ -41,6 +41,7 @@ test('Android web-step adapter samples the original bound object and releases it
               if (method === 'Runtime.evaluate') {
                 calls.push('before');
                 assert.equal(params.uniqueContextId, 'fixture-context');
+                assert.ok(params.expression.includes(JSON.stringify('#test')), 'sample the requested control');
                 return { result:{ type:'function', objectId:'original' } };
               }
               if (method === 'Runtime.callFunctionOn') {
@@ -49,6 +50,7 @@ test('Android web-step adapter samples the original bound object and releases it
                 if (failure) throw Error('evidence channel unavailable');
                 return { result:{ value:{
                   focus:{before:'button#old', after:'body', fellBackToBody:true, previousDetached:true},
+                  control:{match:'different', previousDetached:true, focusWithin:false, label:'private-label'},
                   macroErrors:{added:0}, variables:{changed:1},
                 } } };
               }
@@ -68,7 +70,10 @@ test('Android web-step adapter samples the original bound object and releases it
       });
     assert.deepEqual(calls, ['before', 'dispatch', 'after', 'release']);
     const entry = report.steps[0];
+    const brief = require('../scripts/lib/play-summary.cjs').sequence(report);
+    assert.doesNotMatch(brief, /#test|#old|private-|channel unavailable/);
     if (failure) {
+      assert.match(brief, /已收到回执，观察不完整/);
       assert.notEqual(report.status, 'complete');
       assert.match(entry.outcome, /acknowledged.*incomplete/);
       assert.equal(entry.diff, undefined);
@@ -81,7 +86,10 @@ test('Android web-step adapter samples the original bound object and releases it
       assert.match(signal.documentHash, /^[a-f\d]{64}$/);
       assert.equal(entry.diff.focus.after, 'body');
       assert.equal(entry.diff.focus.previousDetached, true);
-      assert.doesNotMatch(JSON.stringify(signal), /private-log/);
+      assert.deepEqual(entry.diff.control, {match:'different', previousDetached:true, focusWithin:false});
+      assert.deepEqual(signal.control, entry.diff.control);
+      assert.match(brief, /匹配另一控件，原控件已移除，焦点在当前控件外/);
+      assert.doesNotMatch(JSON.stringify(signal), /private-log|private-label/);
     }
     assert.ok(f.calls.some(a => a.join(' ') === 'forward --remove tcp:55555'));
   }
@@ -101,7 +109,10 @@ test('Journey diagnostics are additive and do not change legacy timeout categori
     }});
     assert.equal(attempts,1);assert.equal(report.steps.length,1);assert.equal(report.steps[0].reason,reason);
     assert.equal(report.steps[0].diagnostic.stage,stage);
-    if(mark)assert.match(report.steps[0].outcome,/unknown/);else assert.equal(report.steps[0].outcome,undefined);
+    if(mark){
+      assert.match(report.steps[0].outcome,/unknown/);
+      assert.match(require('../scripts/lib/play-summary.cjs').sequence(report),/可能已产生效果，请先核对/);
+    }else assert.equal(report.steps[0].outcome,undefined);
     assert(!JSON.stringify(report).includes('PRIVATE'));
   }
 });

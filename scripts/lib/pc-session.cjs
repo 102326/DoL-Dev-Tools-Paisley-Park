@@ -1,5 +1,6 @@
-// Generated from pc-session.cts by TypeScript 6.0.2; source-lf-sha256=3338c8e9c461c0ca60a9b36e38d0f2f8daf803ebbf92de0f5895e86caa07e542
+// Generated from pc-session.cts by TypeScript 6.0.2; source-lf-sha256=67968f8553ba1efb21eedb8f94596caa8747a8b08ba2d53da66fce312b75596b
 "use strict";
+const cli_common_cjs_1 = require("./cli-common.cjs");
 const stepDiff = require("./step-diff.cjs");
 const state = require("./state-diff.cjs");
 const pagesApi = require("./bound-page.cjs");
@@ -111,8 +112,11 @@ async function start(options, prepared) {
                 throw failure;
         } };
 }
-async function capture(options, act = false) {
+async function capture(options, act = false, onFailure) {
     const r = record(options['host-file']);
+    const delay = options['observe-ms'];
+    if (delay !== undefined && (!act || typeof delay !== 'string' || !/^[1-9][0-9]{0,3}$/.test(delay) || Number(delay) > cli_common_cjs_1.maxActionObserveMs))
+        throw invalid();
     const scope = options.scope || 'body';
     if (typeof scope !== 'string' || !scope.trim() || scope.length > 256 || !options.out)
         throw invalid();
@@ -120,8 +124,7 @@ async function capture(options, act = false) {
     if (act) {
         if (options['test-environment'] !== 'yes')
             throw invalid();
-        action = json(options.file, 65536);
-        require('./action.cjs').validate(action);
+        action = require('./action.cjs').validate(json(options.file, 65536));
         if (!action.type.startsWith('web-'))
             throw invalid();
     }
@@ -134,7 +137,7 @@ async function capture(options, act = false) {
     }
     const output = path.resolve(options.out);
     fs.mkdirSync(output, { mode: 0o700 });
-    const report = { schemaVersion: 1, incidentId: randomUUID(), capturedAt: new Date().toISOString(), status: 'not-dispatched',
+    const report = { schemaVersion: 1, toolVersion: require('../../package.json').version, incidentId: randomUUID(), capturedAt: new Date().toISOString(), status: 'not-dispatched',
         identity: { profileId: r.target.profileId, browserId: r.target.browserId, targetId: r.target.targetId, document: r.target.document },
         action: act ? require('./action.cjs').summary(action) : undefined, businessOutcome: 'not-inferred', automaticReplay: false, remoteCancellationGuaranteed: false,
         probeSha256: probe ? createHash('sha256').update(probe).digest('hex') : undefined, artifacts: [], privacy: 'Local; review screenshots, probe results and document URLs before sharing' };
@@ -153,17 +156,39 @@ async function capture(options, act = false) {
             artifact('state-before.json', await host.evaluate(probe));
         if (act) {
             const baseline = options.stateSelection ? await state.capture(host, pagesApi.digest(r.target), options.stateSelection) : null;
-            const before = await stepDiff.before(host, host.capture, pagesApi.digest(r.target));
+            const before = await stepDiff.before(host, host.capture, pagesApi.digest(r.target), action?.selector);
             // Durable intent precedes dispatch. Process death here keeps uncertainty, never an instruction to retry.
             await require('./action.cjs').executeWeb({
                 assertForeground: () => host.assertBound(), ensureWebview: async () => host, client: host,
                 markSideEffect() { report.status = 'dispatching-unknown'; checkpoint(); }
             }, action);
             report.status = 'dispatch-acknowledged';
+            if (delay !== undefined)
+                report.observation = { requestedMs: Number(delay), status: 'pending' };
             checkpoint();
+            const observation = report.observation;
+            if (observation) {
+                const checkDialog = () => {
+                    if (host?.dialogPending)
+                        throw Object.assign(Error('PC_DIALOG_PENDING'), { code: 'PC_DIALOG_PENDING' });
+                };
+                checkDialog();
+                const initial = await stepDiff.after(host, host.capture, before, 'initial.json');
+                artifact(initial.summary.file, initial.detail);
+                observation.initial = initial.summary;
+                checkpoint();
+                await new Promise(resolve => setTimeout(resolve, observation.requestedMs));
+                checkDialog();
+                await host.assertBound();
+            }
             const { summary, detail } = await stepDiff.after(host, host.capture, before);
             artifact(summary.file, detail);
             report.diff = summary;
+            if (observation?.initial) {
+                observation.status = summary.status === 'observed' && observation.initial.status === 'observed' ? 'observed' : 'unavailable';
+                observation.laterConsoleErrors = summary.consoleErrors - observation.initial.consoleErrors;
+                observation.laterExceptions = summary.exceptions - observation.initial.exceptions;
+            }
             checkpoint();
             await stepDiff.release(host, before);
             if (baseline) {
@@ -186,7 +211,9 @@ async function capture(options, act = false) {
         return report;
     }
     catch (e) {
-        report.failure = { code: ['PC_DOCUMENT_CHANGED', 'WEB_ACTION_REJECTED', 'ETIMEDOUT', 'CDP_CONNECTION_CLOSED'].includes(e?.code) ? e.code : 'PC_CAPTURE_FAILED', cause: 'See current target and original action evidence; no automatic retry' };
+        if (report.observation?.status === 'pending')
+            report.observation.status = 'interrupted';
+        report.failure = { code: ['PC_DIALOG_PENDING', 'PC_DOCUMENT_CHANGED', 'WEB_ACTION_REJECTED', 'ETIMEDOUT', 'CDP_CONNECTION_CLOSED'].includes(e?.code) ? e.code : 'PC_CAPTURE_FAILED', cause: 'See current target and original action evidence; no automatic retry' };
         if (host?.dialogPending && report.failure.code === 'ETIMEDOUT' && e instanceof Error && Object.isExtensible(e)) {
             Object.assign(e, { pcDialogPending: true });
         }
@@ -196,6 +223,7 @@ async function capture(options, act = false) {
         if (!act)
             report.status = 'failed';
         checkpoint();
+        onFailure?.(report);
         throw e;
     }
     finally {

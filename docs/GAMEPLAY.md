@@ -4,12 +4,14 @@
 
 已获授权且可恢复的测试副本里，普通探索直接用 Debug。每走一步，读当前选项，按结果决定下一步。遇到对话或随机事件可以换路。无需先为作品写配方、登记地点或创建持久任务。
 
-**想从这里再玩一次？** 见 [8.2 开发版的同起点试玩](REPLAY.md)。用 `play fixture save` 保存当前位置，`play fixture load` 回来，`play compare` 看两轮结果。已安装的 8.1.2 仍按下方流程操作。
+**想从这里再玩一次？** 见 [8.5 的同起点试玩](REPLAY.md)。用 `play fixture save` 保存当前位置，`play fixture load` 回来，`play compare` 看两轮结果。已安装的 8.1.2 仍按下方流程操作。
 
 1. 确认当前版本和测试进度，记下能识别起点的少量状态。比如营业前的游戏时间、当天接单次数和余额。弄清读档会恢复哪些数据。
 2. 用 `play observe --target TARGET` 看能否读取原始状态、页面和状态是否一致、有没有遮挡。加 `--out NEW_DIR` 才保存明细。读取私有选项和文本的 `--gameplay yes`、查看商店的 `--shop yes` 都需要指定输出目录。在[独立 Chrome](PC_RUNTIME.md) 使用同一份有效的 host 文件，在 Android 使用已确认的设备与包。页面重载后先重新绑定。
 3. 在当前页面确认原控件再用 [Action](ACTIONS.md)。重新观察实际状态、报错和返回路径。检查重复结算、异常数字、无法继续及点不到的选项。没有可见选项时先排除截断、遮挡和游戏原有条件。
 4. 想试另一条分支，先确认授权内的起点确实恢复，核对存档之外的持久写入。上次操作结果不明时，保留现场与 Unknown，不重复执行。可以继续独立且不受影响的调查。
+
+在 8.5 中，`play observe --target TARGET --format text` 只列场景一致性、遮挡和中心命中统计，不保存文件或输出控件文案。
 
 找不到按钮时，看 `play observe --gameplay yes` 输出的 `semantic.json` 里的 `gameplay.choices`。例如衣柜的 `Upper` 可能只有点击处理函数，重绘后还会换节点。用 `region` 找它所属的区域，再看 `centerHit.status`。
 

@@ -1,8 +1,24 @@
-# Gold Experience 8.1.2 版本说明
-
-本页记录已发布版本。开发分支的[同起点试玩](REPLAY.md)使用内部版本号 `8.2.0-alpha.2`，尚未单独发布。
+# Gold Experience 8.5.0 版本说明
 
 [中文入口](../README.md) · [English](../README.en.md) · [安装与升级](SKILL_INSTALL.md) · [8.0 当时的验证记录](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/a016978f39a47d7c6bc11f6f70ab537c8cad9022/docs/CURRENT_STATUS.md)
+
+## 更新
+
+8.5 可以[从同一个起点再玩一次](REPLAY.md)。例如第一次在衣柜只查看上装，第二次穿上衬衫。保存一次起点后，每轮先恢复，再用 `play observe --run` 记下终点，最后用 `play compare` 离线比较。两张同尺寸的终点截图还能拖动对照。
+
+- 终点相同时，可以继续查[中途的动作](ACTIONS.md#使用)。`diff.focus` 记录焦点去了哪里，`diff.control` 记录原来的控件有没有被替换。报告会标出动作之间没有观测的时间。
+- 快速观察、单次操作和 Journey 可加 `--format text`。独立 Chrome 的单次操作可在第一次执行时加 [`--observe-ms 650`](PC_RUNTIME.md#动作与结果) 复查延迟变化。
+- [`star watch`](STAR.md) 遇到绑定主页面的脚本弹窗会保存能取得的线索，保留原弹窗供检查。遇到出错后才出现的弹窗，先查最早的事件。
+
+## 安装和升级
+
+把 `DoL-Dev-Tools-8.5.0.zip` 解压到新目录。使用 Node.js 26 或更高版本，先运行 `npm run check`，核对 CLI 和 Skill 都指向新目录、版本为 `8.5.0`。再用 `node scripts/dol-dev.cjs --help json` 离线查看命令支持。保留旧包和原任务记录。全局 Skill 需要[单独升级](SKILL_INSTALL.md#从旧版升级)。
+
+## 必要注意事项
+
+只在已授权、可恢复的测试副本上读档。起点包含完整存档。需要撤回浏览器存储、文件或网络影响时，须另行处理。发生超时或 [GER 任务结果未知](GAMEPLAY.md#接手时先看什么) 时，请检查原页面和原记录，勿重复派发。
+
+[8.5.0 实测范围](REPLAY.md#适用范围)包括 Windows 的独立 Chrome 和 Android 平板独立 QA 包。两端均使用 0.5.13.8，未覆盖 0.5.14 和本轮手指触控。旧 UI 的窄屏侧栏仍有弹窗记录。
 
 <a id="from-811"></a>
 
@@ -28,7 +44,7 @@
 
 ## 从 8.0 迁移
 
-将工具包解压到新目录，先核对 `--version` 显示 `8.1.2`。下表只列变化的部分，脚本中的输入、输出和测试参数请按对应命令的 `--help` 核对。
+将工具包解压到新目录，先核对 `--version` 显示 `8.5.0`。下表只列变化的部分，脚本中的输入、输出和测试参数请按对应命令的 `--help` 核对。
 
 | 8.0 用法 | 8.1 用法 |
 | --- | --- |
@@ -79,9 +95,9 @@
 - 8.1 研发期间试过的场景复写和整组冒烟命令未随正式版提供。旧任务如有回场未确认，按[原任务接续](GAMEPLAY.md#接手时先看什么)核对。普通 GER 检查点保留。
 - [Mod 调查](MOD_AUDIT.md)包含 `audit --mode patch`、`cascade`、`canvas`。只读检查按可见证据给出候选和缺口。大模型可[分段查看图层](MOD_AUDIT.md#模型超过-128-层怎么办)。已在测试包起始页找到模型对应的隐藏画布，实际绘制和最终可见结果仍需另验。
 
-## 当前验证范围
+## 8.1.2 验证范围
 
-[8.1.2 发布前的 Windows 记录](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/d79e922402a6de38ffa2a3f716c9a4cbc3abd58b/docs/HANDOFF_8_1_WINDOWS.md)对应本版的运行代码。
+[8.1.2 发布前的 Windows 记录](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/d79e922402a6de38ffa2a3f716c9a4cbc3abd58b/docs/HANDOFF_8_1_WINDOWS.md)对应当时的运行代码。
 
 - Windows 独立 Chrome 验证了九宫格和滚动位置恢复。在 0.5.12.13 游戏副本中，侧栏按钮被遮挡或在悬停时换成新节点，操作会停止。刷新后需要重新绑定。
 - Android 17 测试平板上，鼠标和手指都能打开界面设置。手机尺寸下 150% 字号截图超时，未生成完整九宫格。视口、字号和窗口偏移已恢复。电脑上的拼图不能验证触屏操作。

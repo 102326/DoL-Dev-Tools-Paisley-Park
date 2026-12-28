@@ -70,6 +70,8 @@ export interface Options {
 }
 export const invalid = (code = 'INVALID_CLI_ARGUMENTS') => Object.assign(Error('Invalid command input'), { code });
 export const sessions = ['request', 'propose', 'dispatch', 'resume', 'reconcile', 'checkpoint', 'cancel', 'status'];
+export const fixtureIntents = { save: 'save', load: 'load-save' } as const;
+export const maxActionObserveMs = 5000;
 export const targetFlags = ['--target', '--target-id', '--webview-socket'];
 function selectTarget(options: Options) {
   if (options.target === undefined) return;

@@ -1,4 +1,4 @@
-// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=98b52714db278b9bd923844a98ef1bc6ebad9aac4cf7f72100232f1afe24d1eb
+// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=b1a3ab7345f242eb6c13d1cc30daae99c955df0683760cb84069399f114a8161
 "use strict";
 const cli_common_cjs_1 = require("./lib/cli-common.cjs");
 const cli_help_cjs_1 = require("./lib/cli-help.cjs");
@@ -9,6 +9,10 @@ async function main(args = process.argv.slice(2)) {
     if (!command || command === '--help') {
         if (args.length === 0) {
             console.log(cli_help_cjs_1.summary);
+            return;
+        }
+        if (args.length === 1 && args[0] === 'json') {
+            console.log(JSON.stringify((0, cli_help_cjs_1.capabilities)()));
             return;
         }
         if (args.length === 1 && args[0] === 'all') {
@@ -32,8 +36,10 @@ async function main(args = process.argv.slice(2)) {
         ? args.shift()
         : undefined;
     if (command === 'play' && sub === 'fixture' && args.length === 2 &&
-        ['save', 'load'].includes(args[0]) && args[1] === '--help')
-        args.shift();
+        (args[0] === 'save' || args[0] === 'load') && args[1] === '--help') {
+        console.log((0, cli_help_cjs_1.fixtureHelp)(args[0]) + '\n' + cli_help_cjs_1.targetHelp);
+        return;
+    }
     if (args.length === 1 && args[0] === '--help') {
         const body = cli_help_cjs_1.usage[command];
         const text = sub ? (0, cli_help_cjs_1.focusedHelp)(command, body, sub) : body;

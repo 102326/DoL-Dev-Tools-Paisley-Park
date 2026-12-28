@@ -1,4 +1,4 @@
-// Generated from watch.cts by TypeScript 6.0.2; source-lf-sha256=bdcb417a70ed4970110848b09a7960fabfc139133f38921a538c0c870b08b651
+// Generated from watch.cts by TypeScript 6.0.2; source-lf-sha256=9aa6c371000a6cebef68cd086cc3791d64845b43cd2a76d801010acddc36d3bb
 "use strict";
 const path = require("node:path");
 const node_crypto_1 = require("node:crypto");
@@ -42,9 +42,20 @@ function repeatedSite(frames = []) {
 }
 function trace() {
     const tail = [];
-    let started = Infinity, incident;
+    const interrupted = new AbortController();
+    let started = Infinity, incident, dialog;
     const onEvent = (method, raw) => {
-        if (incident || !object(raw) || !stamp(raw.timestamp) || raw.timestamp < started)
+        if (!object(raw) || !Number.isFinite(started))
+            return;
+        if (method === 'Page.javascriptDialogOpening' && !dialog) {
+            const t = raw.type;
+            const dialogType = t === 'alert' || t === 'confirm' || t === 'prompt' || t === 'beforeunload' ? t : 'unknown';
+            dialog = { kind: 'page-dialog-opened', clock: 'node', at: Date.now(), dialogType, stack: [] };
+            incident ??= dialog;
+            interrupted.abort(local.fail('WATCH_DIALOG_OPENED'));
+            return;
+        }
+        if (incident || !stamp(raw.timestamp) || raw.timestamp < started)
             return;
         const at = raw.timestamp;
         if (method === 'Runtime.consoleAPICalled') {
@@ -86,6 +97,8 @@ function trace() {
             started = at;
         },
         tail,
+        interrupted: interrupted.signal,
+        get dialog() { return dialog; },
         get incident() {
             return incident;
         },
@@ -205,7 +218,21 @@ function lastRepeat(items, at) {
             return items[i];
     }
 }
-async function record(page, out, trigger, steps, tail, context = {}) {
+// The renderer may stop responding while a prompt is open. Race only
+// the transport call so a late response cannot write evidence after exit.
+async function untilDialog(signal, request) {
+    signal.throwIfAborted();
+    let interrupt;
+    const blocked = new Promise((_, reject) => { interrupt = () => reject(signal.reason); });
+    signal.addEventListener('abort', interrupt, { once: true });
+    try {
+        return await Promise.race([request(), blocked]);
+    }
+    finally {
+        signal.removeEventListener('abort', interrupt);
+    }
+}
+async function record(page, out, trigger, steps, tail, context = {}, log) {
     local.directory(out);
     // Device and host wall clocks need not agree. Retain only the last
     // confirmed pre-incident page sample for a host-side observation.
@@ -236,23 +263,27 @@ async function record(page, out, trigger, steps, tail, context = {}) {
     const incident = local.save(path.join(out, 'incident.json'), {
         schemaVersion: 1,
         trigger,
+        ...(context.dialog && context.dialog !== trigger ? { dialog: context.dialog } : {}),
         steps: stepsBefore,
         console: events.map(({ repeat, ...event }) => event),
         before,
         after,
         clues,
         reentry,
-        timings: 'page-wall-ms',
+        timings: 'page-wall-ms', // A signal marked clock: node uses host receipt time.
         classification: 'symptom',
         stackCoordinates: 'one-based',
     });
     let screenshot, screenshotReason = context.lost;
     if (!screenshotReason) {
         try {
-            screenshot = await local.screenshot(page, path.join(out, 'screenshot.png'));
+            const source = log
+                ? { send: (...args) => untilDialog(log.interrupted, () => page.send(...args)) }
+                : page;
+            screenshot = await local.screenshot(source, path.join(out, 'screenshot.png'));
         }
         catch (e) {
-            screenshotReason = problem(e);
+            screenshotReason = log?.dialog ? 'WATCH_DIALOG_OPENED' : problem(e);
         }
     }
     const status = screenshot ? 'captured' : 'partial';
@@ -265,11 +296,13 @@ async function record(page, out, trigger, steps, tail, context = {}) {
         incident,
         screenshot: screenshot ?? null,
         screenshotReason,
+        // An event received after incident.json was saved belongs to the capture.
+        ...(log?.dialog && !context.dialog && !screenshot ? { dialog: log.dialog } : {}),
         requiresPrivacyReview: true,
         automaticReplay: false,
     });
     if (!screenshot)
-        throw local.fail(context.lost ?? 'WATCH_INCOMPLETE');
+        throw local.fail(context.lost ?? (log?.dialog ? 'WATCH_DIALOG_OPENED' : 'WATCH_INCOMPLETE'));
     return {
         status: 'captured',
         trigger: trigger.kind,
@@ -288,7 +321,7 @@ async function monitor(page, log, duration, work) {
     const objectId = raw.result?.objectId;
     if (raw.exceptionDetails || typeof objectId !== 'string')
         throw invalid();
-    const read = async (stop) => {
+    const request = async (stop) => {
         const result = (await page.send('Runtime.callFunctionOn', {
             objectId,
             functionDeclaration: 'function(stop){return this(stop)}',
@@ -299,6 +332,7 @@ async function monitor(page, log, duration, work) {
             throw invalid();
         return result.result?.value;
     };
+    const read = (stop) => untilDialog(log.interrupted, () => request(stop));
     let failed = false;
     try {
         let prior = sample(await read(false));
@@ -330,6 +364,12 @@ async function monitor(page, log, duration, work) {
                 return { trigger, steps, tail: log.tail, before, after: current.scene, priorRepeat };
             }
             catch (e) {
+                const dialog = log.dialog;
+                if (dialog)
+                    return {
+                        trigger: log.incident ?? dialog, dialog, lost: 'WATCH_DIALOG_OPENED',
+                        steps: prior.steps, tail: log.tail, before: prior.scene, priorRepeat: retained,
+                    };
                 const lost = problem(e);
                 if (!lag && !log.incident && ['unavailable', 'WATCH_PROBE'].includes(lost))
                     throw e;
@@ -349,20 +389,24 @@ async function monitor(page, log, duration, work) {
         throw e;
     }
     finally {
-        try {
+        // The page-side expiry remains armed when a dialog blocks teardown.
+        if (!log.dialog) {
             try {
-                const reply = await read(true);
-                if (!object(reply) || reply.stopped !== true)
-                    throw invalid();
+                try {
+                    const reply = await read(true);
+                    if (!object(reply) || reply.stopped !== true)
+                        throw invalid();
+                }
+                finally {
+                    if (!log.dialog)
+                        await page.send('Runtime.releaseObjectGroup', { objectGroup });
+                }
             }
-            finally {
-                await page.send('Runtime.releaseObjectGroup', { objectGroup });
-            }
+            catch (e) {
+                if (!failed)
+                    throw e;
+            } // preserve the first failure and any partial capture
         }
-        catch (e) {
-            if (!failed)
-                throw e;
-        } // preserve the first failure and any partial capture
     }
 }
 async function run(o, ready) {
@@ -416,7 +460,7 @@ async function run(o, ready) {
                     const { trigger, steps, tail } = reading;
                     if (trigger) {
                         await owner?.check();
-                        return await record(page, out, trigger, steps, tail, reading);
+                        return await record(page, out, trigger, steps, tail, reading, log);
                     }
                     if (stopped || node_perf_hooks_1.performance.now() >= end)
                         return {
