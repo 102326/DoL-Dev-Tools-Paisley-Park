@@ -5,9 +5,9 @@
 | 取哪一份 | 位置 |
 | --- | --- |
 | 研发分支 | [dev/9.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/dev/9.0) |
-| Mac 工具包源码 | [6997acc3c2b10020d5f16f04ed717bf2f4584ee4](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/6997acc3c2b10020d5f16f04ed717bf2f4584ee4) |
-| 与正式 8.5.0 比较 | [ce22083fa382947ffc675b858ea46affeb77f255 到 6997acc](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/compare/ce22083fa382947ffc675b858ea46affeb77f255...6997acc3c2b10020d5f16f04ed717bf2f4584ee4) |
-| 已有证据 | [Mac 交付检查](MAC.md) · [三组首轮](COMPARISON.md) · [工具与研究取舍](RESEARCH.md) |
+| Mac 工具包源码 | [570483bdacfbdbd30c564e35dcde452ed7aa0199](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/570483bdacfbdbd30c564e35dcde452ed7aa0199) |
+| 与正式 8.5.0 比较 | [ce22083fa382947ffc675b858ea46affeb77f255 到 570483b](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/compare/ce22083fa382947ffc675b858ea46affeb77f255...570483bdacfbdbd30c564e35dcde452ed7aa0199) |
+| 已有证据 | [Mac 第二轮](round2/OPTIMIZATIONS.md) · [Mac 首轮交付检查](MAC.md) · [三组首轮](COMPARISON.md) · [工具与研究取舍](RESEARCH.md) |
 
 本文和宿主发现试验在工具包固定后随研发分支提交，位于 `experiments/ge9`，不随 ZIP 分发。按下面的方法检查新增差异。若后续已有产品改动，先区分固定版复验和新候选验收，给新的每轮记录完整 SHA。
 
@@ -23,11 +23,11 @@ function Invoke-GeCheckedNative {
     $nativeCode = $LASTEXITCODE
     if ($nativeCode -ne 0) { throw "$Program exited with $nativeCode" }
 }
-$Source = '6997acc3c2b10020d5f16f04ed717bf2f4584ee4'
+$Source = '570483bdacfbdbd30c564e35dcde452ed7aa0199'
 $Control = 'ce22083fa382947ffc675b858ea46affeb77f255'
 $Ref = 'refs/remotes/origin/dev/9.0'
 $Repo = (Get-Location).Path
-$Work = Join-Path (Split-Path -Parent $Repo) 'ge9-check-6997acc'
+$Work = Join-Path (Split-Path -Parent $Repo) 'ge9-check-570483b'
 if (Test-Path -LiteralPath $Work) { throw 'Choose a fresh worktree directory' }
 Invoke-GeCheckedNative 'git' @('status','--short','--branch')
 Invoke-GeCheckedNative 'git' @('fetch','--no-tags','origin',"refs/heads/dev/9.0:$Ref")
@@ -78,7 +78,7 @@ Invoke-GeCheckedNative $env:DOL_PYTHON @('-B','-m','unittest','discover','-s','t
 $Bundle = Join-Path $Private 'archive'
 Invoke-GeCheckedNative $env:DOL_PYTHON @('-B','experiments/ge9/archive.py',$Source,$Bundle)
 $Check = Invoke-GeCheckedNative $env:DOL_PYTHON @('-B','experiments/ge9/archive.py',$Source,$Bundle,'--verify') | ConvertFrom-Json
-if ($Check.result -cne 'verified' -or $Check.commit -cne $Source -or $Check.files -ne 201) { throw 'Wrong archive or source' }
+if ($Check.result -cne 'verified' -or $Check.commit -cne $Source -or $Check.files -ne 203 -or $Check.localLinks -ne 316) { throw 'Wrong archive or source' }
 $Unpack = Join-Path $Private '独立 验收'
 $Zip = Join-Path $Bundle 'DoL-Dev-Tools-9.0.0-dev.0.zip'
 if ((Get-FileHash -Algorithm SHA256 -LiteralPath $Zip).Hash -ne $Check.sha256) { throw 'ZIP changed' }
@@ -106,7 +106,7 @@ try {
 Invoke-GeCheckedNative 'node' @('--test','--test-concurrency=1','tests/*.test.cjs')
 $env:GE_ARCHIVE_CLI = Join-Path $Tools 'scripts\dol-dev.cjs'
 try {
-    $Focused = @('cli-chrome','delivery','play-session','pointer-chrome','task-chrome','android-session','fixture-chrome') |
+    $Focused = @('cli-chrome','delivery','play-session','pointer-chrome','task-chrome','android-session','fixture-chrome','host-viewport','session-delivery','workshop-check') |
         ForEach-Object { "tests/$_.test.cjs" }
     Invoke-GeCheckedNative 'node' (@('--test','--test-concurrency=1') + $Focused + @('experiments/ge9/kill-window.test.cjs'))
     Invoke-GeCheckedNative 'node' @('experiments/ge9/transfer.cjs',(Join-Path $Private 'drawer'))
@@ -118,6 +118,30 @@ try {
 `handoff.cjs --hold` 在 `ready` 后等待最多 15 分钟。预先准备好新的无历史会话。只给它本次 `interruption/task` 目录、工具位置与 Skill，要求核对作者目标后继续。不要泄露上次动作或目标数值。接手完成再让原进程检查。对照[验收记录](HANDOFF.md)，第 201 步不能因为当前界面已打开就补写确认。还要检查计划外加入的 `step-*`、跨轮文档和过时实载。若无独立会话，可暂去掉 `--hold`，明确只验证中断。
 
 抽屉样例故意包含失败和缺测，核对各行原因。[同表象缩减](REPRO.md)要求一次输入重复结算与余额不足严格分开。Android 合同测试用的是替身，不接设备。
+
+### 第二轮新增的跨机核对
+
+用独立解压包跑以下命令。`$env:GE_TEST_CHROME` 指向本机测试用的 Chrome。仅使用自带的样例页。`$Private`、`$Tools` 取前文创建的目录。不要把 Mac 的 Profile、端口、路径或绑定带到 Windows。
+
+```powershell
+$Example = Join-Path $Tools 'examples/workshop/check-session.cjs'
+$Html = Join-Path $Tools 'examples/workshop/panel.html'
+$Cli = Join-Path $Tools 'scripts/dol-dev.cjs'
+$Narrow = Join-Path $Private 'check-narrow'
+$Wide = Join-Path $Private 'check-wide'
+Invoke-GeCheckedNative 'node' @($Example,$Cli,$env:GE_TEST_CHROME,$Html,$Narrow,'--viewport','390x844')
+Invoke-GeCheckedNative 'node' @($Example,$Cli,$env:GE_TEST_CHROME,$Html,$Wide,'--viewport','1100x820')
+$Pair = Invoke-GeCheckedNative 'node' @($Cli,'play','history','--task',(Join-Path $Narrow 'task'),'--summary','yes','--also',(Join-Path $Wide 'task')) | ConvertFrom-Json
+if ($Pair.tasks.Count -ne 2 -or $Pair.comparison.sameProfile -ne $false -or $Pair.comparison.sameDocument -ne $false) { throw 'Check the two fresh starts' }
+if ($Pair.tasks[0].launchViewport -cne '390x844' -or $Pair.tasks[1].launchViewport -cne '1100x820') { throw 'Unexpected viewport' }
+foreach ($Item in $Pair.tasks) {
+    if ($Item.received -ne 2 -or $Item.gaps -ne 0 -or $Item.verifiedSegments -ne 2) { throw 'Incomplete recorded inputs' }
+}
+```
+
+- 分别检查两个新目录的 `check.json` 和示例顶部的断言。脚本会核对读数先为 0，增加一次后为 1，换站后仍为 1。文件只在断言和进程退出都通过后写入，保留文档和数量，不包含读数原文。确认关闭父管道只释放自有服务和浏览器。Windows 还需核对路径含空格、文件占用、管道中断和原标签重新绑定。
+- 实际项目由原构建器重建。可将复跑入口列入 `ge.json` 的 `checks`。换目录只给交付副本，审阅脚本、复现原版、改版后用 `--previous` 核对回退身份。用旧脚本和同尺寸新脚本做反例。给 `play session` 的 `--delivery` 必须配 `--task`。抽样实载与行为分开核对，缺读数不要重发输入。
+- [第二轮判据](round2/PROTOCOL.md)及复核脚本在研发分支的 `experiments/ge9/round2`，晚于工具包固定提交。需要复用时从研发分支运行驱动，将 `GE_ARCHIVE_CLI` 指向固定版解压包。首轮生成的工作目录不用跨机分发。
 
 ## 4. 真实作品从空目录到改版
 
