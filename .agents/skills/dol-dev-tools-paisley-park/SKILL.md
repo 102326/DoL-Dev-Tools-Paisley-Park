@@ -9,7 +9,7 @@ Follow the author's goal. Ask only about consequential product choices or missin
 
 ## Make, deliver and maintain
 
-Start with the [intended experience](../../../docs/CREATOR.md). Find the [extension point](../../../docs/GAME_SOURCE.md) for this version. Build from editable sources, install the artifact on a fresh copy and reach the feature through the normal UI. Verify input files, bytes, loaded code and behavior separately. [Project pack / verify and receipt handoff](../../../docs/DEV_RECEIPT.md). Leave rebuild, entry, retry and rollback instructions. Reproduce feedback before changing the work and exercise the original behavior again.
+Start with the [intended experience](../../../docs/CREATOR.md). Find the [extension point](../../../docs/GAME_SOURCE.md) for this version. Build from editable sources, install on a fresh copy and reach the feature through the normal UI. Verify inputs, bytes, loaded code and behavior separately. [Deliver](../../../docs/DEV_RECEIPT.md) rebuild instructions and reusable tests (`ge.json` → `checks`). On handoff use `project verify --from DIR`, check the rollback identity (`--previous OLD_DIR`), review the checks, reproduce feedback, then extend the tests for the change.
 
 ## Bind the test copy
 

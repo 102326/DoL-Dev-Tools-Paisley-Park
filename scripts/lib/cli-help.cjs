@@ -1,4 +1,4 @@
-// Generated from cli-help.cts by TypeScript 6.0.2; source-lf-sha256=09c68335e95ccda469d783e2c7352541f6fa50dc3b854b358387157cae69d7d7
+// Generated from cli-help.cts by TypeScript 6.0.2; source-lf-sha256=ccaeeb97034061b59369ab74fc7297d6df4f12c19bd6b55ec50e7ef77a798918
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.summary = exports.targetHelp = exports.usage = void 0;
@@ -96,7 +96,7 @@ exports.usage = {
     An asset can override an existing token without a CSS file. No extra flags on owned Chrome.
     Android requires --target-id ID and --test-environment yes.
     Open compare.html locally. Revert only removes the exact style in the same document.`,
-    project: 'project pack --file ge.json --out NEW_DIR · project verify --from DIR [--host HOST_JSON] · project live --help. project resume --receipt . [--format text] is read-only.',
+    project: 'project pack --file ge.json --out NEW_DIR [--previous OLD_DIR] · project verify --from DIR [--host HOST_JSON] [--previous OLD_DIR] · project live --help. project resume --receipt . [--format text] is read-only.',
     play: `play observe --target TARGET [--out NEW_DIR]
     Center hit counts only. Optional --format text. For private details add --gameplay yes with --out.
     With --gameplay yes, --format text shows labels, regions and blockers locally.
@@ -133,6 +133,11 @@ exports.usage = {
 function capabilities() {
     return {
         schemaVersion: 1, version, scope: 'cli-only', commands: Object.keys(exports.usage),
+        project: {
+            pack: '--file ge.json --out NEW_DIR [--previous OLD_DIR] (checks in source only)',
+            verify: '--from DIR [--previous OLD_DIR] [--host HOST_JSON]',
+            resume: '--receipt . [--format text]', live: '--help',
+        },
         star: { watch: { seconds: [1, 3600], mainFrameDialog: true, automaticReply: false } },
         play: {
             observe: { quick: true, text: true, privateChoices: '--gameplay yes --out NEW_DIR', endpoint: '--run RUN_DIR' },

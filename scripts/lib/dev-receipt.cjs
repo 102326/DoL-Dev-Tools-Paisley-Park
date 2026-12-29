@@ -31,7 +31,7 @@ function dirAbsent(file) {
   try { fs.lstatSync(file); return false; } catch (error) { if (error.code === 'ENOENT') return true; throw error; }
 }
 
-const optional = { pack:['receipt','recipe'], verify:['host'], live:['watch'], resume: ['format'], 'prepare-handoff': ['script-path'], continue: ['evidence'], 'verify-current': ['script-path'], 'deploy-begin': ['artifact', 'script-path'], 'check-load': ['script-path'] };
+const optional = { pack:['receipt','recipe','previous'], verify:['host','previous'], live:['watch'], resume: ['format'], 'prepare-handoff': ['script-path'], continue: ['evidence'], 'verify-current': ['script-path'], 'deploy-begin': ['artifact', 'script-path'], 'check-load': ['script-path'] };
 
 function recipe(file) {
   return parseRecipe(readBytes(file, 65536));
@@ -300,8 +300,10 @@ async function main(argvInput) {
       if (command && command !== '--help' && command !== name) continue;
       if (name === 'pack' || name === 'verify') {
         console.log(name === 'pack'
-          ? '  project pack --file ge.json --out NEW_DIR [--receipt DIR --recipe JSON] (sources, notes and ZIP)'
-          : '  project verify --from DIR [--host HOST_JSON] (read-only, optional loaded script check)');
+          ? '  project pack --file ge.json --out NEW_DIR [--previous OLD_DIR] [--receipt DIR --recipe JSON] (sources, notes and ZIP)'
+          : '  project verify --from DIR [--previous OLD_DIR] [--host HOST_JSON] (read-only, optional loaded script check)');
+        if (command === 'pack') console.log('    {"schemaVersion":1,"files":["entry.js"],"checks":["verify.mjs"],"notes":"README.md","scriptMember":"entry.js","scriptPath":"/entry.js"}\n    Optional checks travel in source/ only. Include reviewed files and document how to run them. No check is executed.');
+        if (command === 'verify') console.log('    Use the delivery containing delivery.json. Compare previous ZIP and editable inputs with --previous. Review checks before running them. Behavior is separate.');
         continue;
       }
       if (name === 'live') {

@@ -1,5 +1,5 @@
 'use strict';
-// Portable handoff. Only named sources and the installable ZIP cross machines.
+// Portable handoff. Checks travel with editable sources. Never execute them.
 // No Git checkout, build invocation, deployment or browser is required to inspect it.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -23,20 +23,29 @@ function fileName(name) {
   return name;
 }
 function readPlan(dir) {
-  let plan;
-  try { plan = JSON.parse(readBytes(path.join(dir, 'ge.json'), 65536)); }
+  let plan, bytes;
+  try {
+    bytes = readBytes(path.join(dir, 'ge.json'), 65536);
+    plan = JSON.parse(bytes);
+  }
   catch { throw failure('DELIVERY_PLAN', 'file', 'Provide a regular ge.json file with valid JSON.'); }
   need(plan?.schemaVersion === 1 && Object.keys(plan).every(k =>
-    ['schemaVersion','files','notes','scriptMember','scriptPath','transformation','build'].includes(k)), 'schemaVersion');
+    ['schemaVersion','files','notes','checks','scriptMember','scriptPath','transformation','build'].includes(k)), 'schemaVersion');
   need(Array.isArray(plan.files) && plan.files.length > 0 && plan.files.length <= 512, 'files');
-  const names = ['ge.json', fileName(plan.notes), ...plan.files.map(fileName)];
-  need(new Set(names.map(v => v.toLowerCase())).size === names.length, 'files', 'List unique paths. Keep notes and ge.json out of files.');
+  const checks = plan.checks === undefined ? [] : plan.checks;
+  need(Array.isArray(checks) && checks.length <= 32 && plan.files.length + checks.length <= 512,
+    'checks', 'List at most 32 reviewed check files and at most 512 files and checks together.');
+  const names = ['ge.json', fileName(plan.notes), ...plan.files.map(fileName), ...checks.map(fileName)];
+  const folded = new Set(names.map(v => v.toLowerCase()));
+  need(folded.size === names.length && [...folded].every(name =>
+    name.split('/').every((_,i,parts)=>!i || !folded.has(parts.slice(0,i).join('/')))),
+    'files', 'List unique paths. Keep checks, notes and ge.json separate from files.');
   need(plan.build === undefined || plan.build === 'receipt', 'build');
   need(plan.build ? fileName(plan.scriptMember) : plan.files.includes(plan.scriptMember), 'scriptMember',
     'Select a representative JavaScript member from the installable ZIP.');
   need(typeof plan.scriptPath === 'string' && /^\/[^/\\#\s][^\\#\s]*$/u.test(plan.scriptPath), 'scriptPath');
   need(['utf8','utf8-strip-bom','utf8-inline-html'].includes(plan.transformation ?? 'utf8'), 'transformation');
-  return { plan, names };
+  return { plan, names, hash:digest(bytes) };
 }
 function entry(root, name) {
   const source = path.join(root, name);
@@ -86,23 +95,56 @@ function fromBuild(root, plan, args, file, api) {
 function inventory(root, compareMembers = false) {
   const source = path.join(root, 'source');
   need(fs.realpathSync(source) === source, 'source');
-  const {plan,names} = readPlan(source);
+  const {plan,names,hash} = readPlan(source);
   const inputs = sources(source, names);
+  need(hash===inputs[0].sha256,'file','The selected ge.json changed during verification.');
   const archive = archiveIdentity(path.join(root, 'mod.zip'), plan.scriptMember, python(), plan.transformation ?? 'utf8');
   if (!plan.build && compareMembers) {
-    const expected = inputs.slice(2).sort((a,b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    const expected = inputs.slice(2,2+plan.files.length).sort((a,b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
     need(isDeepStrictEqual(expected, [...archive.members].sort((a,b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
       'mod.zip', 'ZIP members differ from the delivered source. Preserve the original and build a new copy.');
   }
-  return {inputs, archive, scriptPath:plan.scriptPath};
+  if (compareMembers && plan.checks?.length) {
+    const installed = new Set(archive.members.map(item=>item.name.toLowerCase()));
+    need(plan.checks.every(name=>!installed.has(name.toLowerCase())), 'checks',
+      'Check files must be separate from installable ZIP members. Review the build output.');
+  }
+  return {inputs, archive, scriptPath:plan.scriptPath, checks:plan.checks};
+}
+
+// Re-read the plan from the checked copy, never use a receipt as a file list.
+function links(identity) {
+  const [config, notes] = identity.inputs;
+  return {entry:'source/'+config.name, notes:'source/'+notes.name, install:'mod.zip',
+    checks:(identity.checks ?? []).map(name=>'source/'+name)};
+}
+function sameSources(saved, current) {
+  return isDeepStrictEqual(saved.inputs,current.inputs) && saved.scriptPath===current.scriptPath;
+}
+function previousCopy(previous) {
+  try {
+    const dir=fs.realpathSync(previous);
+    const saved=readStage(dir,'delivery');
+    const current=inventory(dir);
+    if(saved?.schemaVersion===1 && sameSources(saved,current) && isDeepStrictEqual(saved.archive,current.archive))
+      return {sha256:current.archive.sha256,inputsSha256:digest(JSON.stringify(current.inputs))};
+  } catch { /* Avoid exposing another checkout's paths. */ }
+  throw failure('DELIVERY_PREVIOUS','previous','Use a completed, unchanged previous delivery directory. Check it with project verify --from DIR.');
+}
+function previousStatus(saved, previous) {
+  if (saved===undefined) return previous ? {status:'undeclared'} : undefined;
+  const valid=value=>typeof value==='string' && /^[0-9a-f]{64}$/.test(value);
+  need(saved && valid(saved.sha256) && valid(saved.inputsSha256),'previous','Check the original delivery manifest.');
+  const ref={sha256:saved.sha256,inputsSha256:saved.inputsSha256};
+  return {...ref,status:!previous ? 'not-checked' : isDeepStrictEqual(ref, previousCopy(previous)) ? 'matched' : 'mismatch'};
 }
 function pack(args, api) {
   need(path.basename(args.file) === 'ge.json', 'file');
   const root = fs.realpathSync(path.dirname(args.file));
-  const initial = digest(entry(root, 'ge.json'));
-  const {plan,names} = readPlan(root);
+  const {plan,names,hash:initial} = readPlan(root);
   need(plan.build ? args.recipe && args.receipt : !args.recipe && !args.receipt, 'build',
     'For compiled projects use build "receipt" with --recipe and --receipt. Otherwise list ready ZIP members.');
+  const previous=args.previous ? previousCopy(args.previous) : undefined;
   const out = path.resolve(args.out);
   try { fs.mkdirSync(out,{mode:0o700}); }
   catch { throw failure('DELIVERY_OUTPUT', 'out', 'Select a fresh directory in an existing parent. Preserve earlier deliveries.'); }
@@ -115,9 +157,9 @@ function pack(args, api) {
   const identity = inventory(dir,true);
   need(isDeepStrictEqual(inputs,identity.inputs) && isDeepStrictEqual(inputs,sources(root,names)),
     'files', 'Sources changed during packaging. Stabilize inputs and use a new output.');
-  append(dir, 'delivery', {toolVersion:require('../../package.json').version, ...identity, build,
+  append(dir, 'delivery', {toolVersion:require('../../package.json').version, ...identity, build, previous,
     checked:'declared-files-only', load:'not-checked', behavior:'not-checked'});
-  return {status:'packed', source:'source/ge.json', notes:'source/'+plan.notes, install:'mod.zip',
+  return {status:'packed', source:'source/ge.json', ...links(identity), previous:previous && {...previous,status:'matched'},
     sha256:identity.archive.sha256, members:identity.archive.members.length, load:'not-checked', behavior:'not-checked'};
 }
 async function verify(args) {
@@ -125,10 +167,12 @@ async function verify(args) {
   const saved = readStage(dir,'delivery');
   need(saved?.schemaVersion === 1, 'delivery.json', 'Use a finished delivery. A directory without delivery.json may be interrupted.');
   const current = inventory(dir);
-  const source = isDeepStrictEqual(saved.inputs,current.inputs) && saved.scriptPath === current.scriptPath ? 'matched' : 'changed';
+  const source = sameSources(saved,current) ? 'matched' : 'changed';
   const artifact = isDeepStrictEqual(saved.archive,current.archive) ? 'matched' : 'changed';
-  const result = {source, artifact, sha256:current.archive.sha256, load:'not-checked', behavior:'not-checked'};
-  if (args.host && source === 'matched' && artifact === 'matched') {
+  const previous=previousStatus(saved.previous,args.previous);
+  const wrongPrevious=args.previous && previous.status!=='matched';
+  const result = {source, artifact, previous, sha256:current.archive.sha256, load:'not-checked', behavior:'not-checked'};
+  if (args.host && !wrongPrevious && source === 'matched' && artifact === 'matched') {
     const host = hostRecord(path.resolve(args.host));
     const observed = await inspect(host,current.scriptPath,current.archive.representative.comparableTextSha256);
     // CDP collection is asynchronous. A replacement on disk cannot inherit this observation.
@@ -143,7 +187,8 @@ async function verify(args) {
     result.documentSha256 = host.documentSha256;
     result.coverage = 'representative-script-only';
   }
-  if (result.source !== 'matched' || result.artifact !== 'matched' || (args.host && result.load !== 'matched')) process.exitCode = 2;
+  if (result.source==='matched' && result.artifact==='matched') Object.assign(result,links(current));
+  if (wrongPrevious || result.source !== 'matched' || result.artifact !== 'matched' || (args.host && result.load !== 'matched')) process.exitCode = 2;
   return result;
 }
 module.exports = {pack,verify};

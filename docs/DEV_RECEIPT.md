@@ -23,6 +23,20 @@ node "$CLI" project verify --from v1 --host "$HOST_JSON"
 - 对已有编译流程，可在清单加入 `"build":"receipt"`，用 `--recipe` 和 `--receipt` 选择原始单包构建。此时 `files` 列的是交付源码，须包含驱动与配方声明的所有输入。脚本成员、URL 和转换要与构建一致。打包仅复制已核对的 ZIP，不执行驱动。将可移植的重建方法写入说明，在另一台机器上生成本地配方，不带原机器的路径和凭据。多包项目继续使用下方成对构建。
 - 只支持普通文件，最多 512 个声明项，单文件 64 MiB、合计 256 MiB，ZIP 不超过 64 MiB，代表脚本不超过 1 MiB。直接打包可比较成员字节。不同压缩器的 ZIP 摘要可能不同。
 
+### 把可复跑的检查交给接手者
+
+如果已有测试，保留项目自己的入口。将检查脚本及其小型合成输入列到 `ge.json` 的 `checks`，例如 `"checks":["checks/verify.mjs","checks/expected.json"]`。最多 32 个，与 `files` 合计不超过 512 个。打包会复制和核对这些文件，在安装包外保留。使用已有编译回执时也要确认构建器本身没有打进测试代码。工具不执行 `checks`。不要在里面保存浏览器绑定、日志、凭据或个人内容。
+
+在 `README.md` 写出安装、正常入口、检查命令和预期现象。让检查脚本接受这次解析出的 CLI、本次 `hostFile` 和新输出目录。不要写死端口、路径或旧引用。核对后审阅脚本，再对原版运行。保留原来的断言，给反馈中新增的现象补一条能区分旧版与修复版的检查。
+
+```sh
+# 修改一份可编辑副本，保持 v1 原样
+node "$CLI" project pack --file editable/ge.json --out v2 --previous v1
+node "$CLI" project verify --from v2 --previous v1
+```
+
+把当前交付和原版分开命名。`--from` 指向当前交付物。核对成功后，`entry`、`notes`、`checks` 和 `install` 都相对这个目录。可选的 `--previous` 记录回退副本的安装包与声明输入摘要，不存旧机器路径，也不替你安装或回滚。接手时省略旧目录则 `previous.status` 为 `not-checked`。指定后，已声明且两份摘要都匹配才是 `matched`，选错或未声明退出 2，旧副本损坏或缺失退出 1。没有声明旧版的首版工程仍可单独核对。
+
 ## 现有工程的构建与部署
 
 Gold Experience 在随包提供的 `scripts/dol-dev.cjs` 中提供 `project`。用于在本地负责源码、制品和独立 Chrome 的开发者或 Codex，将构建、派发、实载和行为留在同一个回执目录。

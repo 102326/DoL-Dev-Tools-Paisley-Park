@@ -89,7 +89,7 @@ export const usage = {
     Android requires --target-id ID and --test-environment yes.
     Open compare.html locally. Revert only removes the exact style in the same document.`,
   project:
-    'project pack --file ge.json --out NEW_DIR · project verify --from DIR [--host HOST_JSON] · project live --help. project resume --receipt . [--format text] is read-only.',
+    'project pack --file ge.json --out NEW_DIR [--previous OLD_DIR] · project verify --from DIR [--host HOST_JSON] [--previous OLD_DIR] · project live --help. project resume --receipt . [--format text] is read-only.',
   play: `play observe --target TARGET [--out NEW_DIR]
     Center hit counts only. Optional --format text. For private details add --gameplay yes with --out.
     With --gameplay yes, --format text shows labels, regions and blockers locally.
@@ -126,6 +126,11 @@ export const usage = {
 export function capabilities() {
   return {
     schemaVersion: 1, version, scope: 'cli-only', commands: Object.keys(usage),
+    project: {
+      pack: '--file ge.json --out NEW_DIR [--previous OLD_DIR] (checks in source only)',
+      verify: '--from DIR [--previous OLD_DIR] [--host HOST_JSON]',
+      resume: '--receipt . [--format text]', live: '--help',
+    },
     star: { watch: { seconds: [1, 3600], mainFrameDialog: true, automaticReply: false } },
     play: {
       observe: { quick: true, text: true, privateChoices: '--gameplay yes --out NEW_DIR', endpoint: '--run RUN_DIR' },

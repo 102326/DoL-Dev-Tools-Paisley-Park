@@ -10,7 +10,7 @@ Use Node.js 26 or later. Run `node scripts/dol-dev.cjs --help` or `DoL-Dev.cmd -
 
 ## Work on your mod
 
-- Develop an [idea](docs/CREATOR.md), [locate an extension point](docs/GAME_SOURCE.md) and use the [project build](docs/WORKSHOP.md). [Package editable sources and a ZIP](docs/DEV_RECEIPT.md) with `project pack` and check them with `project verify` (Python 3). Verify loaded code and behavior independently.
+- Develop an [idea](docs/CREATOR.md), [locate an extension point](docs/GAME_SOURCE.md) and use the [project build](docs/WORKSHOP.md). [Package editable sources and a ZIP](docs/DEV_RECEIPT.md) with `project pack` and check them with `project verify` (Python 3). List reusable tests under `checks` in `ge.json` to deliver them with the source only. Use `--previous OLD_DIR` to identify a rollback copy. Verify loaded code and behavior independently.
 - Connect an [isolated Chrome profile](docs/PC_RUNTIME.md) or a [dedicated Android test build](docs/GAMEPLAY.md). Keep personal profiles, saves, cloud accounts and external services separate. Explore with [play session](docs/ACTIONS.md#连续探索). [Actions](docs/ACTIONS.md) can intentionally change any test progress. If the result is unclear, inspect first. Never send the same input automatically.
 - Inspect [layout](docs/VIEWPORT.md), [preview styles](docs/PREVIEW.md), [trace a patch or drawing](docs/MOD_AUDIT.md), [watch for errors](docs/STAR.md) and preserve [private evidence](docs/EVIDENCE_TOOLS.md).
 

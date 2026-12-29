@@ -313,6 +313,10 @@ test('compact help lists CLI features without loading any runtime, target or ins
   assert.equal(index.version,run(['--version']).stdout.trim());
   assert.equal(index.scope,'cli-only');
   assert.deepEqual(index.commands,Object.keys(fromCLI('./lib/cli-help.cjs').usage));
+  assert.match(index.project.pack,/--file ge\.json.*--previous/);
+  assert.match(index.project.verify,/--from DIR.*--host/);
+  assert.match(run(['project','pack','--help']).stdout,/"checks":\["verify.mjs"\]/);
+  assert.match(run(['project','verify','--help']).stdout,/--previous OLD_DIR/);
   assert.equal(index.play.fixture.android.identity,'dedicated-apk-sha256');
   assert.equal(index.play.fixture.externalRollback,false);
   assert.deepEqual(index.play.action.observeMs,{host:'chrome',min:1,max:5000});
