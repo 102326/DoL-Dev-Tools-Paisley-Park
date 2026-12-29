@@ -27,6 +27,8 @@ node scripts/dol-dev.cjs host start --file "$HTML" --resources "$RESOURCES" --ch
 
 固定视口从同源的空白准备页面开始。确认进程、Profile 和目标后设置浏览器尺寸，加载一次项目入口，核对新文档和可见尺寸，通过后才返回 `viewport`。这是桌面 Chrome 的 CSS 视口，缩放系数 1，没有模拟系统触摸或移动浏览器。首行只描述启动时的核对，后续可用 `read` 查看当时的宽高。需要改动尺寸的 `audit --mode contact-sheet` 和 `audit --mode viewport` 请另开不带 `--viewport` 的实例。切换同一文档的宽度会保留选择、焦点和进度。
 
+固定尺寸只属于最初的页面目标。显式绑定其他标签时不沿用该尺寸，重新绑定原目标后仍保留固定尺寸保护。需要确认当前布局时读取实际视口。
+
 ### 资源清单
 
 `--mode headless` 用于自动验证。`--resources` 可省略（只提供 HTML），清单格式如下；资源 file 是本机绝对路径，示例路径需替换：

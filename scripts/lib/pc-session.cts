@@ -5,7 +5,8 @@ import pagesApi = require('./bound-page.cjs');
 import type targetsType from './runtime-target.cjs';
 declare namespace pcSession {
  type DiffSummary = Awaited<ReturnType<typeof stepDiff.after>>['summary'];
- interface OwnedRecord {format:'paisley-owned-chrome';version:1;profilePath:string;executable:string;resourceDigest:string;target:targetsType.Chrome&{document:targetsType.Document};viewport?:{width:number;height:number;deviceScaleFactor:1;mobile:false};[key:string]:unknown}
+ interface FixedViewport {width:number;height:number;deviceScaleFactor:1;mobile:false}
+ interface OwnedRecord {format:'paisley-owned-chrome';version:1;profilePath:string;executable:string;resourceDigest:string;target:targetsType.Chrome&{document:targetsType.Document};viewport?:FixedViewport;viewportOwner?:{targetId:string;size:FixedViewport};[key:string]:unknown}
  interface Options {stateSelection?:state.Selection;out?:string;file?:string;chrome?:string;mode?:string;port?:string;resources?:string;scope?:string;probe?:string;'host-file'?:string;'resume-from'?:string;'allow-resource-update'?:string;'test-environment'?:string;[key:string]:unknown}
  interface Observation {
   requestedMs:number;
@@ -47,7 +48,15 @@ async function bind(file:string|undefined,targetId:string,url:string,out:string)
  try{
   if(h.binding!.url!==wanted.href)throw invalid();
   const next:pcSession.OwnedRecord={...r,target:{...fresh,document:h.binding!}};
-  if(targetId!==r.target.targetId)delete next.viewport;
+  // A fixed viewport belongs to the starting tab. Preserve its identity
+  // across explicit bindings to other tabs in this exact browser.
+  if(r.viewport && targetId!==r.target.targetId){
+    next.viewportOwner={targetId:r.target.targetId,size:r.viewport};
+    delete next.viewport;
+  }else if(!r.viewport && r.viewportOwner?.targetId===targetId){
+    next.viewport=r.viewportOwner.size;
+    delete next.viewportOwner;
+  }
   save(out,next);return next;
  }finally{h.close()}
 }

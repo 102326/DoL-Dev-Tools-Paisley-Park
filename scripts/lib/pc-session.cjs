@@ -1,4 +1,4 @@
-// Generated from pc-session.cts by TypeScript 6.0.2; source-lf-sha256=307d27917494a18d4a6dd4554487fa1f57b85f39519e5c7e655e83c7619c2f19
+// Generated from pc-session.cts by TypeScript 6.0.2; source-lf-sha256=2b6b132a18d2a89b65f8387177b3410f3c97e6dd7d0dee43a5bedf81e51cabde
 "use strict";
 const cli_common_cjs_1 = require("./cli-common.cjs");
 const stepDiff = require("./step-diff.cjs");
@@ -55,8 +55,16 @@ async function bind(file, targetId, url, out) {
         if (h.binding.url !== wanted.href)
             throw invalid();
         const next = { ...r, target: { ...fresh, document: h.binding } };
-        if (targetId !== r.target.targetId)
+        // A fixed viewport belongs to the starting tab. Preserve its identity
+        // across explicit bindings to other tabs in this exact browser.
+        if (r.viewport && targetId !== r.target.targetId) {
+            next.viewportOwner = { targetId: r.target.targetId, size: r.viewport };
             delete next.viewport;
+        }
+        else if (!r.viewport && r.viewportOwner?.targetId === targetId) {
+            next.viewport = r.viewportOwner.size;
+            delete next.viewportOwner;
+        }
         save(out, next);
         return next;
     }
