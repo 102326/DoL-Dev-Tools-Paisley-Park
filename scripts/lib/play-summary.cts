@@ -9,12 +9,12 @@ const flag = (v: unknown) => v === true ? '是' : v === false ? '否' : '未知'
 
 // A quick observation must not print the page's labels, identifiers or raw values.
 export function observe(view: Observation) {
-  const controls = view.controls as { visible?: unknown; hits?: Record<string, unknown>; truncated?: unknown } | null;
+  const controls = view.controls as { scope?: unknown; visible?: unknown; hits?: Record<string, unknown>; truncated?: unknown } | null;
   const hits = controls?.hits;
   return [
     '场景与页面一致 ' + flag(view.domAgrees) + '，有遮挡层 ' + flag(view.blockingSurface) +
       '，原版状态可读 ' + flag(view.originalStateReadable),
-    '可见控件 ' + count(controls?.visible) + (controls?.truncated === true ? '（仅部分）' : '') +
+    (controls?.scope==='document'?'普通页面可见控件 ':'可见控件 ') + count(controls?.visible) + (controls?.truncated === true ? '（仅部分）' : '') +
       '，中心命中自身 ' + count(hits?.self) + '、子节点 ' + count(hits?.descendant) +
       '，被挡 ' + count(hits?.blocked) + '，视口外 ' + count(hits?.['outside-viewport']) +
       '，未命中 ' + count(hits?.['no-hit']),

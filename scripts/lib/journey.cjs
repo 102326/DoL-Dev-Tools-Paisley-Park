@@ -1,4 +1,4 @@
-// Generated from journey.cts by TypeScript 6.0.2; source-lf-sha256=6203212d3189f7e87b36319c0b9b3a4e9fc757d6c9767f6a5f5adbfc246b3d19
+// Generated from journey.cts by TypeScript 6.0.2; source-lf-sha256=227d57de40dd21c1ec26c98d1dba11a6e0469c52bc3c12649808debf0cf05de6
 "use strict";
 const state = require("./state-diff.cjs");
 const pages = require("./bound-page.cjs");
@@ -155,6 +155,10 @@ async function run(options, loaded, overrides = {}) {
     ctx.onPointer = (phase) => {
         const current = report.steps.at(-1);
         current.pointer = phase;
+        if (phase === 'revealed') {
+            current.receipt = 'scroll';
+            current.scrolled = true;
+        }
         if (phase === 'hovered')
             current.receipt = 'hover';
         if (phase === 'pressed')

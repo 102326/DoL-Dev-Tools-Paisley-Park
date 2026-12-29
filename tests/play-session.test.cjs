@@ -127,3 +127,38 @@ test('session emits bounded scoped alarms, no automatic replay or new document a
   assert.equal(gap.closing,true);
   assert.equal((await a.done)[0],1);
 });
+
+test('outside controls require explicit reveal, which keeps identity across a scroll and records what arrived',options,async t=>{
+  const f=await browser(t,'<!doctype html><div style="height:1800px"></div><button id="go">Go</button>'+
+    '<script>window.seen=[];document.addEventListener("click",e=>seen.push(e.isTrusted))</script>');
+  const a=await open(f,fn=>t.after(fn),[...f.isolated,'--task',f.file('task')]);
+  const get=async()=> (await a.request({op:'look',scope:'#go'})).controls[0];
+  const row=await get();
+  assert.equal(row.center,'outside');
+  const refused=await a.request({op:'click',ref:row.ref});
+  assert.equal(refused.dispatch,'not-started');
+  assert.equal(refused.reason,'outside');
+  assert.match(refused.next,/reveal/);
+  assert.equal(await f.evaluate('scrollY'),0);
+  const click=async()=>a.request({op:'click',ref:(await get()).ref,reveal:true});
+  const result=await click();
+  assert.equal(result.ok,true,JSON.stringify(result));
+  assert.equal(result.scrolled,true);
+  assert.equal(result.receipt,'release');
+  assert.equal(result.page,'click');
+  assert.deepEqual(await f.evaluate('seen'),[true]);
+  const step=json(f.file('task','step-000002','manifest.json')).steps[0];
+  assert.equal(step.scrolled,true);
+  assert.equal(step.reveal,true);
+  await f.evaluate('(scrollTo(0,0),1)');
+  await new Promise(resolve=>setTimeout(resolve,90));
+  await f.evaluate("(addEventListener('scroll',()=>{const el=document.querySelector('#go');el.replaceWith(el.cloneNode(true))},{once:true}),1)");
+  const stale=await click();
+  assert.equal(stale.ok,false,JSON.stringify(stale));
+  assert.equal(stale.reason,'changed');
+  assert.equal(stale.scrolled,true);
+  assert.notEqual(stale.receipt,'release');
+  assert.deepEqual(await f.evaluate('seen'),[true]);
+  await a.request({op:'close'});
+  assert.equal((await a.done)[0],0);
+});

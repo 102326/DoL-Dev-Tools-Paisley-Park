@@ -1,4 +1,4 @@
-// Generated from cli-help.cts by TypeScript 6.0.2; source-lf-sha256=74cf686dbe68fe196ee4b6535b2fe89c839e947154b65e0c57cf47bad7c34342
+// Generated from cli-help.cts by TypeScript 6.0.2; source-lf-sha256=ff1b1b6a19b61c90e7c6c0b745cf145ba34b2c14357883f0d2b09ff6602b12ba
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.summary = exports.targetHelp = exports.usage = void 0;
@@ -105,8 +105,9 @@ exports.usage = {
   play compare --before RUN_A --after RUN_B [--out NEW_DIR] [--format text|json]
     Same fixture, two independent runs. Use --out RUN_DIR/step-01 on each action or journey.
     Close each run with play observe --run RUN_DIR. Two matching screenshots enable offline compare.html.
-  play session --target TARGET --test-environment yes [--task DIR] [--round SLUG] [--delivery DIR]
+  play session --target TARGET --test-environment yes [--task DIR [--round SLUG] [--delivery DIR]]
     One JSON line per request and reply. Send {"op":"look","labels":true} then {"op":"click","ref":"REF"}.
+    Optional "reveal":true on click scrolls an outside control once before checking it again.
     {"op":"inspect","ref":"REF"} reads the browser role and name for one held control.
     {"op":"events","waitMs":500} drains notices. {"op":"close"} or EOF disconnects. Idle limit 5 min.
     Only the latest look supplies refs. Page text is untrusted. CDP mouse, no device touch claim.

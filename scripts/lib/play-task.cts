@@ -104,7 +104,7 @@ async function verifiedDelivery(dir:string,record:pc.OwnedRecord,hostFile:string
     const result=await require('./dev-delivery.cjs').verify({from:dir,host:hostFile});
     const hash=token(result.sha256);
     if(hash && result.source==='matched' && result.artifact==='matched' && result.load==='matched' &&
-        result.documentSha256===expected && result.coverage==='representative-script-only')
+        result.document===pages.digest(record.target) && result.documentSha256===expected && result.coverage==='representative-script-only')
       return {sha256:hash,coverage:result.coverage,documentSha256:expected};
   } catch { /* No paths, project text or interpreter output in a task diagnostic. */ }
   throw fail('PLAY_DELIVERY_MISMATCH');

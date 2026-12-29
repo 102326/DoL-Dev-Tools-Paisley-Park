@@ -18,6 +18,8 @@ test('real CLI binds one document, compares observations, acts and refuses same-
   const observed=JSON.parse(run(['play','observe',...target]).stdout);
   assert.equal(observed.saved,false);assert.equal(observed.originalStateReadable,false);
   assert.equal(observed.domAgrees,false);
+  assert.equal(observed.controls.scope,'document');
+  assert.equal(observed.controls.visible,1);
   assert.match(run(['play','observe',...target,'--gameplay','yes'],1).stderr,/--out/);
   const recorded=JSON.parse(run(['play','observe',...target,'--out',file('scene')]).stdout);
   assert.equal(recorded.saved,true);assert.equal(recorded.originalStateReadable,observed.originalStateReadable);

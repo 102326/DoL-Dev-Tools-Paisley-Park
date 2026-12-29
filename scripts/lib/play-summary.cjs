@@ -1,4 +1,4 @@
-// Generated from play-summary.cts by TypeScript 6.0.2; source-lf-sha256=00ce8958ef9de94b1d20c57b283f3ade7ce3c1547d46b54c82a27f7854d0c5ff
+// Generated from play-summary.cts by TypeScript 6.0.2; source-lf-sha256=ec5833ca1fae40624c945b3d5b1f75fb69aa3b1ef2c8c90388f5b6c5eb008945
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.observe = observe;
@@ -15,7 +15,7 @@ function observe(view) {
     return [
         '场景与页面一致 ' + flag(view.domAgrees) + '，有遮挡层 ' + flag(view.blockingSurface) +
             '，原版状态可读 ' + flag(view.originalStateReadable),
-        '可见控件 ' + count(controls?.visible) + (controls?.truncated === true ? '（仅部分）' : '') +
+        (controls?.scope === 'document' ? '普通页面可见控件 ' : '可见控件 ') + count(controls?.visible) + (controls?.truncated === true ? '（仅部分）' : '') +
             '，中心命中自身 ' + count(hits?.self) + '、子节点 ' + count(hits?.descendant) +
             '，被挡 ' + count(hits?.blocked) + '，视口外 ' + count(hits?.['outside-viewport']) +
             '，未命中 ' + count(hits?.['no-hit']),

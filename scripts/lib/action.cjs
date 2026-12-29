@@ -1,4 +1,4 @@
-// Generated from action.cts by TypeScript 6.0.2; source-lf-sha256=a00f3c32b90f576e08d5a80fe4d1062941a14188bea3ba1e32bcfea775870692
+// Generated from action.cts by TypeScript 6.0.2; source-lf-sha256=af6f6798acc83e6c9ac282b1305795a733064f8c92e0920487dbfdb929aaa0cc
 "use strict";
 const { createHash } = require('node:crypto');
 const { android } = require('./collectors.cjs');
@@ -26,9 +26,9 @@ function sanitized(raw, message) {
     return result;
 }
 const receivers = new WeakMap();
-function heldClick(ref, objectId, index) {
-    const action = Object.freeze({ type: 'web-click', ref });
-    receivers.set(action, { objectId, index });
+function heldClick(ref, objectId, index, reveal = false) {
+    const action = Object.freeze({ type: 'web-click', ref, ...(reveal ? { reveal: true } : {}) });
+    receivers.set(action, { objectId, index, reveal });
     return action;
 }
 function validate(raw) {
@@ -57,8 +57,11 @@ function validate(raw) {
 function summary(raw) {
     const action = validate(raw);
     const result = { type: action.type };
-    if ('ref' in action)
+    if ('ref' in action) {
         result.ref = action.ref;
+        if (action.reveal)
+            result.reveal = true;
+    }
     if (action.selector !== undefined)
         result.selectorHash = createHash('sha256').update(action.selector).digest('hex');
     if (action.value !== undefined)
@@ -103,12 +106,35 @@ async function pointerClick(client, selector, mark, foreground, progress) {
         throw Object.assign(Error('Pointer action not confirmed'), { code: 'WEB_ACTION_REJECTED',
             actionReason: typeof reason === 'string' && known.includes(reason) ? reason : 'pointer-unconfirmed' });
     }
-    const raw = (typeof selector === 'string' ? await client.send('Runtime.evaluate', {
+    const prepareReceiver = async () => (typeof selector === 'string' ? await client.send('Runtime.evaluate', {
         expression: '(' + prepare.toString() + ')(' + JSON.stringify(selector) + ')', returnByValue: false
     }) : await client.send('Runtime.callFunctionOn', {
         objectId: selector.objectId, functionDeclaration: 'function(i){return (' + prepare.toString() + ')(this.get(i))}',
         arguments: [{ value: selector.index }], returnByValue: false
     }));
+    let raw = await prepareReceiver();
+    if (typeof selector !== 'string' && selector.reveal && !raw.exceptionDetails && raw.result?.value === 'outside') {
+        const current = await client.send('Runtime.callFunctionOn', {
+            objectId: selector.objectId, arguments: [{ value: selector.index }], returnByValue: false,
+            functionDeclaration: 'function(i){const r=this.get(i);return r.valid()?r.element:null}'
+        });
+        const node = current.result?.objectId;
+        if (!node || current.exceptionDetails)
+            reject('changed');
+        try {
+            await foreground();
+            mark();
+            progress?.('revealing');
+            await client.send('DOM.scrollIntoViewIfNeeded', { objectId: node });
+            progress?.('revealed');
+        }
+        finally {
+            await client.send('Runtime.releaseObject', { objectId: node });
+        }
+        // This is still the first pointer dispatch. Never repeat a click or
+        // resolve a replacement by label, URL, index or CSS selector.
+        raw = await prepareReceiver();
+    }
     const objectId = raw.result?.objectId;
     if (raw.exceptionDetails || !objectId)
         reject(raw.result?.value);

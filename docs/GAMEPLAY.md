@@ -9,7 +9,7 @@ node scripts/dol-dev.cjs play observe --target chrome:HOST_JSON --format text
 node scripts/dol-dev.cjs play action --target chrome:HOST_JSON --file click.json --test-environment yes --out attempt-1 --format text
 ```
 
-`click.json` 示例为 `{"type":"web-click","selector":"#open"}`。普通观察只显示摘要。需要本地文案和选择项时加 `--gameplay yes --out NEW_DIR`。用 [Journey](ACTIONS.md) 走已知片段，按需要选取[净变化](STATE_DIFF.md)、[迟到异常](STAR.md)和[同起点对照](REPLAY.md)。如果预期试穿后余额不变，允许点击发生，再对比对应字段。一次请求和主动连点十次分别记录。
+`click.json` 示例为 `{"type":"web-click","selector":"#open"}`。普通观察只显示摘要。无 SugarCube 和场景容器的页面会给 `scope=document` 的按钮与链接计数。它不包含文本，也不证明游戏已初始化。需要本地文案和选择项时加 `--gameplay yes --out NEW_DIR`。用 [Journey](ACTIONS.md) 走已知片段，按需要选取[净变化](STATE_DIFF.md)、[迟到异常](STAR.md)和[同起点对照](REPLAY.md)。如果预期试穿后余额不变，允许点击发生，再对比对应字段。一次请求和主动连点十次分别记录。
 
 ## 专用测试 APK
 

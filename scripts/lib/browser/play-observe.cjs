@@ -1,4 +1,4 @@
-// Generated from play-observe.cts by TypeScript 6.0.2; source-lf-sha256=d3363f83081c899eb47746e7ff2672bc56726947f96524c19cdd452225373402
+// Generated from play-observe.cts by TypeScript 6.0.2; source-lf-sha256=11419ff9036e732c7c35fc32f22b01b52e3ecd166bf51ac1155ef805a3dfa6fb
 "use strict";
 function reader() {
     const state = window.SugarCube?.State;
@@ -27,9 +27,12 @@ function gameplayReader(inspectControls = false, summaryOnly = false) {
         const r = n.getBoundingClientRect(), s = getComputedStyle(n);
         return n.isConnected && r.width > 0 && r.height > 0 && s.display !== 'none' && s.visibility === 'visible';
     });
-    const scope = dialog || (surfaces.length === 1 ? surfaces[0] : roots[0]);
+    // An independent extension host may have no SugarCube passage at all.
+    // Count ordinary controls there only in the text-free quick projection.
+    const plain = summaryOnly && !state && !dialog && !roots.length && !surfaces.length;
+    const scope = plain ? document.body : dialog || (surfaces.length === 1 ? surfaces[0] : roots[0]);
     const standard = 'a.link-internal, button, [role="button"], label:has(> input.macro-radiobutton[type="radio"])';
-    const discover = standard + (inspectControls ? ', .link-internal, .macro-link, a:not([href])' : '');
+    const discover = standard + (plain ? ',a[href]' : '') + (inspectControls ? ', .link-internal, .macro-link, a:not([href])' : '');
     const nodes = scope ? scope.querySelectorAll(discover) : [];
     const rail = inspectControls && !dialog && !surfaces.length && roots.length === 1 ? document.querySelector('#ui-bar') : null;
     const side = rail && !scope?.contains(rail) ? rail.querySelectorAll(discover) : [];
@@ -156,7 +159,7 @@ function gameplayReader(inspectControls = false, summaryOnly = false) {
                 r.width > 0 && r.height > 0 && style.display !== 'none' && style.visibility === 'visible' && style.opacity !== '0' &&
                 style.pointerEvents !== 'none' && !!hit && (hit === node || node.contains(hit)) });
     }
-    const controls = { visible: choices.length, hits, truncated: scanned < total };
+    const controls = { visible: choices.length, hits, truncated: scanned < total, ...(plain ? { scope: 'document' } : {}) };
     if (summaryOnly)
         return controls;
     return { source: 'original game state and current visible control metadata; choices require Agent interpretation', passage, location, domAgrees, turns: state?.turns ?? null, time: state?.variables?.timeStamp ?? null,

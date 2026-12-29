@@ -137,6 +137,9 @@ async function verify(args) {
     if (!isDeepStrictEqual(after.archive,current.archive)) result.artifact = 'changed';
     result.load = observed.status;
     result.reason = observed.reason;
+    // Keep the exact receipt-origin digest for existing build records.
+    // Expose the same observation identity as play session/history as well.
+    result.document = require('./bound-page.cjs').digest(host.target);
     result.documentSha256 = host.documentSha256;
     result.coverage = 'representative-script-only';
   }

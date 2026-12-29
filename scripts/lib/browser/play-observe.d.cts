@@ -1,4 +1,4 @@
-// Generated from play-observe.cts by TypeScript 6.0.2; source-lf-sha256=d3363f83081c899eb47746e7ff2672bc56726947f96524c19cdd452225373402
+// Generated from play-observe.cts by TypeScript 6.0.2; source-lf-sha256=11419ff9036e732c7c35fc32f22b01b52e3ecd166bf51ac1155ef805a3dfa6fb
 declare function reader(): {
     passage: string;
     matches: boolean;
@@ -8,6 +8,7 @@ declare function reader(): {
     location: string;
 };
 declare function gameplayReader(inspectControls?: boolean, summaryOnly?: boolean): {
+    scope?: string | undefined;
     visible: number;
     hits: {
         self: number;
@@ -28,6 +29,7 @@ declare function gameplayReader(inspectControls?: boolean, summaryOnly?: boolean
     stateReadable: boolean;
     privacy: string;
     controls?: {
+        scope?: string | undefined;
         visible: number;
         hits: {
             self: number;

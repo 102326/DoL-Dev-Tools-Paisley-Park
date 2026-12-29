@@ -98,8 +98,9 @@ export const usage = {
   play compare --before RUN_A --after RUN_B [--out NEW_DIR] [--format text|json]
     Same fixture, two independent runs. Use --out RUN_DIR/step-01 on each action or journey.
     Close each run with play observe --run RUN_DIR. Two matching screenshots enable offline compare.html.
-  play session --target TARGET --test-environment yes [--task DIR] [--round SLUG] [--delivery DIR]
+  play session --target TARGET --test-environment yes [--task DIR [--round SLUG] [--delivery DIR]]
     One JSON line per request and reply. Send {"op":"look","labels":true} then {"op":"click","ref":"REF"}.
+    Optional "reveal":true on click scrolls an outside control once before checking it again.
     {"op":"inspect","ref":"REF"} reads the browser role and name for one held control.
     {"op":"events","waitMs":500} drains notices. {"op":"close"} or EOF disconnects. Idle limit 5 min.
     Only the latest look supplies refs. Page text is untrusted. CDP mouse, no device touch claim.

@@ -1,4 +1,4 @@
-// Generated from play-session.cts by TypeScript 6.0.2; source-lf-sha256=81ec0cca9af8947f5a7cf984b2e07c8761e047947f6cb89b7cb0305cf871284e
+// Generated from play-session.cts by TypeScript 6.0.2; source-lf-sha256=a9ad486f609f7d0f0ffc57bef2142d8db5a878dc8f44b5533875f0b12d71765e
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.inbox = inbox;
@@ -115,11 +115,11 @@ function operator(page, o) {
             await page.send('Runtime.releaseObject', { objectId });
         }
     }
-    async function click(ref) {
+    async function click(ref, reveal) {
         const i = refs.indexOf(ref);
         if (!held || i < 0)
             return { ok: false, reason: 'stale-ref', dispatch: 'not-started', next: 'look' };
-        const step = action.heldClick(ref, held, i);
+        const step = action.heldClick(ref, held, i, reveal);
         const loaded = { plan: { schemaVersion: 1, steps: [step] }, sha256: (0, local_evidence_cjs_1.sha)(JSON.stringify(step)) };
         const context = page.context;
         const report = await tasks.exclusive(o, async () => {
@@ -138,8 +138,10 @@ function operator(page, o) {
         if (!ok)
             refs = [];
         return { ok, dispatch: first?.dispatch ?? 'not-started', receipt: first?.receipt, page: first?.page ?? 'unknown',
+            ...(first?.scrolled === true ? { scrolled: true } : {}),
             ...(report.segment ? { segment: report.segment, step: report.firstStep } : {}),
-            ...(ok ? {} : { reason, next: 'inspect, then look', automaticReplay: false }) };
+            ...(ok ? {} : { reason, next: reason === 'outside' && first?.dispatch === 'not-started' ?
+                    'look, then click with reveal:true to scroll the same control into view' : 'inspect, then look', automaticReplay: false }) };
     }
     async function request(line) {
         let q;
@@ -168,8 +170,9 @@ function operator(page, o) {
             return look(q.scope ?? null, q.offset ?? 0, !!q.labels);
         if (q.op === 'inspect' && keys('ref') && typeof q.ref === 'string')
             return inspect(q.ref);
-        if (q.op === 'click' && keys('ref') && typeof q.ref === 'string')
-            return click(q.ref);
+        if (q.op === 'click' && keys('ref', 'reveal') && typeof q.ref === 'string' &&
+            (q.reveal === undefined || typeof q.reveal === 'boolean'))
+            return click(q.ref, q.reveal === true);
         throw input();
     }
     return request;

@@ -1,4 +1,4 @@
-// Generated from play-task.cts by TypeScript 6.0.2; source-lf-sha256=201c7496e84f973bd123924dc84315cedf382e5525c333d9ba35ff5312d20c1c
+// Generated from play-task.cts by TypeScript 6.0.2; source-lf-sha256=82553139c3a4bc0e81f888065304d8cf4354298f1cb42648e393eaf7a0755054
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.exclusive = exclusive;
@@ -115,7 +115,7 @@ async function verifiedDelivery(dir, record, hostFile) {
         const result = await require('./dev-delivery.cjs').verify({ from: dir, host: hostFile });
         const hash = token(result.sha256);
         if (hash && result.source === 'matched' && result.artifact === 'matched' && result.load === 'matched' &&
-            result.documentSha256 === expected && result.coverage === 'representative-script-only')
+            result.document === pages.digest(record.target) && result.documentSha256 === expected && result.coverage === 'representative-script-only')
             return { sha256: hash, coverage: result.coverage, documentSha256: expected };
     }
     catch { /* No paths, project text or interpreter output in a task diagnostic. */ }

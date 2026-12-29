@@ -2,15 +2,15 @@ import type collectors from './collectors.cjs';
 import type cdp from './cdp.cjs';
 import type execution from './execution-context.cjs';
 declare namespace actionAPI {
- type PointerProgress='hovered'|'pressing'|'pressed'|'releasing'|'released'|'clicked';
+ type PointerProgress='revealing'|'revealed'|'hovered'|'pressing'|'pressed'|'releasing'|'released'|'clicked';
  type Degrees=0|90|180|270;
  type Web=({type:'web-click'|'web-activate'|'web-focus';selector:string;value?:never}|{type:'web-input';selector:string;value:string});
  type Native={type:'tap';x:number;y:number}|{type:'input';value:string}|{type:'rotate';degrees:Degrees}|{type:'back'|'home'|'launch'|'restart'|'wake'|'lock'|'unlock'};
  type Closed<T> = T extends unknown ? T & Partial<Record<Exclude<'selector'|'value'|'x'|'y'|'degrees',keyof T>,never>> : never;
- type Held={type:'web-click';ref:string};
+ type Held={type:'web-click';ref:string;reveal?:true};
  type Action=Closed<Web|Native|Held>;
  type Kind=Action['type'];
- interface Summary {type:Kind;ref?:string;selectorHash?:string;inputLength?:number;x?:number;y?:number;degrees?:Degrees}
+ interface Summary {type:Kind;ref?:string;reveal?:true;selectorHash?:string;inputLength?:number;x?:number;y?:number;degrees?:Degrees}
  interface Options extends execution.Options {testBuild?:ReturnType<typeof import('./test-app.cjs').declaration>}
  interface Context {options?:Options;adb?:collectors.Adb;cleanupAdb?:(...args:string[])=>Promise<Buffer>;ensureWebview?:()=>Promise<Pick<cdp.Client,'send'|'evaluate'>|undefined>;client?:Pick<cdp.Client,'send'|'evaluate'>;assertForeground?:()=>Promise<void>;markSideEffect?:()=>void;onPointer?:(phase:PointerProgress)=>void;cleanup?:(()=>unknown)[];}
  interface Completed extends Summary {status:'completed';[key:string]:unknown}
@@ -43,11 +43,11 @@ function sanitized(raw:unknown, message:string) {
 
 // Only this process can mint a held click. Reference and CDP object IDs
 // supplied in a JSON action file are never accepted as handles.
-interface Receiver {objectId:string;index:number}
+interface Receiver {objectId:string;index:number;reveal:boolean}
 const receivers = new WeakMap<object,Receiver>();
-function heldClick(ref:string, objectId:string, index:number):actionAPI.Held {
-  const action=Object.freeze({type:'web-click' as const,ref});
-  receivers.set(action,{objectId,index});
+function heldClick(ref:string, objectId:string, index:number, reveal=false):actionAPI.Held {
+  const action=Object.freeze({type:'web-click' as const,ref,...(reveal?{reveal:true as const}:{})});
+  receivers.set(action,{objectId,index,reveal});
   return action;
 }
 
@@ -70,7 +70,7 @@ function validate(raw:unknown):actionAPI.Action {
 function summary(raw:unknown):actionAPI.Summary {
   const action=validate(raw);
   const result:actionAPI.Summary = { type: action.type };
-  if ('ref' in action) result.ref=action.ref;
+  if ('ref' in action) {result.ref=action.ref;if(action.reveal)result.reveal=true}
   if (action.selector !== undefined) result.selectorHash = createHash('sha256').update(action.selector).digest('hex');
   if (action.value !== undefined) result.inputLength = action.value.length;
   if (action.type === 'tap') { result.x = action.x; result.y = action.y; }
@@ -112,12 +112,31 @@ async function pointerClick(client:Pick<cdp.Client,'send'>, selector:string|Rece
     throw Object.assign(Error('Pointer action not confirmed'),{code:'WEB_ACTION_REJECTED',
       actionReason:typeof reason==='string'&&known.includes(reason)?reason:'pointer-unconfirmed'});
   }
-  const raw = (typeof selector==='string' ? await client.send('Runtime.evaluate',{
+  const prepareReceiver = async()=> (typeof selector==='string' ? await client.send('Runtime.evaluate',{
     expression:'('+prepare.toString()+')('+JSON.stringify(selector)+')',returnByValue:false
   }) : await client.send('Runtime.callFunctionOn',{
     objectId:selector.objectId, functionDeclaration:'function(i){return ('+prepare.toString()+')(this.get(i))}',
     arguments:[{value:selector.index}],returnByValue:false
   })) as Reply;
+  let raw=await prepareReceiver();
+  if (typeof selector!=='string' && selector.reveal && !raw.exceptionDetails && raw.result?.value==='outside') {
+    const current=await client.send('Runtime.callFunctionOn',{
+      objectId:selector.objectId,arguments:[{value:selector.index}],returnByValue:false,
+      functionDeclaration:'function(i){const r=this.get(i);return r.valid()?r.element:null}'
+    }) as Reply;
+    const node=current.result?.objectId;
+    if(!node || current.exceptionDetails)reject('changed');
+    try {
+      await foreground();
+      mark();
+      progress?.('revealing');
+      await client.send('DOM.scrollIntoViewIfNeeded',{objectId:node});
+      progress?.('revealed');
+    } finally { await client.send('Runtime.releaseObject',{objectId:node}); }
+    // This is still the first pointer dispatch. Never repeat a click or
+    // resolve a replacement by label, URL, index or CSS selector.
+    raw=await prepareReceiver();
+  }
   const objectId=raw.result?.objectId;
   if(raw.exceptionDetails||!objectId)reject(raw.result?.value);
   async function call(body:string){

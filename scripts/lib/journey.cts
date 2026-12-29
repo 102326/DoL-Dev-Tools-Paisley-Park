@@ -20,7 +20,7 @@ declare namespace journeyAPI {
    diff?: Awaited<ReturnType<typeof stepDiff.after>>['summary'];
    stateDiff?: ReturnType<typeof state.summary>;
    dispatch?:'not-applicable'|'not-started'|'attempted'|'acknowledged'|'rejected';page?:'click'|'unknown';
-   pointer?:actionTypes.PointerProgress;receipt?:'hover'|'press'|'release'|'action';
+   pointer?:actionTypes.PointerProgress;receipt?:'scroll'|'hover'|'press'|'release'|'action';
    index?:number;type:string;status:'in-progress'|'failed'|'completed'|'planned';captureStart?:string;captureEnd?:string;durationMs?:number;artifacts?:Artifact[];outcome?:string;reason?:string;errorContent?:string;diagnostic?:ReturnType<typeof diagnostics.describe>;[key:string]:unknown}
  interface Report {schemaVersion:number;incidentId:string;toolVersion:unknown;source:string;planSha256:string;captureStart:string;captureEnd?:string;timeoutMs:number;status:'in-progress'|'failed'|'partial'|'planned'|'complete';steps:Entry[];cleanup:executionTypes.CleanupResult[];privacy:{inputContent:string;screenshotsRequireManualReview:true};remoteCancellationGuaranteed:false;device?:unknown;app?:unknown;[key:string]:unknown}
  interface Overrides extends executionTypes.Overrides {session?:executionTypes.Context;executeAction?:(ctx:executionTypes.Context,action:actionTypes.Action)=>Promise<unknown>}
@@ -152,6 +152,7 @@ async function run(options:journeyAPI.Options, loaded:journeyAPI.Loaded, overrid
   ctx.onPointer=(phase:actionTypes.PointerProgress)=>{
     const current=report.steps.at(-1)!;
     current.pointer=phase;
+    if(phase==='revealed'){current.receipt='scroll';current.scrolled=true}
     if(phase==='hovered')current.receipt='hover';
     if(phase==='pressed')current.receipt='press';
     if(phase==='released'||phase==='clicked'){

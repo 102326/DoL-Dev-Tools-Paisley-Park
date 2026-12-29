@@ -99,6 +99,11 @@ test('inspect a delivered ZIP against a separate Chrome load, including same-nam
     const args=['--host',start.hostFile];
     const correct=JSON.parse(verify('one',0,args).stdout);
     assert.equal(correct.load,'matched');
+    assert.match(correct.document,/^[a-f0-9]{64}$/);
+    const session=await require('./session-client.cjs').open({isolated:['--target','chrome:'+start.hostFile,'--test-environment','yes']},fn=>t.after(fn));
+    assert.equal(session.hello.document,correct.document);
+    await session.request({op:'close'});
+    assert.equal((await session.done)[0],0);
     assert.equal(correct.behavior,'not-checked');
     write('entry.js','document.body.dataset.result="乙";');
     pack('two');
