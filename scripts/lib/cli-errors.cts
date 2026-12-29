@@ -49,6 +49,9 @@ export function errorMessage(value: unknown) {
     FIXTURE_MISMATCH: ['fixture.verify', 'The loaded scene or selected variables differ from the saved start. Stop the comparison and inspect the live game.'],
     OUTPUT_REQUIRED: ['cli.output', 'field=out: add --out with a new private output path for this operation.'],
     AUDIT_RESULT: ['audit.read', 'Incomplete inspection data. Check the selected document and scope before drawing conclusions.'],
+    AUDIT_SCOPE_INVALID: ['audit.scope', 'field=scope: use one valid CSS selector, up to 256 characters.'],
+    AUDIT_SCOPE_MISSING: ['audit.scope', 'field=scope: no matching element. Check the current document and try audit --mode selector-health with the same scope.'],
+    AUDIT_SCOPE_AMBIGUOUS: ['audit.scope', 'field=scope: multiple matches. Select one shared parent to inspect its controls, or use audit --mode selector-health to count matches.'],
     CANVAS_LAYER_RANGE: [
       'audit.canvas',
       'field=layer-offset: choose a non-negative layer index below the layer count. ' +

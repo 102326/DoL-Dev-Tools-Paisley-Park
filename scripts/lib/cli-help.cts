@@ -58,7 +58,7 @@ export const usage = {
     Match two snapshot JSON files, Evidence/Journey directories or PNGs (optional Python + Pillow).
     Check scope, incomplete fields and comparable counts. File changes alone do not prove a fix.`,
   audit: `audit --mode selector-health|accessibility|overlays|scroll|ownership|hitboxes --target TARGET --scope SELECTOR [--out NEW_JSON]
-    Read-only inspections print JSON. Add --out to keep details.
+    Prints JSON. Use one parent for multiple controls. selector-health accepts zero or many matches. Add --out to keep details.
   audit --mode patch --passage NAME --target TARGET [--widget NAME] [--rules JSON] [--out NEW_DIR]
     Offline use --input INTEGRATION_JSON alone or --file PASSAGE_TEXT --rules JSON in place of target.
   audit --mode canvas --scope SELECTOR --target TARGET [--model Renderer.current] [--layer-offset N] [--out NEW_DIR]

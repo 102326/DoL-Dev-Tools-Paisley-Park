@@ -6,6 +6,8 @@
 node scripts/dol-dev.cjs audit --mode hitboxes --target chrome:HOST_JSON --scope "#confirm"
 ```
 
+查一排按钮时，给 `--scope` 传一个共同的容器，例如 `#panel`。`#panel button` 同时选中多个控件时会报 `AUDIT_SCOPE_AMBIGUOUS`。找不到元素时为 `AUDIT_SCOPE_MISSING`，选择器语法无效或超过 256 个字符时为 `AUDIT_SCOPE_INVALID`。需要先数匹配项可用 `--mode selector-health`。加 `--out` 不改变匹配规则。
+
 `centerHit` 表示所选节点的中心是否命中它或其子节点，`null` 表示无法判断。`controls` 为检查范围内的控件数，`centerMiss` 和 `unknown` 分别统计中心未命中及无法判断的控件。`firstMisses` 给出前五个未命中控件的结构地址。`truncated` 为真时，只能对已查看的部分作判断。要看完整节点或生成标记图，再加 `--out hits.json`。
 
 下面的 PowerShell 示例展示怎样保留明细。短时观察只覆盖实际采集窗口。

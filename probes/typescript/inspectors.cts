@@ -11,9 +11,17 @@ declare namespace browserInspectors {
  interface StorageResult {schemaVersion:number;source:string;local:StorageSection|null;session:StorageSection|null;indexedDB:IndexedSection|null;content:string}
 }
 interface ProbeElement extends Element {labels?:NodeListOf<HTMLLabelElement>|null;hidden?:HTMLElement['hidden'];tabIndex?:number;disabled?:boolean}
-function inspect(mode:browserInspectors.Mode, scope:string|undefined, sheet=false) {
+function inspect(mode:browserInspectors.Mode, scope:string|undefined, sheet=false, explainScope=false) {
   if (typeof scope !== 'string' || !scope || scope.length > 256) throw new Error('Invalid scope');
-  const roots = document.querySelectorAll<ProbeElement>(scope);
+  // A one-off audit can describe this exact query. Evidence and sheet callers
+  // still reject an unusable root rather than recording it as an observation.
+  let roots:NodeListOf<ProbeElement>;
+  try {
+    roots = document.querySelectorAll<ProbeElement>(scope);
+  } catch (error) {
+    if (explainScope && typeof DOMException !== 'undefined' && error instanceof DOMException && error.name === 'SyntaxError') return 'selector';
+    throw error;
+  }
   if (mode === 'selector-health') {
     const reasons = [];
     if (/:nth-(?:child|of-type)\(/i.test(scope)) reasons.push('nth-child or nth-of-type');
@@ -24,7 +32,11 @@ function inspect(mode:browserInspectors.Mode, scope:string|undefined, sheet=fals
     return { schemaVersion: 1, source: 'selector-health', count: roots.length, unique: roots.length === 1,
       heuristicOnly: true, fragilityReasons: reasons };
   }
-  if (roots.length !== 1) throw new Error('Scope must match exactly one element');
+  if (roots.length !== 1) {
+    if (explainScope && roots.length === 0) return 'missing';
+    if (explainScope && Number.isSafeInteger(roots.length) && roots.length > 1) return 'ambiguous';
+    throw new Error('Scope must match exactly one element');
+  }
   const root = roots[0], nodes:browserInspectors.Entry[] = [], maxNodes = 200, maxDepth = 8;
   let truncated = false;
   const rect = (node:Element):browserInspectors.Box => {

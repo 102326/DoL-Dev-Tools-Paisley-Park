@@ -8,6 +8,9 @@ import { createHash } from 'node:crypto';
 
 // Keep raw nodes and page strings out of the terminal, even for a very large scope.
 function inspectionSummary(mode: string, raw: unknown) {
+  if (raw === 'selector') throw invalid('AUDIT_SCOPE_INVALID');
+  if (raw === 'missing') throw invalid('AUDIT_SCOPE_MISSING');
+  if (raw === 'ambiguous') throw invalid('AUDIT_SCOPE_AMBIGUOUS');
   const data = raw as probe.Metadata;
   if (data?.source !== mode || data.schemaVersion !== 1) throw invalid('AUDIT_RESULT');
   if (mode === 'selector-health') {
@@ -229,9 +232,10 @@ export async function run(command: string, sub: string | undefined, args: string
       duration = Number(options.milliseconds ?? 1000);
     if (options.endpoint !== undefined && options['observer-instrumentation'] === 'yes')
       throw invalid('INVALID_TARGET');
+    if (instant && (typeof scope !== 'string' || !scope.trim() || scope.length > 256)) throw invalid('AUDIT_SCOPE_INVALID');
     const source = timed
       ? timeline.expression(scope, duration, options['observer-instrumentation'] === 'yes')
-      : inspectors.expression(mode, scope);
+      : inspectors.expression(mode, scope, true);
     const data = await pages.inspect(options, (c) => c.evaluate(source), duration + 10000);
     const summary = instant ? inspectionSummary(mode, data) : undefined;
     if (options.out) write(options.out, mode + ' inspection', {

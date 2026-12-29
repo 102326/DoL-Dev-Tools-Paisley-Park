@@ -1,4 +1,4 @@
-// Generated from inspectors.cts by TypeScript 6.0.2; source-lf-sha256=0a50ed105be84897f67b36ac46a3a9cdf49fab70d9f0ff8ff1929e59100e39e7
+// Generated from inspectors.cts by TypeScript 6.0.2; source-lf-sha256=37e6b8da67ea373a4a522aba58cefa38ce39d9801ff3d0d2afca394a89250e54
 "use strict";
 const { inspect, storage } = require('./browser/inspectors.cjs');
 const selectorHealth = (scope) => inspect('selector-health', scope);
@@ -9,14 +9,14 @@ const ownership = (scope) => inspect('ownership', scope);
 const hitboxes = (scope) => inspect('hitboxes', scope);
 const modes = { 'selector-health': selectorHealth, accessibility, overlays, scroll, ownership, hitboxes, storage };
 const domModes = Object.keys(modes).filter(mode => mode !== 'storage');
-function expression(mode, scope) {
+function expression(mode, scope, explainScope = false) {
     if (!Object.prototype.hasOwnProperty.call(modes, mode))
         throw new Error('Invalid inspector');
     if (mode === 'storage')
         return `(${storage.toString()})()`;
     if (typeof scope !== 'string' || !scope || scope.length > 256)
         throw new Error('Invalid scope');
-    return `(${inspect.toString()})(${JSON.stringify(mode)}, ${JSON.stringify(scope)})`;
+    return `(${inspect.toString()})(${JSON.stringify(mode)}, ${JSON.stringify(scope)}${explainScope ? ', false, true' : ''})`;
 }
 function storageDiff(before, after) {
     const contract = (value) => {

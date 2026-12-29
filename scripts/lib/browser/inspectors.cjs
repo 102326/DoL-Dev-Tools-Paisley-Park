@@ -1,9 +1,19 @@
-// Generated from inspectors.cts by TypeScript 6.0.2; source-lf-sha256=b02af3712a3b788580e8a7757ab279474b29b6bdc94443008e3086de53de7fa9
+// Generated from inspectors.cts by TypeScript 6.0.2; source-lf-sha256=9b6e31c2a926855bc3e516b6cad7b26c8d8996d478a3eae6c2678997abc757bd
 "use strict";
-function inspect(mode, scope, sheet = false) {
+function inspect(mode, scope, sheet = false, explainScope = false) {
     if (typeof scope !== 'string' || !scope || scope.length > 256)
         throw new Error('Invalid scope');
-    const roots = document.querySelectorAll(scope);
+    // A one-off audit can describe this exact query. Evidence and sheet callers
+    // still reject an unusable root rather than recording it as an observation.
+    let roots;
+    try {
+        roots = document.querySelectorAll(scope);
+    }
+    catch (error) {
+        if (explainScope && typeof DOMException !== 'undefined' && error instanceof DOMException && error.name === 'SyntaxError')
+            return 'selector';
+        throw error;
+    }
     if (mode === 'selector-health') {
         const reasons = [];
         if (/:nth-(?:child|of-type)\(/i.test(scope))
@@ -19,8 +29,13 @@ function inspect(mode, scope, sheet = false) {
         return { schemaVersion: 1, source: 'selector-health', count: roots.length, unique: roots.length === 1,
             heuristicOnly: true, fragilityReasons: reasons };
     }
-    if (roots.length !== 1)
+    if (roots.length !== 1) {
+        if (explainScope && roots.length === 0)
+            return 'missing';
+        if (explainScope && Number.isSafeInteger(roots.length) && roots.length > 1)
+            return 'ambiguous';
         throw new Error('Scope must match exactly one element');
+    }
     const root = roots[0], nodes = [], maxNodes = 200, maxDepth = 8;
     let truncated = false;
     const rect = (node) => {

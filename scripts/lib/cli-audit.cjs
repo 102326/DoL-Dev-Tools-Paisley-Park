@@ -1,4 +1,4 @@
-// Generated from cli-audit.cts by TypeScript 6.0.2; source-lf-sha256=77ca74804c947002a2e90464d4ce3f5a2f7e59f667fee30166e3297563d92f1c
+// Generated from cli-audit.cts by TypeScript 6.0.2; source-lf-sha256=b729d9ac7e7ad7cf38f4327e2fedac19c595caf70d6028e629dfe89aff9b02d8
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.run = run;
@@ -10,6 +10,12 @@ const fs = require('node:fs');
 const node_crypto_1 = require("node:crypto");
 // Keep raw nodes and page strings out of the terminal, even for a very large scope.
 function inspectionSummary(mode, raw) {
+    if (raw === 'selector')
+        throw (0, cli_common_cjs_1.invalid)('AUDIT_SCOPE_INVALID');
+    if (raw === 'missing')
+        throw (0, cli_common_cjs_1.invalid)('AUDIT_SCOPE_MISSING');
+    if (raw === 'ambiguous')
+        throw (0, cli_common_cjs_1.invalid)('AUDIT_SCOPE_AMBIGUOUS');
     const data = raw;
     if (data?.source !== mode || data.schemaVersion !== 1)
         throw (0, cli_common_cjs_1.invalid)('AUDIT_RESULT');
@@ -228,9 +234,11 @@ async function run(command, sub, args) {
         const scope = options.scope ?? 'body', duration = Number(options.milliseconds ?? 1000);
         if (options.endpoint !== undefined && options['observer-instrumentation'] === 'yes')
             throw (0, cli_common_cjs_1.invalid)('INVALID_TARGET');
+        if (instant && (typeof scope !== 'string' || !scope.trim() || scope.length > 256))
+            throw (0, cli_common_cjs_1.invalid)('AUDIT_SCOPE_INVALID');
         const source = timed
             ? timeline.expression(scope, duration, options['observer-instrumentation'] === 'yes')
-            : inspectors.expression(mode, scope);
+            : inspectors.expression(mode, scope, true);
         const data = await pages.inspect(options, (c) => c.evaluate(source), duration + 10000);
         const summary = instant ? inspectionSummary(mode, data) : undefined;
         if (options.out)

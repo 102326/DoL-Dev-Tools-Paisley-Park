@@ -1,4 +1,4 @@
-// Generated from cli-errors.cts by TypeScript 6.0.2; source-lf-sha256=361795a169ee848526dc7e01ace9ff19321406a5a09dc5bb2e1249f776222664
+// Generated from cli-errors.cts by TypeScript 6.0.2; source-lf-sha256=0c0d49c7374277d302b8c3e8d73f39796e77bd510c1ccbd84880d4a2fd619933
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.snapshotHint = snapshotHint;
@@ -58,6 +58,9 @@ function errorMessage(value) {
         FIXTURE_MISMATCH: ['fixture.verify', 'The loaded scene or selected variables differ from the saved start. Stop the comparison and inspect the live game.'],
         OUTPUT_REQUIRED: ['cli.output', 'field=out: add --out with a new private output path for this operation.'],
         AUDIT_RESULT: ['audit.read', 'Incomplete inspection data. Check the selected document and scope before drawing conclusions.'],
+        AUDIT_SCOPE_INVALID: ['audit.scope', 'field=scope: use one valid CSS selector, up to 256 characters.'],
+        AUDIT_SCOPE_MISSING: ['audit.scope', 'field=scope: no matching element. Check the current document and try audit --mode selector-health with the same scope.'],
+        AUDIT_SCOPE_AMBIGUOUS: ['audit.scope', 'field=scope: multiple matches. Select one shared parent to inspect its controls, or use audit --mode selector-health to count matches.'],
         CANVAS_LAYER_RANGE: [
             'audit.canvas',
             'field=layer-offset: choose a non-negative layer index below the layer count. ' +

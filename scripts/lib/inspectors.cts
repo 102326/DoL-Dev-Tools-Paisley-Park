@@ -14,11 +14,11 @@ const hitboxes = (scope:string|undefined) => inspect('hitboxes', scope);
 
 const modes = { 'selector-health': selectorHealth, accessibility, overlays, scroll, ownership, hitboxes, storage };
 const domModes = Object.keys(modes).filter(mode => mode !== 'storage') as browserInspectors.Mode[];
-function expression(mode:string, scope?:string) {
+function expression(mode:string, scope?:string, explainScope=false) {
   if (!Object.prototype.hasOwnProperty.call(modes, mode)) throw new Error('Invalid inspector');
   if (mode === 'storage') return `(${storage.toString()})()`;
   if (typeof scope !== 'string' || !scope || scope.length > 256) throw new Error('Invalid scope');
-  return `(${inspect.toString()})(${JSON.stringify(mode)}, ${JSON.stringify(scope)})`;
+  return `(${inspect.toString()})(${JSON.stringify(mode)}, ${JSON.stringify(scope)}${explainScope?', false, true':''})`;
 }
 
 function storageDiff(before:unknown, after:unknown) {

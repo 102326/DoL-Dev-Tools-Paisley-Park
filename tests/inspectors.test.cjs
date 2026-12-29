@@ -26,6 +26,19 @@ function dom(mode, scope = '.hud', root = node('SECTION', [node('BUTTON')]), col
   });
 }
 
+test('scope hints come from one actual query and do not weaken the evidence collector', () => {
+  const cases=[ [[], 'missing'], [[{},{}], 'ambiguous'] ];
+  for(const [nodes,hint] of cases){
+    let calls=0;
+    const document={querySelectorAll(){calls++;return nodes}};
+    assert.throws(()=>vm.runInNewContext(expression('hitboxes','.hud'),{document}),/exactly one/);
+    assert.equal(vm.runInNewContext(expression('hitboxes','.hud',true),{document}),hint);
+    assert.equal(calls,2);
+  }
+  const document={querySelectorAll(){throw Error('unexpected failure')}};
+  assert.throws(()=>vm.runInNewContext(expression('hitboxes','.hud',true),{document}),/unexpected failure/);
+});
+
 test('DOM inspectors stay bounded, report heuristic and unknown ownership, and omit private getters', () => {
   assert.throws(() => expression('ownership', 'x'.repeat(257)));
   const root = node('SECTION', Array.from({ length: 205 }, () => node('SPAN')));

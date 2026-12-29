@@ -112,6 +112,30 @@ test('quick inspections return scoped, small answers with or without local evide
   await f.evaluate('document.querySelector("button").innerHTML="<span></span>".repeat(207)');
   assert.equal(read('hitboxes').truncated,true);
 });
+test('one-off audit distinguishes a non-unique root from a missing output or a bad selector',options,async t=>{
+  const f=await browser(t,'<section id="PRIVATE_SHOP"><button>One</button><button>Two</button></section>');
+  const inspect=(mode,scope,extras=[],code=0)=>f.run(['audit','--mode',mode,...f.target,'--scope',scope,...extras],code);
+  const shared='#PRIVATE_SHOP button';
+  for(const [mode,scope,cause] of [
+    ['hitboxes',shared,'AMBIGUOUS'],
+    ['accessibility','#PRIVATE_MISSING','MISSING'],
+    ['selector-health','#PRIVATE_SELECTOR,','INVALID'],
+    ['ownership','#PRIVATE_SHOP'+'.x'.repeat(128),'INVALID'],
+  ]){
+    for(const extra of [[],['--out',f.file('PRIVATE_OUTPUT.json')]]){
+      const r=inspect(mode,scope,extra,1);
+      assert.match(r.stderr,new RegExp('AUDIT_SCOPE_'+cause+' stage=audit.scope.*field=scope'));
+      assert.doesNotMatch(r.stderr,/PRIVATE|One|Two/);
+      assert.equal(r.stdout,'');
+      assert.equal(require('node:fs').existsSync(f.file('PRIVATE_OUTPUT.json')),false);
+    }
+  }
+  assert.equal(JSON.parse(inspect('selector-health',shared).stdout).count,2);
+  assert.equal(JSON.parse(inspect('selector-health','#PRIVATE_MISSING').stdout).count,0);
+  const root=JSON.parse(inspect('hitboxes','#PRIVATE_SHOP').stdout);
+  assert.equal(root.controls,2);
+  assert.equal(root.saved,false);
+});
 test('cascade keeps computed style separate from matched source order and fails closed on layers and secrets',options,async t=>{
   const f=await browser(t,`<style data-mod="PRIVATE_LABEL">
   .tile{color:red!important;background-image:url("data:,PRIVATE_URL")}
