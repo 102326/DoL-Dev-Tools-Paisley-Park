@@ -1,4 +1,4 @@
-// Generated from chrome-launch.cts by TypeScript 6.0.2; source-lf-sha256=744509c34015bfcf007f0349f7f288031788e66e45aad5d7461da759ebf890fc
+// Generated from chrome-launch.cts by TypeScript 6.0.2; source-lf-sha256=9a65d2a43cf0367396a83487c8ee5b70e1b1fda7e5212e3820e422e593ddb097
 "use strict";
 'use strict';
 // Owned-browser startup adapted from the MIT ACT4 host, fixed history 52a8893.
@@ -38,12 +38,47 @@ function isolated(profile, id) {
     catch { /* Return one stable error without leaking the profile path. */ }
     throw fail('PC_TEST_PROFILE_REQUIRED');
 }
+// Set metrics before the first project script. Only the empty start page can
+// navigate, once, to the exact host URL. Never re-use an existing profile here.
+async function enterProject(owner, url, viewport) {
+    const { width, height, setupUrl } = viewport;
+    if (owner.binding?.url !== setupUrl || !owner.client)
+        throw fail('PC_VIEWPORT_UNCONFIRMED');
+    await owner.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await measure(owner, viewport);
+    const nav = await owner.client.send('Page.navigate', { url, frameId: owner.binding.frameId });
+    if (!nav.loaderId || nav.frameId !== owner.binding.frameId || nav.errorText || nav.isDownload)
+        throw fail('PC_VIEWPORT_UNCONFIRMED');
+    const until = Date.now() + 10000;
+    do {
+        const seen = await owner.client.send('Page.getFrameTree');
+        const frame = seen.frameTree?.frame;
+        if (frame?.id !== nav.frameId)
+            break;
+        if (frame.loaderId === nav.loaderId && frame.url === url)
+            return nav;
+        if (frame.loaderId !== owner.binding.loaderId)
+            break;
+        await pause(30);
+    } while (Date.now() < until);
+    throw fail('PC_VIEWPORT_UNCONFIRMED');
+}
+async function measure(host, viewport) {
+    const size = await host.evaluate('[innerWidth,innerHeight,devicePixelRatio]');
+    if (!Array.isArray(size) || size[0] !== viewport.width || size[1] !== viewport.height || size[2] !== 1)
+        throw fail('PC_VIEWPORT_UNCONFIRMED');
+}
 async function launch(options) {
     if (!options.out || !path.isAbsolute(options.executable || '') || !fs.statSync(options.executable).isFile() || !['visible', 'headless'].includes(options.mode))
         throw fail('PC_LAUNCH_INVALID');
     const url = new URL(options.url);
     if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || !url.port || url.username || url.password || url.hash)
         throw fail('PC_LAUNCH_INVALID');
+    const initial = options.viewport?.setupUrl ?? url.href;
+    if (options.viewport && (options.resume || !initial.startsWith(url.origin + '/') || new URL(initial).origin !== url.origin ||
+        !/^\/ge-start-[a-f0-9-]{36}\.html$/.test(initial.slice(url.origin.length)) ||
+        [options.viewport.width, options.viewport.height].some(v => !Number.isInteger(v) || v < 240 || v > 2560)))
+        throw fail('PC_VIEWPORT_INVALID');
     const output = path.resolve(options.out);
     fs.mkdirSync(output, { mode: 0o700 });
     let profile = path.join(output, 'browser-profile');
@@ -79,6 +114,7 @@ async function launch(options) {
     const previous = options.resume ? portStamp(active) : undefined;
     const logs = [];
     let browser, host, closed = false;
+    let metrics;
     function closeLogs() { const errors = []; for (const fd of logs.splice(0))
         try {
             fs.closeSync(fd);
@@ -100,7 +136,7 @@ async function launch(options) {
     try {
         for (const name of ['chrome-stdout.log', 'chrome-stderr.log'])
             logs.push(fs.openSync(path.join(output, name), 'wx', 0o600));
-        browser = spawn(options.executable, [...(options.mode === 'headless' ? ['--headless=new'] : []), '--enable-automation', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', '--user-data-dir=' + profile, url.href], { windowsHide: options.mode === 'headless', stdio: ['ignore', logs[0], logs[1]] });
+        browser = spawn(options.executable, [...(options.mode === 'headless' ? ['--headless=new'] : []), '--enable-automation', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', '--user-data-dir=' + profile, initial], { windowsHide: options.mode === 'headless', stdio: ['ignore', logs[0], logs[1]] });
         let failed = false;
         browser.on('error', () => { failed = true; });
         browser.once('close', () => { closed = true; });
@@ -129,7 +165,7 @@ async function launch(options) {
             // Only retry a read-only readiness timeout, within the original launch deadline.
             // No page action, alternate endpoint or existing Session is resumed here.
             try {
-                pages = (await targets(endpoint, Math.max(1, Math.min(3000, deadline - Date.now())))).filter(p => p.type === 'page' && p.url === url.href);
+                pages = (await targets(endpoint, Math.max(1, Math.min(3000, deadline - Date.now())))).filter(p => p.type === 'page' && p.url === initial);
             }
             catch (error) {
                 const e = error;
@@ -143,8 +179,23 @@ async function launch(options) {
         if (pages.length !== 1 || closed)
             throw fail('PC_TARGET_UNAVAILABLE');
         const target = { host: 'chrome', profileId: createHash('sha256').update(profile).digest('hex'), browserId: socket.slice('/devtools/browser/'.length), processId: browser.pid, endpoint, targetId: pages[0].id, origin: url.origin, profilePath: profile };
+        let nav;
+        if (options.viewport) {
+            // This client owns only the metrics override, for the life of this tab.
+            metrics = await new ChromeHost(target, { allowMetrics: true, onDocumentEvent: () => { } }).open();
+            browser.once('close', () => metrics?.close());
+            nav = await enterProject(metrics, url.href, options.viewport);
+        }
         host = await new ChromeHost(target).open();
+        if (options.viewport) {
+            if (!nav || host.binding?.loaderId !== nav.loaderId || host.binding?.frameId !== nav.frameId ||
+                host.binding?.url !== url.href || !metrics?.client?.isOpen())
+                throw fail('PC_VIEWPORT_UNCONFIRMED');
+            await measure(host, options.viewport);
+        }
         const record = { format: 'paisley-owned-chrome', version: 1, isolationId, executable: options.executable, profilePath: profile, mode: options.mode, createdAt: new Date().toISOString(), browserVersion: await host.verifyBrowser(), resourceDigest: options.resourceDigest, ...(options.resume && options.resume.resourceDigest !== options.resourceDigest ? { previousResourceDigest: options.resume.resourceDigest, resourceUpdateReviewed: true } : {}), target: { ...target, document: host.binding } };
+        if (options.viewport)
+            record.viewport = { width: options.viewport.width, height: options.viewport.height, deviceScaleFactor: 1, mobile: false };
         if (closed || failed)
             throw fail('PC_LAUNCH_FAILED');
         const hostFile = path.join(output, 'host.json');
@@ -163,6 +214,12 @@ async function launch(options) {
         cleanup.push(error);
     }
     if (launchFailed || cleanup.length) {
+        try {
+            metrics?.close();
+        }
+        catch (error) {
+            cleanup.push(error);
+        }
         try {
             await stop();
         }

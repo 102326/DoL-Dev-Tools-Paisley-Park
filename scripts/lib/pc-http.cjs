@@ -1,4 +1,4 @@
-// Generated from pc-http.cts by TypeScript 6.0.2; source-lf-sha256=8d81371058bf97c13706e411c74c4fc141f021e106b1523b57a629f0b8498801
+// Generated from pc-http.cts by TypeScript 6.0.2; source-lf-sha256=3deeb0d99d5edea45133efb7e51916bb92511cdbc6344b6ab0058f184c24221b
 "use strict";
 'use strict';
 const fs = require('node:fs');
@@ -82,10 +82,13 @@ function load(html, manifest) {
     const inventory = [...files].map(([urlPath, f]) => ({ urlPath, sha256: f.sha256, bytes: f.bytes.length }));
     return { files, inventory, digest: createHash('sha256').update(JSON.stringify(inventory)).digest('hex') };
 }
-async function serve(bundle, port) {
-    if (!Number.isSafeInteger(port) || port < 1024 || port > 65535)
+async function serve(bundle, port, prepareViewport = false) {
+    if (port !== 'auto' && (!Number.isSafeInteger(port) || port < 1024 || port > 65535))
         throw error();
-    const authority = '127.0.0.1:' + port;
+    let authority;
+    const setup = prepareViewport ? '/ge-start-' + require('node:crypto').randomUUID() + '.html' : null;
+    if (setup && bundle.files.has(setup))
+        throw error();
     const progress = { connections: 0, requests: 0, mainGetRequests: 0, mainResponsesFinished: 0, mainResponsesClosedEarly: 0, truncated: false };
     const increment = (key) => { if (progress[key] < 65535)
         progress[key]++;
@@ -103,6 +106,12 @@ async function serve(bundle, port) {
         catch {
             res.writeHead(400);
             return res.end();
+        }
+        if (setup && req.url === setup) {
+            // No project code runs on this empty, same-origin launch page.
+            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
+                'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'none'" });
+            return res.end('<!doctype html><title>GE</title>');
         }
         let key;
         try {
@@ -143,8 +152,15 @@ async function serve(bundle, port) {
     });
     server.requestTimeout = 10000;
     server.headersTimeout = 10000;
-    await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); });
-    return { url: 'http://' + authority + '/index.html', startupProgress: () => Object.freeze({ ...progress }), async close() { server.closeAllConnections(); await new Promise((resolve, reject) => server.close(e => e ? reject(e) : resolve())); } };
+    await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port === 'auto' ? 0 : port, '127.0.0.1', resolve); });
+    const address = server.address();
+    if (!address || typeof address === 'string' || address.port < 1024) {
+        server.close();
+        throw error();
+    }
+    authority = '127.0.0.1:' + address.port;
+    return { url: 'http://' + authority + '/index.html', ...(setup ? { setupUrl: 'http://' + authority + setup } : {}),
+        startupProgress: () => Object.freeze({ ...progress }), async close() { server.closeAllConnections(); await new Promise((resolve, reject) => server.close(e => e ? reject(e) : resolve())); } };
 }
 const pcHTTP = { load, serve };
 module.exports = pcHTTP;

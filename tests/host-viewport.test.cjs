@@ -1,0 +1,81 @@
+'use strict';
+const {test}=require('node:test'), assert=require('node:assert/strict');
+const fs=require('node:fs'), os=require('node:os'), path=require('node:path');
+const {background,json,options,run}=require('./owned-chrome.cjs');
+const {open}=require('./session-client.cjs');
+
+function fixture(t){
+  const root=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'ge-two-views-')));
+  const index=path.join(root,'first script.html');
+  fs.writeFileSync(index,`<!doctype html><script>
+    const initial=[innerWidth,innerHeight,devicePixelRatio,localStorage.count||'fresh'];
+    localStorage.count=String(1+Number(localStorage.count||0));
+    </script><output id="selected" style="display:block"></output>
+    <button onclick="show('selected')">Choose</button><script>
+    function show(s){document.getElementById('selected').textContent=initial.join(' ')+ ' '+localStorage.count+' '+s}
+    show('default');
+  </script>`);
+  const args=(name,size)=>['host','start','--file',index,'--chrome',process.env.GE_TEST_CHROME||process.execPath,
+    '--mode','headless','--port','auto','--viewport',size,'--out',path.join(root,name)];
+  const close=[];
+  t.after(async()=>{
+    for(const stop of close)await stop();
+    fs.rmSync(root,{recursive:true,force:true,maxRetries:5});
+  });
+  return {root,args,close};
+}
+test('only a fresh host accepts automatic ports and explicit bounded viewports',t=>{
+  const {root,args}=fixture(t);
+  for(const size of ['0x0','120x700','390X844','390x2561','390x844x1','PRIVATE_SIZE']){
+    const r=run(args('bad',size),1);
+    assert.match(r.stderr,/PC_VIEWPORT_INVALID/);
+    assert.doesNotMatch(r.stderr,/PRIVATE_SIZE/);
+  }
+  const bad=args('bad','390x844');
+  run([...bad,'--resume-from','PRIVATE'],1);
+  bad[bad.indexOf('auto')]='18711';
+  assert.match(run([...bad,'--resume-from','PRIVATE'],1).stderr,/PC_VIEWPORT_INVALID/);
+  assert(!fs.existsSync(path.join(root,'bad')));
+  assert.match(run(['host','start','--help']).stdout,/--port auto/);
+});
+
+test('fresh narrow and wide Chrome see the correct viewport on first execution, one load and independent state',options,async t=>{
+  const {root,args,close}=fixture(t);
+  async function start(name,w,h){
+    const host=background(args(name,w+'x'+h));
+    let info;
+    close.unshift(async()=>{
+      if(host.child.exitCode===null&&!host.child.signalCode){
+        if(process.platform==='win32'&&info)process.kill(info.processId);
+        else host.child.kill('SIGINT');
+      }
+      const done=await host.exit;
+      assert.equal(done.code,0,done.errors);
+    });
+    info=await host.ready();
+    assert.deepEqual(info.viewport,{width:w,height:h,deviceScaleFactor:1,mobile:false});
+    const record=json(info.hostFile);
+    assert.equal(record.target.document.url,info.url);
+    assert.deepEqual(record.viewport,info.viewport);
+    const target=['--target','chrome:'+info.hostFile];
+    const s=await open({isolated:[...target,'--test-environment','yes']},fn=>close.unshift(fn));
+    const read=async status=>{
+      const r=await s.request({op:'read',scope:'#selected'});
+      assert.equal(r.text,[w,h,1,'fresh',1,status].join(' '));
+      assert.equal(r.document,s.hello.document);
+      assert.deepEqual(r.viewport,[w,h]);
+    };
+    await read('default');
+    return {record,s,read,target};
+  }
+  const a=await start('a',390,844);
+  const ref=(await a.s.request({op:'look'})).controls[0].ref;
+  assert((await a.s.request({op:'click',ref})).ok);
+  await a.read('selected');
+  const b=await start('b',1100,820);
+  for(const field of ['targetId','profileId','origin','browserId'])assert.notEqual(a.record.target[field],b.record.target[field]);
+  const refused=run(['audit','--mode','contact-sheet',...a.target,'--out',path.join(root,'sheet')],1);
+  assert.match(refused.stderr,/PC_VIEWPORT_INVALID/);
+  await a.read('selected');
+  await b.read('default');
+});

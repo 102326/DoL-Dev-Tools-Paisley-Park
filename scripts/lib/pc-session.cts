@@ -5,7 +5,7 @@ import pagesApi = require('./bound-page.cjs');
 import type targetsType from './runtime-target.cjs';
 declare namespace pcSession {
  type DiffSummary = Awaited<ReturnType<typeof stepDiff.after>>['summary'];
- interface OwnedRecord {format:'paisley-owned-chrome';version:1;profilePath:string;executable:string;resourceDigest:string;target:targetsType.Chrome&{document:targetsType.Document};[key:string]:unknown}
+ interface OwnedRecord {format:'paisley-owned-chrome';version:1;profilePath:string;executable:string;resourceDigest:string;target:targetsType.Chrome&{document:targetsType.Document};viewport?:{width:number;height:number;deviceScaleFactor:1;mobile:false};[key:string]:unknown}
  interface Options {stateSelection?:state.Selection;out?:string;file?:string;chrome?:string;mode?:string;port?:string;resources?:string;scope?:string;probe?:string;'host-file'?:string;'resume-from'?:string;'allow-resource-update'?:string;'test-environment'?:string;[key:string]:unknown}
  interface Observation {
   requestedMs:number;
@@ -44,17 +44,36 @@ async function bind(file:string|undefined,targetId:string,url:string,out:string)
  if(candidates.length!==1)throw Object.assign(Error('Select an exact live target ID and URL from host pages'),{code:'PC_TARGET_UNAVAILABLE'});
  const fresh:targetsType.Chrome={...r.target,targetId};delete fresh.document;
  const h=await new ChromeHost(fresh).open();
- try{if(h.binding!.url!==wanted.href)throw invalid();const next={...r,target:{...fresh,document:h.binding!}};save(out,next);return next}finally{h.close()}
+ try{
+  if(h.binding!.url!==wanted.href)throw invalid();
+  const next:pcSession.OwnedRecord={...r,target:{...fresh,document:h.binding!}};
+  if(targetId!==r.target.targetId)delete next.viewport;
+  save(out,next);return next;
+ }finally{h.close()}
 }
 async function start(options:pcSession.Options,prepared?:ReturnType<typeof import('./pc-http.cjs').load>){
- if(!options.out||!path.isAbsolute(options.file||'')||!path.isAbsolute(options.chrome||'')||!['headless','visible'].includes(options.mode as string)||!/^[0-9]{4,5}$/.test(options.port||'')||options['allow-resource-update']!==undefined&&(options['allow-resource-update']!=='yes'||!options['resume-from']))throw invalid();
+ const auto=options.port==='auto';
+ if(!options.out||!path.isAbsolute(options.file||'')||!path.isAbsolute(options.chrome||'')||!['headless','visible'].includes(options.mode as string)||
+    (!auto&&!/^[0-9]{4,5}$/.test(options.port||''))||(auto&&options['resume-from'])||
+    options['allow-resource-update']!==undefined&&(options['allow-resource-update']!=='yes'||!options['resume-from']))throw invalid();
+ let dimensions:{width:number;height:number}|undefined;
+ if(options.viewport!==undefined){
+  const spec=typeof options.viewport==='string'&&/^([1-9]\d{2,3})x([1-9]\d{2,3})$/.exec(options.viewport);
+  if(!spec||options['resume-from']||[Number(spec[1]),Number(spec[2])].some(v=>v<240||v>2560))
+    throw Object.assign(Error('Use a fresh profile for a fixed viewport'),{code:'PC_VIEWPORT_INVALID'});
+  dimensions={width:Number(spec[1]),height:Number(spec[2])};
+ }
  const bundle=prepared??(require('./pc-http.cjs') as typeof import('./pc-http.cjs')).load(options.file!,options.resources);
  const resume=options['resume-from']?record(options['resume-from']):undefined;
  if(resume&&(resume.resourceDigest!==bundle.digest&&options['allow-resource-update']!=='yes'||resume.target.origin!=='http://127.0.0.1:'+Number(options.port)))throw Object.assign(Error('Keep the original origin and review resource changes for a retained profile'),{code:'PC_RESUME_IDENTITY_CHANGED'});
  const output=path.resolve(options.out);fs.mkdirSync(output,{mode:0o700});
  save(path.join(output,'resources.json'),{schemaVersion:1,resourceDigest:bundle.digest,inventory:bundle.inventory});
- const server=await (require('./pc-http.cjs') as typeof import('./pc-http.cjs')).serve(bundle,Number(options.port));let browser;
- try{browser=await (require('./chrome-launch.cjs') as typeof import('./chrome-launch.cjs')).launch({out:path.join(output,'chrome'),executable:options.chrome!,url:server.url,mode:options.mode as 'headless'|'visible',resourceDigest:bundle.digest,resume,allowResourceUpdate:options['allow-resource-update']==='yes'});}
+ const server=await (require('./pc-http.cjs') as typeof import('./pc-http.cjs')).serve(bundle,auto?'auto':Number(options.port),!!dimensions);let browser;
+ try{browser=await (require('./chrome-launch.cjs') as typeof import('./chrome-launch.cjs')).launch({
+   out:path.join(output,'chrome'),executable:options.chrome!,url:server.url,mode:options.mode as 'headless'|'visible',
+   resourceDigest:bundle.digest,resume,allowResourceUpdate:options['allow-resource-update']==='yes',
+   viewport:dimensions?{...dimensions,setupUrl:server.setupUrl!}:undefined
+ });}
  catch(e){
   // Best-effort evidence must neither expose raw errors nor replace the launch
   // failure. Exclusive creation preserves peer files; HTTP cleanup still runs.

@@ -1,4 +1,4 @@
-// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=b1a3ab7345f242eb6c13d1cc30daae99c955df0683760cb84069399f114a8161
+// Generated from dol-dev.cts by TypeScript 6.0.2; source-lf-sha256=466119af3776306fb68bd7156cf4a41ec38beccce30878f6040afe2e5ce6fced
 "use strict";
 const cli_common_cjs_1 = require("./lib/cli-common.cjs");
 const cli_help_cjs_1 = require("./lib/cli-help.cjs");
@@ -35,6 +35,8 @@ async function main(args = process.argv.slice(2)) {
     const sub = ['host', 'play', 'star', 'evidence'].includes(command) && args.length && !args[0].startsWith('-')
         ? args.shift()
         : undefined;
+    if (command === 'play' && sub === 'act')
+        throw (0, cli_common_cjs_1.invalid)('PLAY_ACTION_NAME');
     if (command === 'play' && sub === 'fixture' && args.length === 2 &&
         (args[0] === 'save' || args[0] === 'load') && args[1] === '--help') {
         console.log((0, cli_help_cjs_1.fixtureHelp)(args[0]) + '\n' + cli_help_cjs_1.targetHelp);

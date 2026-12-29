@@ -1,4 +1,4 @@
-// Generated from pc-session.cts by TypeScript 6.0.2; source-lf-sha256=0a682f6ba8cf47d710fb0850028b3e74e4fbaa0fe1d0b73930131593dd94c302
+// Generated from pc-session.cts by TypeScript 6.0.2; source-lf-sha256=307d27917494a18d4a6dd4554487fa1f57b85f39519e5c7e655e83c7619c2f19
 "use strict";
 const cli_common_cjs_1 = require("./cli-common.cjs");
 const stepDiff = require("./step-diff.cjs");
@@ -55,6 +55,8 @@ async function bind(file, targetId, url, out) {
         if (h.binding.url !== wanted.href)
             throw invalid();
         const next = { ...r, target: { ...fresh, document: h.binding } };
+        if (targetId !== r.target.targetId)
+            delete next.viewport;
         save(out, next);
         return next;
     }
@@ -63,8 +65,18 @@ async function bind(file, targetId, url, out) {
     }
 }
 async function start(options, prepared) {
-    if (!options.out || !path.isAbsolute(options.file || '') || !path.isAbsolute(options.chrome || '') || !['headless', 'visible'].includes(options.mode) || !/^[0-9]{4,5}$/.test(options.port || '') || options['allow-resource-update'] !== undefined && (options['allow-resource-update'] !== 'yes' || !options['resume-from']))
+    const auto = options.port === 'auto';
+    if (!options.out || !path.isAbsolute(options.file || '') || !path.isAbsolute(options.chrome || '') || !['headless', 'visible'].includes(options.mode) ||
+        (!auto && !/^[0-9]{4,5}$/.test(options.port || '')) || (auto && options['resume-from']) ||
+        options['allow-resource-update'] !== undefined && (options['allow-resource-update'] !== 'yes' || !options['resume-from']))
         throw invalid();
+    let dimensions;
+    if (options.viewport !== undefined) {
+        const spec = typeof options.viewport === 'string' && /^([1-9]\d{2,3})x([1-9]\d{2,3})$/.exec(options.viewport);
+        if (!spec || options['resume-from'] || [Number(spec[1]), Number(spec[2])].some(v => v < 240 || v > 2560))
+            throw Object.assign(Error('Use a fresh profile for a fixed viewport'), { code: 'PC_VIEWPORT_INVALID' });
+        dimensions = { width: Number(spec[1]), height: Number(spec[2]) };
+    }
     const bundle = prepared ?? require('./pc-http.cjs').load(options.file, options.resources);
     const resume = options['resume-from'] ? record(options['resume-from']) : undefined;
     if (resume && (resume.resourceDigest !== bundle.digest && options['allow-resource-update'] !== 'yes' || resume.target.origin !== 'http://127.0.0.1:' + Number(options.port)))
@@ -72,10 +84,14 @@ async function start(options, prepared) {
     const output = path.resolve(options.out);
     fs.mkdirSync(output, { mode: 0o700 });
     save(path.join(output, 'resources.json'), { schemaVersion: 1, resourceDigest: bundle.digest, inventory: bundle.inventory });
-    const server = await require('./pc-http.cjs').serve(bundle, Number(options.port));
+    const server = await require('./pc-http.cjs').serve(bundle, auto ? 'auto' : Number(options.port), !!dimensions);
     let browser;
     try {
-        browser = await require('./chrome-launch.cjs').launch({ out: path.join(output, 'chrome'), executable: options.chrome, url: server.url, mode: options.mode, resourceDigest: bundle.digest, resume, allowResourceUpdate: options['allow-resource-update'] === 'yes' });
+        browser = await require('./chrome-launch.cjs').launch({
+            out: path.join(output, 'chrome'), executable: options.chrome, url: server.url, mode: options.mode,
+            resourceDigest: bundle.digest, resume, allowResourceUpdate: options['allow-resource-update'] === 'yes',
+            viewport: dimensions ? { ...dimensions, setupUrl: server.setupUrl } : undefined
+        });
     }
     catch (e) {
         // Best-effort evidence must neither expose raw errors nor replace the launch

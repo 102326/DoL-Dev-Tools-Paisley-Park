@@ -1,4 +1,4 @@
-// Generated from bound-page.cts by TypeScript 6.0.2; source-lf-sha256=72f5ed53714c682e2c8c1cb03d667c07ce13c1fda4b8de763c07b6962d7032b1
+// Generated from bound-page.cts by TypeScript 6.0.2; source-lf-sha256=85c132f8d7aacd4bbbf0bc71fa7ee31d3908a04ae6988e6c1d89055bf8ba9171
 "use strict";
 const execution = require("./execution-context.cjs");
 const testApp = require("./test-app.cjs");
@@ -30,6 +30,8 @@ async function use(raw, run, settings = {}) {
         throw invalid();
     const ctx = execution.create(options, {}, settings);
     try {
+        if (chrome && settings.allowMetrics && ctx.options.chromeRecord && 'viewport' in ctx.options.chromeRecord)
+            throw Object.assign(Error('Fixed host viewport'), { code: 'PC_VIEWPORT_INVALID' });
         if ((writes || settings.expectedBuild) && !chrome) {
             const app = testApp.declaration(options);
             const digest = testApp.identity(app);

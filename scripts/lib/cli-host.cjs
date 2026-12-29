@@ -1,4 +1,4 @@
-// Generated from cli-host.cts by TypeScript 6.0.2; source-lf-sha256=64b112efc96d30fb8ca4fa12e0a221c4b673ef97acd40a4baa0fc250690993d7
+// Generated from cli-host.cts by TypeScript 6.0.2; source-lf-sha256=618f34058475605a36129eab7b89fba04e8888ee733bd572450042ddfce68306
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.run = run;
@@ -28,6 +28,7 @@ async function run(command, sub, args) {
             '--file',
             '--chrome',
             '--port',
+            '--viewport',
             '--mode',
             '--out',
             '--resources',
@@ -52,6 +53,7 @@ async function run(command, sub, args) {
                 hostFile: instance.hostFile,
                 processId: instance.record.target.processId,
                 mode: instance.record.mode,
+                viewport: instance.record.viewport,
                 profileRetained: true,
             }));
             await ended;

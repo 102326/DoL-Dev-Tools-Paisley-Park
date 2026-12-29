@@ -18,6 +18,7 @@ export function errorMessage(value: unknown) {
   const known: Record<string, [string, string]> = {
     FIXTURE_TARGET: ['fixture.target', 'Use an authorized disposable copy. Loads and Android exports require --test-environment yes. Android needs an exact page and a verified dedicated APK.'],
     FIXTURE_NAME: ['fixture.path', 'Use one local name under artifacts/fixtures. Do not use paths, links or reserved device names.'],
+    PLAY_ACTION_NAME: ['play.command','Use play action --help for a file or play session --help for live controls. No input sent.'],
     PLAY_SESSION_INPUT: ['play.session','Use --test-environment yes and one JSON object per line. Try {"op":"look"}. Round and delivery require --task. See play session --help.'],
     PLAY_OBSERVATION: ['play.look','Check the document or narrow the selector. Prior references are invalid.'],
     PLAY_TASK_BINDING: ['play.target','Check the original Chrome binding or Android --target, --target-id and test build. Incomplete identity cannot prove a current match. Bind a new segment explicitly.'],
@@ -238,6 +239,8 @@ export function errorMessage(value: unknown) {
       'pc.validate',
       'Review explicit absolute inputs, owned host file and command help. Private input omitted.',
     ],
+    PC_VIEWPORT_INVALID: ['pc.viewport','Use --viewport 390x844 (CSS width x height, 240..2560) on a new host without --resume-from. Use a separate host without --viewport for viewport or contact-sheet audits.'],
+    PC_VIEWPORT_UNCONFIRMED: ['pc.viewport','The requested initial viewport or exact navigation was not confirmed. Check the owned startup record. Do not assume the page was unused.'],
     PC_RESOURCES_INVALID: [
       'pc.resources',
       'Select reviewed HTML and a bounded explicit resource manifest; see docs/PC_RUNTIME.md.',

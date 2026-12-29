@@ -3,7 +3,7 @@ declare namespace pcHTTP {
  interface Inventory {urlPath:string;sha256:string;bytes:number}
  interface Bundle {files:Map<string,Resource>;inventory:Inventory[];digest:string}
  interface StartupProgress {readonly connections:number;readonly requests:number;readonly mainGetRequests:number;readonly mainResponsesFinished:number;readonly mainResponsesClosedEarly:number;readonly truncated:boolean}
- interface Hosted {url:string;close():Promise<void>;startupProgress():StartupProgress}
+ interface Hosted {url:string;setupUrl?:string;close():Promise<void>;startupProgress():StartupProgress}
 }
 'use strict';
 const fs:typeof import('node:fs') = require('node:fs');
@@ -63,14 +63,22 @@ function load(html:string, manifest?:string):pcHTTP.Bundle {
   const inventory=[...files].map(([urlPath,f])=>({urlPath,sha256:f.sha256,bytes:f.bytes.length}));
   return {files,inventory,digest:createHash('sha256').update(JSON.stringify(inventory)).digest('hex')};
 }
-async function serve(bundle:pcHTTP.Bundle,port:number):Promise<pcHTTP.Hosted> {
-  if (!Number.isSafeInteger(port) || port < 1024 || port > 65535) throw error();
-  const authority='127.0.0.1:'+port;
+async function serve(bundle:pcHTTP.Bundle,port:number|'auto',prepareViewport=false):Promise<pcHTTP.Hosted> {
+  if (port!=='auto' && (!Number.isSafeInteger(port) || port < 1024 || port > 65535)) throw error();
+  let authority:string;
+  const setup=prepareViewport?'/ge-start-'+require('node:crypto').randomUUID()+'.html':null;
+  if(setup && bundle.files.has(setup))throw error();
   const progress={connections:0,requests:0,mainGetRequests:0,mainResponsesFinished:0,mainResponsesClosedEarly:0,truncated:false};
   const increment=(key:Exclude<keyof typeof progress,'truncated'>)=>{if(progress[key]<65535)progress[key]++;else progress.truncated=true};
   const server=http.createServer((req,res)=>{
     if (req.headers.host !== authority || !['GET','HEAD'].includes(req.method as string)) { res.writeHead(403); return res.end(); }
     let url; try { url=new URL(req.url!,'http://'+authority); } catch { res.writeHead(400); return res.end(); }
+    if(setup && req.url===setup){
+      // No project code runs on this empty, same-origin launch page.
+      res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
+        'Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'"});
+      return res.end('<!doctype html><title>GE</title>');
+    }
     let key;try{key=url.pathname==='/'?'/index.html':resourcePath(url.pathname)}catch{res.writeHead(404);return res.end()}
     const file=bundle.files.get(key);
     if (!file || url.origin!=='http://'+authority) { res.writeHead(404); return res.end(); }
@@ -90,8 +98,12 @@ async function serve(bundle:pcHTTP.Bundle,port:number):Promise<pcHTTP.Hosted> {
     res.once('close',()=>{if(!res.writableFinished)increment('mainResponsesClosedEarly')});
   });
   server.requestTimeout=10000; server.headersTimeout=10000;
-  await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',resolve);});
-  return {url:'http://'+authority+'/index.html',startupProgress:()=>Object.freeze({...progress}),async close(){server.closeAllConnections();await new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()));}};
+  await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(port==='auto'?0:port,'127.0.0.1',resolve);});
+  const address=server.address();
+  if(!address||typeof address==='string'||address.port<1024){server.close();throw error()}
+  authority='127.0.0.1:'+address.port;
+  return {url:'http://'+authority+'/index.html',...(setup?{setupUrl:'http://'+authority+setup}:{}),
+    startupProgress:()=>Object.freeze({...progress}),async close(){server.closeAllConnections();await new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()));}};
 }
 const pcHTTP={load,serve};
 export = pcHTTP;

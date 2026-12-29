@@ -18,7 +18,8 @@ export const usage = {
   install: `install --out NEW_SKILL_DIRECTORY_NAMED_dol-dev-tools-paisley-park
   Check with node .agents/skills/dol-dev-tools-paisley-park/scripts/resolve.cjs --diagnose --skill ABS_SKILL_DIR`,
   host: `host start --file ABS_HTML --chrome ABS_CHROME --port PORT --mode visible|headless --out NEW_DIR
-    [--resources ABS_MANIFEST] [--resume-from ABS_OLD_HOST_JSON] [--allow-resource-update yes]
+    [--resources ABS_MANIFEST] [--viewport WIDTHxHEIGHT] [--resume-from ABS_OLD_HOST_JSON] [--allow-resource-update yes]
+    Fresh hosts accept --port auto and optional initial --viewport 390x844 (CSS pixels, desktop emulation). Each start owns a new profile.
     Keep running. Ctrl+C stops the owned browser and server. Profile retained.
   host test-app --target android:SERIAL/PACKAGE --user USER_ID --apk DEDICATED_APK --dedicated-test-app yes --out NEW_JSON
     Offline declaration for a reviewed single test APK. Use GE_TEST_APP or --test-app for Android input.
@@ -128,6 +129,7 @@ export const usage = {
 export function capabilities() {
   return {
     schemaVersion: 1, version, scope: 'cli-only', commands: Object.keys(usage),
+    host: { start:'--file ABS_HTML --chrome ABS_CHROME --port auto --mode headless --out NEW_DIR [--viewport 390x844]', binding:'hostFile' },
     project: {
       pack: '--file ge.json --out NEW_DIR [--previous OLD_DIR] (checks in source only)',
       verify: '--from DIR [--previous OLD_DIR] [--host HOST_JSON]',

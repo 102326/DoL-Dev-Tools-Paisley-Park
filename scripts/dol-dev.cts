@@ -34,6 +34,7 @@ async function main(args: string[] = process.argv.slice(2)) {
     ['host', 'play', 'star', 'evidence'].includes(command) && args.length && !args[0].startsWith('-')
       ? args.shift()
       : undefined;
+  if (command === 'play' && sub === 'act') throw invalid('PLAY_ACTION_NAME');
   if (command === 'play' && sub === 'fixture' && args.length === 2 &&
       (args[0] === 'save' || args[0] === 'load') && args[1] === '--help') {
     console.log(fixtureHelp(args[0]) + '\n' + targetHelp);

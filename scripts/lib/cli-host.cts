@@ -27,6 +27,7 @@ export async function run(command: string, sub: string | undefined, args: string
       '--file',
       '--chrome',
       '--port',
+      '--viewport',
       '--mode',
       '--out',
       '--resources',
@@ -52,6 +53,7 @@ export async function run(command: string, sub: string | undefined, args: string
           hostFile: instance.hostFile,
           processId: instance.record.target.processId,
           mode: instance.record.mode,
+          viewport: instance.record.viewport,
           profileRetained: true,
         })
       );

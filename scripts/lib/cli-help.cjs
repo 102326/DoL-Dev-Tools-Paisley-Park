@@ -1,4 +1,4 @@
-// Generated from cli-help.cts by TypeScript 6.0.2; source-lf-sha256=1708c24282b8e941e7e78c89acd90eec4389552de8ef79463b86db6bfe2b4ebf
+// Generated from cli-help.cts by TypeScript 6.0.2; source-lf-sha256=1c40ad1834ada917d708ae0b27a23cad8ec3b8864e7e27d5060e5dae2c865012
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.summary = exports.targetHelp = exports.usage = void 0;
@@ -26,7 +26,8 @@ exports.usage = {
     install: `install --out NEW_SKILL_DIRECTORY_NAMED_dol-dev-tools-paisley-park
   Check with node .agents/skills/dol-dev-tools-paisley-park/scripts/resolve.cjs --diagnose --skill ABS_SKILL_DIR`,
     host: `host start --file ABS_HTML --chrome ABS_CHROME --port PORT --mode visible|headless --out NEW_DIR
-    [--resources ABS_MANIFEST] [--resume-from ABS_OLD_HOST_JSON] [--allow-resource-update yes]
+    [--resources ABS_MANIFEST] [--viewport WIDTHxHEIGHT] [--resume-from ABS_OLD_HOST_JSON] [--allow-resource-update yes]
+    Fresh hosts accept --port auto and optional initial --viewport 390x844 (CSS pixels, desktop emulation). Each start owns a new profile.
     Keep running. Ctrl+C stops the owned browser and server. Profile retained.
   host test-app --target android:SERIAL/PACKAGE --user USER_ID --apk DEDICATED_APK --dedicated-test-app yes --out NEW_JSON
     Offline declaration for a reviewed single test APK. Use GE_TEST_APP or --test-app for Android input.
@@ -135,6 +136,7 @@ exports.usage = {
 function capabilities() {
     return {
         schemaVersion: 1, version, scope: 'cli-only', commands: Object.keys(exports.usage),
+        host: { start: '--file ABS_HTML --chrome ABS_CHROME --port auto --mode headless --out NEW_DIR [--viewport 390x844]', binding: 'hostFile' },
         project: {
             pack: '--file ge.json --out NEW_DIR [--previous OLD_DIR] (checks in source only)',
             verify: '--from DIR [--previous OLD_DIR] [--host HOST_JSON]',

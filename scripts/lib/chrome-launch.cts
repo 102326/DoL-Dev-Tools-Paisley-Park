@@ -2,7 +2,7 @@ import type {ChildProcess} from 'node:child_process';
 import type pcSession from './pc-session.cjs';
 import type targetTypes from './runtime-target.cjs';
 declare namespace launcher {
- interface Options {out:string;executable:string;url:string;mode:'visible'|'headless';resourceDigest:string;resume?:pcSession.OwnedRecord;allowResourceUpdate?:boolean}
+ interface Options {out:string;executable:string;url:string;mode:'visible'|'headless';resourceDigest:string;resume?:pcSession.OwnedRecord;allowResourceUpdate?:boolean;viewport?:{width:number;height:number;setupUrl:string}}
  interface Started {record:pcSession.OwnedRecord;hostFile:string;browser:ChildProcess;isClosed():boolean;stop():Promise<void>}
 }
 'use strict';
@@ -38,9 +38,39 @@ function isolated(profile:string, id:unknown):string {
  } catch { /* Return one stable error without leaking the profile path. */ }
  throw fail('PC_TEST_PROFILE_REQUIRED');
 }
+// Set metrics before the first project script. Only the empty start page can
+// navigate, once, to the exact host URL. Never re-use an existing profile here.
+async function enterProject(owner:InstanceType<typeof ChromeHost>,url:string,viewport:NonNullable<launcher.Options['viewport']>){
+ const {width,height,setupUrl}=viewport;
+ if(owner.binding?.url!==setupUrl || !owner.client)throw fail('PC_VIEWPORT_UNCONFIRMED');
+ await owner.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+ await measure(owner,viewport);
+ const nav=await owner.client.send('Page.navigate',{url,frameId:owner.binding.frameId}) as
+   {frameId?:string;loaderId?:string;errorText?:string;isDownload?:boolean};
+ if(!nav.loaderId||nav.frameId!==owner.binding.frameId||nav.errorText||nav.isDownload)throw fail('PC_VIEWPORT_UNCONFIRMED');
+ const until=Date.now()+10000;
+ do{
+   const seen=await owner.client.send('Page.getFrameTree') as {frameTree?:{frame?:{id?:string;loaderId?:string;url?:string}}};
+   const frame=seen.frameTree?.frame;
+   if(frame?.id!==nav.frameId)break;
+   if(frame.loaderId===nav.loaderId && frame.url===url)return nav;
+   if(frame.loaderId!==owner.binding.loaderId)break;
+   await pause(30);
+ }while(Date.now()<until);
+ throw fail('PC_VIEWPORT_UNCONFIRMED');
+}
+async function measure(host:InstanceType<typeof ChromeHost>,viewport:{width:number;height:number}){
+ const size=await host.evaluate('[innerWidth,innerHeight,devicePixelRatio]');
+ if(!Array.isArray(size)||size[0]!==viewport.width||size[1]!==viewport.height||size[2]!==1)
+   throw fail('PC_VIEWPORT_UNCONFIRMED');
+}
 async function launch(options:launcher.Options){
  if(!options.out||!path.isAbsolute(options.executable||'')||!fs.statSync(options.executable).isFile()||!['visible','headless'].includes(options.mode))throw fail('PC_LAUNCH_INVALID');
  const url=new URL(options.url);if(url.protocol!=='http:'||url.hostname!=='127.0.0.1'||!url.port||url.username||url.password||url.hash)throw fail('PC_LAUNCH_INVALID');
+ const initial=options.viewport?.setupUrl??url.href;
+ if(options.viewport&&(options.resume||!initial.startsWith(url.origin+'/')||new URL(initial).origin!==url.origin||
+   !/^\/ge-start-[a-f0-9-]{36}\.html$/.test(initial.slice(url.origin.length))||
+   [options.viewport.width,options.viewport.height].some(v=>!Number.isInteger(v)||v<240||v>2560)))throw fail('PC_VIEWPORT_INVALID');
  const output=path.resolve(options.out);fs.mkdirSync(output,{mode:0o700});
  let profile=path.join(output,'browser-profile');
  if(options.resume){
@@ -56,12 +86,13 @@ async function launch(options:launcher.Options){
  const active=path.join(profile,'DevToolsActivePort');
  const previous=options.resume?portStamp(active):undefined;
  const logs:number[]=[];let browser:ChildProcess|undefined,host:InstanceType<typeof ChromeHost>|undefined,closed=false;
+ let metrics:InstanceType<typeof ChromeHost>|undefined;
  function closeLogs(){const errors:unknown[]=[];for(const fd of logs.splice(0))try{fs.closeSync(fd)}catch(error){errors.push(error)}return errors}
  async function stop(){if(!browser||closed)return;let timer:ReturnType<typeof setTimeout>|undefined;const end=new Promise(resolve=>browser!.once('close',resolve));try{browser.kill();await Promise.race([end,new Promise(resolve=>{timer=setTimeout(resolve,5000)})]);if(!closed)throw fail('PC_STOP_UNCONFIRMED')}finally{clearTimeout(timer)}}
  let launchFailed=false,failure:unknown,started:launcher.Started|undefined;
  try{
   for(const name of ['chrome-stdout.log','chrome-stderr.log'])logs.push(fs.openSync(path.join(output,name),'wx',0o600));
-  browser=spawn(options.executable,[...(options.mode==='headless'?['--headless=new']:[]),'--enable-automation','--no-first-run','--no-default-browser-check','--disable-extensions','--disable-background-networking','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--user-data-dir='+profile,url.href],{windowsHide:options.mode==='headless',stdio:['ignore',logs[0],logs[1]]});
+  browser=spawn(options.executable,[...(options.mode==='headless'?['--headless=new']:[]),'--enable-automation','--no-first-run','--no-default-browser-check','--disable-extensions','--disable-background-networking','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--user-data-dir='+profile,initial],{windowsHide:options.mode==='headless',stdio:['ignore',logs[0],logs[1]]});
   let failed=false;browser.on('error',()=>{failed=true});browser.once('close',()=>{closed=true});
   fs.writeFileSync(path.join(output,'launch.json'),JSON.stringify({processId:browser.pid,profilePath:profile,executable:options.executable,resourceDigest:options.resourceDigest,scope:'Owned launch; preserve on unconfirmed termination'}),{flag:'wx',mode:0o600});
   const logErrors=closeLogs();if(logErrors.length)throw pcCleanup(logErrors);
@@ -80,21 +111,35 @@ async function launch(options:launcher.Options){
   while(Date.now()<deadline&&!closed){
    // Only retry a read-only readiness timeout, within the original launch deadline.
    // No page action, alternate endpoint or existing Session is resumed here.
-   try{pages=(await targets(endpoint,Math.max(1,Math.min(3000,deadline-Date.now()))) as Record<string,unknown>[]).filter(p=>p.type==='page'&&p.url===url.href)}
+   try{pages=(await targets(endpoint,Math.max(1,Math.min(3000,deadline-Date.now()))) as Record<string,unknown>[]).filter(p=>p.type==='page'&&p.url===initial)}
    catch(error){const e=error as {code?:unknown;cdpStage?:unknown}|null|undefined;if(e?.code!=='CDP_DISCOVERY_TIMEOUT'&&!(e?.code==='ETIMEDOUT'&&e.cdpStage==='cdp.discovery')||Date.now()>=deadline)throw error}
    if(pages.length===1)break;
    await pause(50);
   }
   if(pages.length!==1||closed)throw fail('PC_TARGET_UNAVAILABLE');
   const target:targetTypes.Chrome={host:'chrome',profileId:createHash('sha256').update(profile).digest('hex'),browserId:socket!.slice('/devtools/browser/'.length),processId:browser.pid!,endpoint,targetId:pages[0].id as string,origin:url.origin,profilePath:profile};
+  let nav:Awaited<ReturnType<typeof enterProject>>|undefined;
+  if(options.viewport){
+   // This client owns only the metrics override, for the life of this tab.
+   metrics=await new ChromeHost(target,{allowMetrics:true,onDocumentEvent:()=>{}}).open();
+   browser.once('close',()=>metrics?.close());
+   nav=await enterProject(metrics,url.href,options.viewport);
+  }
   host=await new ChromeHost(target).open();
+  if(options.viewport){
+    if(!nav||host.binding?.loaderId!==nav.loaderId||host.binding?.frameId!==nav.frameId||
+       host.binding?.url!==url.href||!metrics?.client?.isOpen())throw fail('PC_VIEWPORT_UNCONFIRMED');
+    await measure(host,options.viewport);
+  }
   const record:pcSession.OwnedRecord={format:'paisley-owned-chrome',version:1,isolationId,executable:options.executable,profilePath:profile,mode:options.mode,createdAt:new Date().toISOString(),browserVersion:await host.verifyBrowser(),resourceDigest:options.resourceDigest,...(options.resume&&options.resume.resourceDigest!==options.resourceDigest?{previousResourceDigest:options.resume.resourceDigest,resourceUpdateReviewed:true}:{}),target:{...target,document:host.binding!}};
+  if(options.viewport)record.viewport={width:options.viewport.width,height:options.viewport.height,deviceScaleFactor:1,mobile:false};
   if(closed||failed)throw fail('PC_LAUNCH_FAILED');
   const hostFile=path.join(output,'host.json');fs.writeFileSync(hostFile,JSON.stringify(record,null,2),{flag:'wx',mode:0o600});
   started={record,hostFile,browser,isClosed:()=>closed,stop};
  }catch(error){launchFailed=true;failure=error}
  const cleanup=closeLogs();try{host?.close()}catch(error){cleanup.push(error)}
  if(launchFailed||cleanup.length){
+  try{metrics?.close()}catch(error){cleanup.push(error)}
   try{await stop()}catch(error){cleanup.push(error)}
   if(cleanup.length)throw pcCleanup([...(launchFailed?[failure]:[]),...cleanup]);
   throw failure;

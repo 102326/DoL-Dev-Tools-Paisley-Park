@@ -38,6 +38,8 @@ async function use<T>(raw:pages.Options,run:(page:pages.Page)=>Promise<T>,settin
   if((writes||settings.expectedBuild)&&!chrome&&!options.targetId)throw invalid();
   const ctx=execution.create(options,{},settings);
   try{
+    if(chrome&&settings.allowMetrics&&ctx.options.chromeRecord && 'viewport' in ctx.options.chromeRecord)
+      throw Object.assign(Error('Fixed host viewport'),{code:'PC_VIEWPORT_INVALID'});
     if ((writes || settings.expectedBuild) && !chrome) {
       const app = testApp.declaration(options);
       const digest = testApp.identity(app);

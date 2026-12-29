@@ -15,6 +15,12 @@ test('focused help recognizes shared syntax and leaves project help with its own
     if(cmd==='play journey'||cmd==='evidence')assert.match(r.stdout,/TARGET = chrome:HOST_JSON/);
   }
   assert.equal(run(['unknown-command','--help']).status,1);
+  for (const flags of [['--help'],['--file','PRIVATE.json']]) {
+    const reply=run(['play','act',...flags]);
+    assert.equal(reply.status,1);
+    assert.match(reply.stderr,/PLAY_ACTION_NAME.*play action --help.*play session --help/);
+    assert.doesNotMatch(reply.stderr,/PRIVATE/);
+  }
   for (const retired of ['start','step','checkpoint','resume','status','propose','dispatch','request','cancel','reconcile'])
     assert.equal(run(['play',retired,'--help']).status,1);
   assert.doesNotMatch(run(['play','journey','--help']).stdout,/--probe/);
