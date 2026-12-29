@@ -1,4 +1,4 @@
-// Generated from cli-play.cts by TypeScript 6.0.2; source-lf-sha256=32a83c31d83f87a994a09a83338ebd79b63014dd4b11ab7fe443ce03ad33404f
+// Generated from cli-play.cts by TypeScript 6.0.2; source-lf-sha256=e52bb2668d3b5a9e2ada41a2a273655d90df73446d0e6422e9db4b795a30f209
 "use strict";
 var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
     if (k2 === undefined) k2 = k;
@@ -43,6 +43,10 @@ const brief = __importStar(require("./play-summary.cjs"));
 const fs = require("node:fs");
 const path = require("node:path");
 async function run(sub, args) {
+    if (sub === 'history') {
+        const tasks = require('./play-task.cjs');
+        return tasks.print((0, cli_common_cjs_1.parse)(args, ['--task', '--segment', '--format', '--current', '--paths', ...cli_common_cjs_1.targetFlags]));
+    }
     if (sub === 'compare') {
         const replay = require('./play-compare.cjs');
         return replay.compare((0, cli_common_cjs_1.parse)(args, ['--before', '--after', '--out', '--format']));
@@ -155,6 +159,7 @@ async function run(sub, args) {
             '--out',
             '--plan',
             '--state-diff',
+            '--task', '--round', '--delivery',
             '--observe-ms',
             '--format',
             '--paths',
@@ -182,12 +187,19 @@ async function run(sub, args) {
         const text = options.format === 'text';
         if (options['observe-ms'] !== undefined && (options.host !== 'chrome' || sub !== 'action' || options.plan))
             throw (0, cli_common_cjs_1.invalid)();
-        if (options.host === 'chrome' && sub === 'action' && !options.plan) {
+        const tasks = require('./play-task.cjs');
+        if (options.task === undefined && (options.round !== undefined || options.delivery !== undefined) ||
+            options.task !== undefined && (options.out !== undefined || options.plan || !options.testEnvironment ||
+                options.probe !== undefined || options.scope !== undefined || options['observe-ms'] !== undefined))
+            throw (0, cli_common_cjs_1.invalid)('PLAY_TASK_OPTIONS');
+        if (options.task !== undefined && !options.host && !options.serial)
+            tasks.fromTask(options);
+        if (options.host === 'chrome' && sub === 'action' && !options.plan && options.task === undefined) {
             if (options.targetId || options.webviewSocket)
                 throw (0, cli_common_cjs_1.invalid)('INVALID_TARGET');
             // Resolve the reviewed action file from the caller's project, just like
             // Journey. The host still requires absolute, bounded inputs.
-            const report = await pc.capture({ ...options, file: path.resolve(options.file) }, true, text ? partial => console.error(brief.action(partial)) : undefined);
+            const report = await tasks.exclusive(options, () => pc.capture({ ...options, file: path.resolve(options.file) }, true, text ? partial => console.error(brief.action(partial)) : undefined));
             console.log(text ? brief.action(report) : JSON.stringify({
                 status: report.status,
                 input: report.input,
@@ -205,12 +217,31 @@ async function run(sub, args) {
         if (options.probe !== undefined || options.scope !== undefined)
             throw (0, cli_common_cjs_1.invalid)();
         const journey = require('./journey.cjs'), loaded = journey.read(options.file, sub === 'action');
-        const report = await journey.run({ ...options, observeWebSteps: true }, loaded);
+        const report = await tasks.exclusive(options, async () => {
+            if (options.task === undefined)
+                return journey.run({ ...options, observeWebSteps: true }, loaded);
+            const plan = journey.validate(loaded.plan);
+            if (options.host !== 'chrome' && plan.steps.some(s => s.type !== 'wait' && s.type !== 'checkpoint')) {
+                require('./test-app.cjs').declaration(options);
+            }
+            const taskLog = await tasks.begin(options, plan.steps.length);
+            try {
+                return await journey.run({ ...options, observeWebSteps: true, out: taskLog.out, taskLog }, loaded);
+            }
+            finally {
+                taskLog.close();
+            }
+        });
         if (report.targetError)
             throw (0, cli_common_cjs_1.invalid)(String(report.targetError));
         const step = report.steps[0];
         if (text)
-            console.log(brief.sequence(report));
+            console.log((report.segment ? '片段 ' + report.segment + ' · 起始步骤 ' + report.firstStep + '\n' : '') + brief.sequence(report));
+        else if (report.segment)
+            console.log(JSON.stringify({ status: report.status, segment: report.segment, firstStep: report.firstStep,
+                steps: report.steps.length, completed: report.steps.filter(s => s.status === 'completed').length,
+                last: report.steps.at(-1)?.dispatch, page: report.steps.at(-1)?.page, diagnostic: report.steps.at(-1)?.diagnostic,
+                automaticReplay: false, businessResult: 'not-inferred' }));
         else if (sub === 'action' && step?.diff) {
             console.log(JSON.stringify({ status: report.status, diff: step.diff, stateDiff: step.stateDiff,
                 businessOutcome: 'not-inferred', automaticReplay: false }));

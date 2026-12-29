@@ -14,7 +14,7 @@ declare namespace pcSession {
   laterConsoleErrors?:number;
   laterExceptions?:number;
  }
- interface CaptureReport {observation?:Observation;schemaVersion:number;toolVersion:string;incidentId:string;capturedAt:string;status:'not-dispatched'|'dispatching-unknown'|'dispatch-acknowledged'|'observed'|'failed';identity:unknown;action:unknown;input?:'cdp-mouse'|'dom-activation';businessOutcome:'not-inferred';automaticReplay:false;remoteCancellationGuaranteed:false;probeSha256?:string;artifacts:{file:string;sha256:string}[];diff?:DiffSummary;stateDiff?:ReturnType<typeof state.summary>;privacy:string;failure?:{code:string;cause:string;reason?:string}}
+ interface CaptureReport {pointer?:import('./action.cjs').PointerProgress;page?:'click';observation?:Observation;schemaVersion:number;toolVersion:string;incidentId:string;capturedAt:string;status:'not-dispatched'|'dispatching-unknown'|'dispatch-acknowledged'|'observed'|'failed';identity:unknown;action:unknown;input?:'cdp-mouse'|'dom-activation';businessOutcome:'not-inferred';automaticReplay:false;remoteCancellationGuaranteed:false;probeSha256?:string;artifacts:{file:string;sha256:string}[];diff?:DiffSummary;stateDiff?:ReturnType<typeof state.summary>;privacy:string;failure?:{code:string;cause:string;reason?:string}}
 }
 'use strict';
 const fs:typeof import('node:fs')=require('node:fs'),path:typeof import('node:path')=require('node:path'),{createHash,randomUUID}:typeof import('node:crypto')=require('node:crypto');
@@ -67,7 +67,7 @@ async function start(options:pcSession.Options,prepared?:ReturnType<typeof impor
   try{await server.close()}catch(cleanup){throw pcCleanup([...(failed?[failure]:[]),cleanup])}if(failed)throw failure}};
 }
 async function capture(options:pcSession.Options,act=false,onFailure?:(report:pcSession.CaptureReport)=>void){
- const r=record(options['host-file']);
+ const r=(options.chromeRecord?(require('./host-options.cjs') as typeof import('./host-options.cjs')).chrome(options) as pcSession.OwnedRecord:record(options['host-file']));
  const delay=options['observe-ms'];
  if(delay!==undefined&&(!act||typeof delay!=='string'||!/^[1-9][0-9]{0,3}$/.test(delay)||Number(delay)>maxActionObserveMs))throw invalid();
  const scope=options.scope||'body';if(typeof scope!=='string'||!scope.trim()||scope.length>256||!options.out)throw invalid();
@@ -98,7 +98,13 @@ async function capture(options:pcSession.Options,act=false,onFailure?:(report:pc
    // Durable intent precedes dispatch. Process death here keeps uncertainty, never an instruction to retry.
    await (require('./action.cjs') as typeof import('./action.cjs')).executeWeb({
      assertForeground:()=>host!.assertBound(),ensureWebview:async()=>host,client:host,
-     markSideEffect(){report.status='dispatching-unknown';checkpoint()}
+     markSideEffect(){report.status='dispatching-unknown';checkpoint()},
+     onPointer(phase){
+       report.pointer=phase;
+       if(phase==='released'||phase==='clicked')report.status='dispatch-acknowledged';
+       if(phase==='clicked')report.page='click';
+       checkpoint();
+     }
    },action);
    report.status='dispatch-acknowledged';
    if(delay!==undefined)report.observation={requestedMs:Number(delay),status:'pending'};

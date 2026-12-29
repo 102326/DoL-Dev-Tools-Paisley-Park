@@ -93,10 +93,17 @@ const reasons = {
   mismatch: 'FIXTURE_MISMATCH',
 } as const;
 
-async function native(page: pages.Page, request: Request) {
+async function native(page: Pick<pages.Page,'evaluate'>, request: Request) {
   const result = await page.evaluate('(' + probe.fixture.toString() + ')(' + JSON.stringify(request) + ')') as Result;
   if (result.status === 'ready' || result.status === 'saved' || result.status === 'loaded') return result;
   throw fail(Object.hasOwn(reasons, result.status) ? reasons[result.status] : 'FIXTURE_UNCONFIRMED');
+}
+
+async function assertRun(client:Pick<pages.Page,'evaluate'>, documentHash:string, start:ReturnType<typeof replay.start>){
+  if(start.state.documentHash!==documentHash)throw fail('PLAY_RUN_CHANGED');
+  const point=await native(client,{mode:'inspect'});
+  if(point.status!=='ready'||!equal(point.scene.game,start.scene.game)||point.loadTime!==start.loadTime)
+    throw fail('PLAY_RUN_CHANGED');
 }
 
 function checkTarget(options: Options, op: 'save' | 'load') {
@@ -125,6 +132,10 @@ async function run(args: string[]) {
     op === 'save' ? '--paths' : '--out']);
   checkTarget(options, op);
   const dir = destination(options.name, op === 'save');
+  const task = require('./play-task.cjs') as typeof import('./play-task.cjs');
+  return task.exclusive(options,()=>execute(options,op,dir));
+}
+async function execute(options:Options,op:'save'|'load',dir:string){
   const archive = op === 'load' ? read(dir) : undefined;
   const requested = state.paths(options.paths);
   const out = options.out === undefined ? undefined : local.fresh(options.out);
@@ -200,6 +211,10 @@ async function observe(options: Options) {
       (options.format !== undefined && options.format !== 'json') ||
       (options.screenshot !== undefined && options.screenshot !== 'yes')) throw invalid();
   if (options.host !== 'chrome' && !options['target-id']) throw invalid('INVALID_TARGET');
+  const task=require('./play-task.cjs') as typeof import('./play-task.cjs');
+  return task.exclusive(options,()=>endpoint(options));
+}
+async function endpoint(options:Options) {
   const dir = replay.directory(options.run);
   const start = replay.start(dir);
   local.fresh(path.join(dir, 'end.json'));
@@ -224,5 +239,5 @@ async function observe(options: Options) {
   if (!summary.complete) process.exitCode = 2;
 }
 
-const fixture = { run, observe };
+const fixture = { run, observe, assertRun };
 export = fixture;

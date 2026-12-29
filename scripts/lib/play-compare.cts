@@ -302,5 +302,5 @@ function compare(options: Options) {
   if ([x, y].some(r => !r.report.delta.complete || r.report.steps.incomplete)) process.exitCode = 2;
 }
 
-const replay = { directory, record, start, compare };
+const replay = { directory, record, start, point, compare };
 export = replay;

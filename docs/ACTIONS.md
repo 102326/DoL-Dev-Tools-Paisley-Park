@@ -28,6 +28,8 @@ node scripts/dol-dev.cjs play action --file reviewed-action.json --target androi
 
 `--plan` 只验证静态完整计划并保存脱敏摘要，不连接设备或执行动作。未来步骤的控件可能尚未出现，selector 的实际匹配/可用性在执行时重新检查；plan 不宣称所有 selector 已在现场唯一匹配。
 
+使用 [`--task`](GAMEPLAY.md#接手时先看什么) 自动编号多个片段，普通短任务继续用 `--out`。GE 的 Action、Journey 和 Fixture 在本机同一用户与临时目录内按 Chrome Profile 或 Android 设备串行执行。其他工具、人工操作和不同机器不共享这个限制。检查到另一写入者时不排队重试。
+
 ## 固定动作
 
 Action 文件是单个对象，例如 `{"type":"web-focus","selector":"#your-test-control"}`。Journey 包装见 [journey.example.json](journey.example.json)。不接受任意 JS、shell、循环、分支或业务 DSL。
@@ -74,7 +76,7 @@ Checkpoint 显式选择 screenshot/dom/css/environment/console/network/performan
 
 ## 输出与清理
 
-Manifest 使用 schema 1、incidentId、planSha256、工具版本、时间、步骤/制品 SHA 和 cleanup。静态 plan 状态 planned；执行 complete/partial/failed。Checkpoint 不覆盖旧文件，失败仍保留成功部分。输入内容与原始异常省略，selector 保存 SHA；原始计划本身可能有私密输入，不自动分享。
+Manifest 使用 schema 1、incidentId、planSha256、工具版本、时间、步骤/制品 SHA 和 cleanup。静态计划用 planned。执行期间记录 in-progress，结束时记录 complete、partial 或 failed。进程中断留下的 in-progress 不能作为已确认失败。Checkpoint 不覆盖旧文件，失败仍保留成功部分。输入内容与原始异常省略，selector 保存 SHA；原始计划本身可能有私密输入，不自动分享。
 
 旋转恢复使用独立短预算，原始不存在的设置恢复为删除键；当前值已经等于原值则不再写入。发现外部改变时不覆盖，记录清理失败/冲突。只移除自己已知的 ADB forward；若创建后超时丢失端口，记录 ownership unknown，不猜测删除其他人的转发。
 

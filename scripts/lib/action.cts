@@ -2,6 +2,7 @@ import type collectors from './collectors.cjs';
 import type cdp from './cdp.cjs';
 import type execution from './execution-context.cjs';
 declare namespace actionAPI {
+ type PointerProgress='hovered'|'pressing'|'pressed'|'releasing'|'released'|'clicked';
  type Degrees=0|90|180|270;
  type Web=({type:'web-click'|'web-activate'|'web-focus';selector:string;value?:never}|{type:'web-input';selector:string;value:string});
  type Native={type:'tap';x:number;y:number}|{type:'input';value:string}|{type:'rotate';degrees:Degrees}|{type:'back'|'home'|'launch'|'restart'|'wake'|'lock'|'unlock'};
@@ -10,7 +11,7 @@ declare namespace actionAPI {
  type Kind=Action['type'];
  interface Summary {type:Kind;selectorHash?:string;inputLength?:number;x?:number;y?:number;degrees?:Degrees}
  interface Options extends execution.Options {testBuild?:ReturnType<typeof import('./test-app.cjs').declaration>}
- interface Context {options?:Options;adb?:collectors.Adb;cleanupAdb?:(...args:string[])=>Promise<Buffer>;ensureWebview?:()=>Promise<Pick<cdp.Client,'send'|'evaluate'>|undefined>;client?:Pick<cdp.Client,'send'|'evaluate'>;assertForeground?:()=>Promise<void>;markSideEffect?:()=>void;cleanup?:(()=>unknown)[];}
+ interface Context {options?:Options;adb?:collectors.Adb;cleanupAdb?:(...args:string[])=>Promise<Buffer>;ensureWebview?:()=>Promise<Pick<cdp.Client,'send'|'evaluate'>|undefined>;client?:Pick<cdp.Client,'send'|'evaluate'>;assertForeground?:()=>Promise<void>;markSideEffect?:()=>void;onPointer?:(phase:PointerProgress)=>void;cleanup?:(()=>unknown)[];}
  interface Completed extends Summary {status:'completed';[key:string]:unknown}
  interface Failure extends Error {code?:string|number;killed?:true;cdpStage?:string;cdpMethod?:string;actionReason?:string}
 }
@@ -90,7 +91,7 @@ function webExpression(action:actionAPI.Action) {
 
 // The public pointer path never falls back to DOM activation. The held receiver
 // survives the hover check, while the host continues to check the document.
-async function pointerClick(client:Pick<cdp.Client,'send'>, selector:string, mark:()=>void, foreground:()=>Promise<void>) {
+async function pointerClick(client:Pick<cdp.Client,'send'>, selector:string, mark:()=>void, foreground:()=>Promise<void>, progress?:actionAPI.Context['onPointer']) {
   const prepare = require('./browser/pointer.cjs') as typeof import('./browser/pointer.cjs');
   type Reply={exceptionDetails?:unknown;result?:{objectId?:string;value?:unknown}};
   function reject(reason: unknown): never {
@@ -118,15 +119,21 @@ async function pointerClick(client:Pick<cdp.Client,'send'>, selector:string, mar
     // Hover may itself trigger page code, so journal before the first input.
     mark();
     await client.send('Input.dispatchMouseEvent',{type:'mouseMoved',x,y});
+    progress?.('hovered');
     const ready=await call('arm()');
     if(ready!==true)reject(ready);
     armed=true;
     await foreground();
+    progress?.('pressing');
     await client.send('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',buttons:1,clickCount:1});
+    progress?.('pressed');
+    progress?.('releasing');
     await client.send('Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',buttons:0,clickCount:1});
+    progress?.('released');
     const observed=await call('finish()');
     armed=false;
     if(observed!==true)reject('pointer-unconfirmed');
+    progress?.('clicked');
   } finally {
     try {if(armed)await call('finish()')}
     finally {await client.send('Runtime.releaseObject',{objectId})}
@@ -143,7 +150,7 @@ async function executeWeb(ctx:actionAPI.Context, raw:unknown, assertForeground =
     if (!client || typeof client.evaluate !== 'function') throw new Error('WebView unavailable');
     await assertForeground();
     if(action.type==='web-click'){
-      try {await pointerClick(client,action.selector,()=>ctx.markSideEffect?.(),assertForeground)}
+      try {await pointerClick(client,action.selector,()=>ctx.markSideEffect?.(),assertForeground,ctx.onPointer)}
       catch(e){
         if((e as actionAPI.Failure)?.code==='WEB_ACTION_REJECTED')throw e;
         throw sanitized(e,'Pointer input failed');

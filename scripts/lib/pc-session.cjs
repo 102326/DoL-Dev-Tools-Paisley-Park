@@ -1,4 +1,4 @@
-// Generated from pc-session.cts by TypeScript 6.0.2; source-lf-sha256=a55903b3dd28c812002c8a28145959282dd5f0ffe0aafe6cd812d7e924afda29
+// Generated from pc-session.cts by TypeScript 6.0.2; source-lf-sha256=a8e9fc39eedb8f00d54505c2c6ba07951f9bf79bcd254ea2ce61d0a24cd9faf5
 "use strict";
 const cli_common_cjs_1 = require("./cli-common.cjs");
 const stepDiff = require("./step-diff.cjs");
@@ -114,7 +114,7 @@ async function start(options, prepared) {
         } };
 }
 async function capture(options, act = false, onFailure) {
-    const r = record(options['host-file']);
+    const r = (options.chromeRecord ? require('./host-options.cjs').chrome(options) : record(options['host-file']));
     const delay = options['observe-ms'];
     if (delay !== undefined && (!act || typeof delay !== 'string' || !/^[1-9][0-9]{0,3}$/.test(delay) || Number(delay) > cli_common_cjs_1.maxActionObserveMs))
         throw invalid();
@@ -161,7 +161,15 @@ async function capture(options, act = false, onFailure) {
             // Durable intent precedes dispatch. Process death here keeps uncertainty, never an instruction to retry.
             await require('./action.cjs').executeWeb({
                 assertForeground: () => host.assertBound(), ensureWebview: async () => host, client: host,
-                markSideEffect() { report.status = 'dispatching-unknown'; checkpoint(); }
+                markSideEffect() { report.status = 'dispatching-unknown'; checkpoint(); },
+                onPointer(phase) {
+                    report.pointer = phase;
+                    if (phase === 'released' || phase === 'clicked')
+                        report.status = 'dispatch-acknowledged';
+                    if (phase === 'clicked')
+                        report.page = 'click';
+                    checkpoint();
+                }
             }, action);
             report.status = 'dispatch-acknowledged';
             if (delay !== undefined)

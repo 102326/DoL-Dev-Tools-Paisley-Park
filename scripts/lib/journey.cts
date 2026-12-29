@@ -14,13 +14,15 @@ declare namespace journeyAPI {
  type Step=Wait|Checkpoint|actionTypes.Action;
  interface Plan {schemaVersion:1;name?:unknown;scope?:string;timeoutMs:number;steps:Step[]}
  interface Loaded {plan:unknown;sha256:string}
- interface Options extends actionTypes.Options {stateSelection?:state.Selection;out?:string;plan?:boolean;testEnvironment?:boolean;observeWebSteps?:boolean}
+ interface Options extends actionTypes.Options {taskLog?:import('./play-task.cjs').Task;stateSelection?:state.Selection;out?:string;plan?:boolean;testEnvironment?:boolean;observeWebSteps?:boolean}
  interface Artifact {filename:string;sha256:string;[key:string]:unknown}
  interface Entry {
    diff?: Awaited<ReturnType<typeof stepDiff.after>>['summary'];
    stateDiff?: ReturnType<typeof state.summary>;
-   index?:number;type:string;status:'failed'|'completed'|'planned';captureStart?:string;captureEnd?:string;durationMs?:number;artifacts?:Artifact[];outcome?:string;reason?:string;errorContent?:string;diagnostic?:ReturnType<typeof diagnostics.describe>;[key:string]:unknown}
- interface Report {schemaVersion:number;incidentId:string;toolVersion:unknown;source:string;planSha256:string;captureStart:string;captureEnd?:string;timeoutMs:number;status:'failed'|'partial'|'planned'|'complete';steps:Entry[];cleanup:executionTypes.CleanupResult[];privacy:{inputContent:string;screenshotsRequireManualReview:true};remoteCancellationGuaranteed:false;device?:unknown;app?:unknown;[key:string]:unknown}
+   dispatch?:'not-applicable'|'not-started'|'attempted'|'acknowledged'|'rejected';page?:'click'|'unknown';
+   pointer?:actionTypes.PointerProgress;receipt?:'hover'|'press'|'release'|'action';
+   index?:number;type:string;status:'in-progress'|'failed'|'completed'|'planned';captureStart?:string;captureEnd?:string;durationMs?:number;artifacts?:Artifact[];outcome?:string;reason?:string;errorContent?:string;diagnostic?:ReturnType<typeof diagnostics.describe>;[key:string]:unknown}
+ interface Report {schemaVersion:number;incidentId:string;toolVersion:unknown;source:string;planSha256:string;captureStart:string;captureEnd?:string;timeoutMs:number;status:'in-progress'|'failed'|'partial'|'planned'|'complete';steps:Entry[];cleanup:executionTypes.CleanupResult[];privacy:{inputContent:string;screenshotsRequireManualReview:true};remoteCancellationGuaranteed:false;device?:unknown;app?:unknown;[key:string]:unknown}
  interface Overrides extends executionTypes.Overrides {executeAction?:(ctx:executionTypes.Context,action:actionTypes.Action)=>Promise<unknown>}
 }
 interface RawStep {type?:unknown;milliseconds?:unknown;selector?:unknown;condition?:unknown;timeoutMs?:unknown;scope?:unknown;capture?:unknown;timelineMs?:unknown;observerInstrumentation?:unknown}
@@ -96,18 +98,26 @@ async function run(options:journeyAPI.Options, loaded:journeyAPI.Loaded, overrid
     const app = (require('./test-app.cjs') as typeof import('./test-app.cjs')).declaration(options);
     options = {...options,expectedUserId:app.userId,testBuild:app};
   }
-  const output = path.resolve(options.out!); fs.mkdirSync(output);
+  const output = path.resolve(options.out!); fs.mkdirSync(output,{mode:0o700});
+  const journal=options.taskLog;
+  if(journal && options.host==='chrome')local.save(path.join(output,'host.json'),options.chromeRecord);
   const incidentId = randomUUID(), started = Date.now();
   const report:journeyAPI.Report = { schemaVersion: 1, incidentId, toolVersion: version, source: options.plan ? 'Journey plan' : 'Journey execution',
     ...(options.host === 'chrome' ? {host:'chrome', identity:{profileId:options.chromeRecord!.target.profileId,browserId:options.chromeRecord!.target.browserId,targetId:options.chromeRecord!.target.targetId,document:options.chromeRecord!.target.document}} : {package:options.package,selectedDevice:'explicit; serial omitted'}), planSha256: loaded.sha256,
-    captureStart: new Date(started).toISOString(), timeoutMs: plan.timeoutMs, status: 'failed', steps: [], cleanup: [],
+    captureStart: new Date(started).toISOString(), timeoutMs: plan.timeoutMs, status: 'in-progress', steps: [], cleanup: [],
+    ...(journal?{segment:journal.segment,firstStep:journal.first}:{}),
     privacy: { inputContent: 'omitted', screenshotsRequireManualReview: true }, remoteCancellationGuaranteed: false };
   function save(name:string, source:string, value:unknown) {
     const body = JSON.stringify({ schemaVersion: 1, incidentId, capturedAt: new Date().toISOString(), source, data: redact(value) },null,2);
     fs.writeFileSync(path.join(output,name+'.json'),body,{flag:'wx'});
     return { filename: name+'.json', sha256: hash(body) };
   }
-  function checkpoint() { fs.writeFileSync(path.join(output,'manifest.pending'),JSON.stringify(report,null,2),{flag:'wx'}); fs.renameSync(path.join(output,'manifest.pending'),path.join(output,'manifest.json')); }
+  function checkpoint() {
+    const bytes=JSON.stringify(report,null,2);
+    fs.writeFileSync(path.join(output,'manifest.pending'),bytes,{flag:'wx',mode:0o600});
+    fs.renameSync(path.join(output,'manifest.pending'),path.join(output,'manifest.json'));
+    journal?.checkpoint(report,bytes);
+  }
   const summarize = (s:journeyAPI.Step) => s.type === 'wait' ? { type: s.type, ...(s.milliseconds !== undefined ? {milliseconds:s.milliseconds} : {selectorHash:hash(s.selector),condition:s.condition,timeoutMs:s.timeoutMs}) }
     : s.type === 'checkpoint' ? {type:s.type,capture:s.capture,scopeHash:selector(s.scope||plan.scope)?hash((s.scope||plan.scope)!):null,
       ...(s.capture.includes('timeline') ? {timelineMs:s.timelineMs,observerInstrumentation:s.observerInstrumentation===true} : {})} : action.summary(s);
@@ -118,6 +128,27 @@ async function run(options:journeyAPI.Options, loaded:journeyAPI.Loaded, overrid
   }
   const ctx = execution.create(options, overrides, { started, timeoutMs: plan.timeoutMs, captureEvents: true, allowPointer: plan.steps.some(step=>step.type==='web-click') });
   const { assertActive } = ctx;
+  const mark=ctx.markSideEffect.bind(ctx);
+  ctx.markSideEffect=()=>{
+    const current=report.steps.at(-1)!;
+    current.dispatch='attempted';
+    current.outcome='unknown; side effect may have occurred';
+    checkpoint();
+    mark();
+  };
+  ctx.onPointer=(phase:actionTypes.PointerProgress)=>{
+    const current=report.steps.at(-1)!;
+    current.pointer=phase;
+    if(phase==='hovered')current.receipt='hover';
+    if(phase==='pressed')current.receipt='press';
+    if(phase==='released'||phase==='clicked'){
+      current.receipt='release';
+      current.dispatch='acknowledged';
+      current.outcome='dispatch acknowledged; observations pending';
+    }
+    if(phase==='clicked')current.page='click';
+    checkpoint();
+  };
   async function captureCheckpoint(step:journeyAPI.Checkpoint,index:number,entry:journeyAPI.Entry) {
     const scope=step.scope||plan.scope; ctx.options={...options,scope,timelineMs:step.timelineMs,observerInstrumentation:step.observerInstrumentation===true}; entry.artifacts=[];
     for(const kind of step.capture) {
@@ -158,8 +189,8 @@ async function run(options:journeyAPI.Options, loaded:journeyAPI.Loaded, overrid
       checkpoint();
     }
   }
-  checkpoint();
   try {
+    checkpoint();
     if(options.host!=='chrome') {
       if (mutates) {
         const selected = await (require('./test-app.cjs') as typeof import('./test-app.cjs')).verify(options,ctx.adb,options.testBuild);
@@ -168,8 +199,16 @@ async function run(options:journeyAPI.Options, loaded:journeyAPI.Loaded, overrid
       ctx.deviceData=await collectors.device(ctx);ctx.appData=await collectors.app(ctx);
       report.device=redact(ctx.deviceData);report.app=redact(ctx.appData);
     }
+    if(journal && (journal.fixture||plan.steps.some(step=>step.type.startsWith('web-')))) {
+      const client=await ctx.ensureWebview();
+      const document=pages.documentHash(ctx);
+      report.documentHash=document;
+      checkpoint();
+      if(journal.fixture)await (require('./fixture.cjs') as typeof import('./fixture.cjs')).assertRun(client,document,journal.fixture);
+    }
     for(const [index,step] of plan.steps.entries()) {
-      const begin=Date.now(), entry:journeyAPI.Entry={index,...summarize(step),captureStart:new Date().toISOString(),status:'failed'};
+      const begin=Date.now(), entry:journeyAPI.Entry={index,...summarize(step),captureStart:new Date().toISOString(),status:'in-progress',
+        dispatch:['wait','checkpoint'].includes(step.type)?'not-applicable':'not-started',page:'unknown'};
       report.steps.push(entry);checkpoint();
       try {
         ctx.resetSideEffect();
@@ -197,14 +236,12 @@ async function run(options:journeyAPI.Options, loaded:journeyAPI.Loaded, overrid
           const web = options.observeWebSteps && step.type.startsWith('web-') ? await ctx.ensureWebview() : null;
           const sample = web && ctx.capture ? await stepDiff.before(web, ctx.capture, pages.documentHash(ctx), step.selector) : null;
           try {
-            if (options.host === 'chrome' || baseline || sample) {
-              entry.outcome = 'unknown; side effect may have occurred';
-              checkpoint();
-            }
             await (overrides.executeAction || action.execute)(ctx, step);
+            entry.dispatch='acknowledged';
+            entry.receipt??='action';
+            entry.outcome='dispatch acknowledged; observations pending';
+            checkpoint();
             if (web && sample && ctx.capture) {
-              entry.outcome = 'dispatch acknowledged; observations pending';
-              checkpoint();
               const file = 'step-' + index + '-diff.json';
               const data = await stepDiff.after(web, ctx.capture, sample, file);
               entry.artifacts = [local.save(path.join(output, file), data.detail)];
@@ -224,17 +261,18 @@ async function run(options:journeyAPI.Options, loaded:journeyAPI.Loaded, overrid
               throw local.fail('STATE_INCOMPLETE');
             }
           }
-          if(options.host==='chrome'||baseline||sample)delete entry.outcome;
+          delete entry.outcome;
         }
         assertActive();entry.status='completed';
       } catch(error) {
+        entry.status='failed';
         const timeout=ctx.timedOut||(error as ErrorView|null|undefined)?.code==='ETIMEDOUT'||(error as ErrorView|null|undefined)?.killed;
         entry.reason=timeout?'deadline-or-command-timeout':'step-failed';entry.errorContent='omitted';
         const detail = require('./diagnostics.cjs').describe(error);
         if (detail) entry.diagnostic = detail;
         if(options.host==='chrome' && !ctx.actionDispatched)delete entry.outcome;
         if(entry.outcome?.startsWith('dispatch acknowledged'))entry.outcome='dispatch acknowledged; inspect incomplete observation evidence';
-        else if((error as ErrorView|null|undefined)?.notDispatched === true)entry.outcome='not dispatched; guard rejection acknowledged';
+        else if((error as ErrorView|null|undefined)?.notDispatched === true){entry.dispatch='rejected';entry.outcome='not dispatched; guard rejection acknowledged';}
         else if(ctx.actionDispatched)entry.outcome='unknown; side effect may have occurred';
         throw error;
       } finally {entry.captureEnd=new Date().toISOString();entry.durationMs=Date.now()-begin;checkpoint()}
@@ -242,7 +280,7 @@ async function run(options:journeyAPI.Options, loaded:journeyAPI.Loaded, overrid
     report.status='complete';
   } catch (error) {
     const code=(error as ErrorView|null)?.code;
-    if(typeof code==='string' && ['TEST_APP_CHANGED','TEST_APP_REQUIRED','TEST_APP_UNVERIFIED'].includes(code)) report.targetError=code;
+    if(typeof code==='string' && ['PLAY_RUN_CHANGED','PLAY_TASK_WRITE','TEST_APP_CHANGED','TEST_APP_REQUIRED','TEST_APP_UNVERIFIED'].includes(code)) report.targetError=code;
     report.status=report.steps.some(s=>s.status==='completed'||s.artifacts?.length)?'partial':'failed';
   } finally {
     report.cleanup.push(...await ctx.finish());

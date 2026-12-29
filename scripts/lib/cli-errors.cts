@@ -18,6 +18,13 @@ export function errorMessage(value: unknown) {
   const known: Record<string, [string, string]> = {
     FIXTURE_TARGET: ['fixture.target', 'Use an authorized disposable copy. Loads and Android exports require --test-environment yes. Android needs an exact page and a verified dedicated APK.'],
     FIXTURE_NAME: ['fixture.path', 'Use one local name under artifacts/fixtures. Do not use paths, links or reserved device names.'],
+    PLAY_TASK_BINDING: ['play.target','Inspect the original host.json and document. To start a separate segment, bind the intended test copy explicitly.'],
+    PLAY_TASK_INVALID: ['play.history','Use the original GE task directory or a fresh directory. Keep history.sqlite, the step folders and any fixture start together.'],
+    PLAY_TASK_OPTIONS: ['play.task','Use --task DIR instead of --out for executed Action or Journey. Optional --round SLUG and Chrome --delivery DIR. Use --out for plan, probe, scope or --observe-ms.'],
+    PLAY_TASK_WRITE: ['play.task','Journal could not record a step. Preserve the task and inspect the original page before further input.'],
+    PLAY_DELIVERY_MISMATCH: ['play.delivery','Check project verify --from DIR --host HOST_JSON against the original delivery and exact document. No input was sent.'],
+    PLAY_BUSY: ['play.input','Another GE writer is using this profile, Android device or task. Check its result before continuing.'],
+    PLAY_LOCK: ['play.input','Check local temporary directory ownership and SQLite locking. Do not remove another process lock.'],
     FIXTURE_INVALID: ['fixture.input', 'Check the original fixture.json and save.dat together. Do not import unknown saves.'],
     FIXTURE_UNSUPPORTED: ['fixture.native', 'This game does not expose the supported native SugarCube save and render APIs. No slot fallback.'],
     FIXTURE_BUSY: ['fixture.ready', 'Wait for a playable scene, a closed dialog and an idle engine. No fixture operation was sent.'],

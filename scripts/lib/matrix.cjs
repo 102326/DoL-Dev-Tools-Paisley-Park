@@ -1,4 +1,4 @@
-// Generated from matrix.cts by TypeScript 6.0.2; source-lf-sha256=852bc63ab3d4e5bbefd5d3e5b638b053a250bcc2ab813a44750c2053d33d289f
+// Generated from matrix.cts by TypeScript 6.0.2; source-lf-sha256=ccf3bab4a15592051bf60a2a4147014aba2a99daf4b047af0be160ef66844304
 "use strict";
 const fs = require('node:fs'), path = require('node:path'), { createHash, randomUUID } = require('node:crypto');
 const journey = require('./journey.cjs');
@@ -10,10 +10,12 @@ function validate(raw) {
     const names = new Set();
     const cases = input.cases.map(raw => {
         const item = raw;
-        if (!item || Object.keys(item).some(k => !['name', 'serial', 'package', 'journey', 'preconditions'].includes(k)) || typeof item.name !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(item.name) || names.has(item.name) || typeof item.serial !== 'string' || !/^[\w.:-]{1,128}$/.test(item.serial) || typeof item.package !== 'string' || !/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/.test(item.package))
+        if (!item || Object.keys(item).some(k => !['name', 'serial', 'package', 'journey', 'preconditions', 'targetId'].includes(k)) || typeof item.name !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(item.name) || names.has(item.name) || typeof item.serial !== 'string' || !/^[\w.:-]{1,128}$/.test(item.serial) || typeof item.package !== 'string' || !/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/.test(item.package))
             throw Error('Invalid matrix case');
         if (/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(item.name))
             throw Error('Reserved matrix name');
+        if (item.targetId !== undefined && (typeof item.targetId !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(item.targetId)))
+            throw Error('Invalid matrix target');
         names.add(item.name);
         const plan = journey.validate(item.journey);
         if (item.preconditions !== undefined && (!item.preconditions || Object.keys(item.preconditions).some(k => !['androidVersion', 'appVersion', 'requiredMods'].includes(k)) || ['androidVersion', 'appVersion'].some(k => item.preconditions[k] !== undefined && (typeof item.preconditions[k] !== 'string' || !/^[-0-9A-Za-z._()+]{1,64}$/.test(item.preconditions[k]))) || item.preconditions.requiredMods !== undefined && (!Array.isArray(item.preconditions.requiredMods) || item.preconditions.requiredMods.length > 100 || item.preconditions.requiredMods.some(n => typeof n !== 'string' || !n || n.length > 128 || /[\x00-\x1f/\\]/.test(n)))))
@@ -64,7 +66,9 @@ async function run(options, loaded, overrides = {}) {
                         throw Error('Preconditions mismatch');
                     entry.preconditions = 'matched public facts; reported mods do not prove enabled/execution order';
                 }
-                const result = await (overrides.journey || journey.run)({ serial: item.serial, package: item.package, out: path.join(output, item.name), plan: !!options.plan, testEnvironment: options.testEnvironment }, { plan: item.journey, sha256: hash(JSON.stringify(item.journey)) });
+                const target = { serial: item.serial, package: item.package, targetId: item.targetId, out: path.join(output, item.name), plan: !!options.plan, testEnvironment: options.testEnvironment };
+                const execute = () => (overrides.journey || journey.run)(target, { plan: item.journey, sha256: hash(JSON.stringify(item.journey)) });
+                const result = await require('./play-task.cjs').exclusive(target, execute);
                 entry.status = result.status;
                 entry.incidentId = result.incidentId;
                 entry.directory = item.name;

@@ -2,7 +2,7 @@ import type journeyAPI from './journey.cjs';
 import type evidenceAPI from './evidence.cjs';
 declare namespace matrix {
  interface Preconditions {androidVersion?:string;appVersion?:string;requiredMods?:string[]}
- interface Case {name:string;serial:string;package:string;journey:journeyAPI.Plan;preconditions?:Preconditions}
+ interface Case {targetId?:string;name:string;serial:string;package:string;journey:journeyAPI.Plan;preconditions?:Preconditions}
  interface Options {out:string;plan?:boolean;testEnvironment?:boolean}
  interface Loaded {cases:unknown;sha256:string}
  interface Overrides {evidence?:typeof evidenceAPI.evidence;journey?:typeof journeyAPI.run}
@@ -18,8 +18,9 @@ function validate(raw:unknown):matrix.Case[]{
   const names=new Set();
   const cases=(input.cases as unknown[]).map(raw=>{
     const item=raw as matrix.Case|null|undefined;
-    if(!item||Object.keys(item).some(k=>!['name','serial','package','journey','preconditions'].includes(k))||typeof item.name!=='string'||!/^[a-z0-9][a-z0-9-]{0,63}$/.test(item.name)||names.has(item.name)||typeof item.serial!=='string'||!/^[\w.:-]{1,128}$/.test(item.serial)||typeof item.package!=='string'||!/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/.test(item.package))throw Error('Invalid matrix case');
+    if(!item||Object.keys(item).some(k=>!['name','serial','package','journey','preconditions','targetId'].includes(k))||typeof item.name!=='string'||!/^[a-z0-9][a-z0-9-]{0,63}$/.test(item.name)||names.has(item.name)||typeof item.serial!=='string'||!/^[\w.:-]{1,128}$/.test(item.serial)||typeof item.package!=='string'||!/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/.test(item.package))throw Error('Invalid matrix case');
     if(/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(item.name))throw Error('Reserved matrix name');
+    if(item.targetId!==undefined && (typeof item.targetId!=='string'||!/^[A-Za-z0-9._:-]{1,128}$/.test(item.targetId)))throw Error('Invalid matrix target');
     names.add(item.name);const plan=journey.validate(item.journey);
     if(item.preconditions!==undefined&&(!item.preconditions||Object.keys(item.preconditions).some(k=>!['androidVersion','appVersion','requiredMods'].includes(k))||['androidVersion','appVersion'].some(k=>(item.preconditions as Record<string,unknown>)[k]!==undefined&&(typeof (item.preconditions as Record<string,unknown>)[k]!=='string'||!/^[-0-9A-Za-z._()+]{1,64}$/.test((item.preconditions as Record<string,string>)[k])))||item.preconditions.requiredMods!==undefined&&(!Array.isArray(item.preconditions.requiredMods)||item.preconditions.requiredMods.length>100||item.preconditions.requiredMods.some(n=>typeof n!=='string'||!n||n.length>128||/[\x00-\x1f/\\]/.test(n)))))throw Error('Invalid matrix preconditions');
     return {...item,journey:plan};
@@ -53,7 +54,9 @@ async function run(options:matrix.Options,loaded:matrix.Loaded,overrides:matrix.
         if(expected.androidVersion!==undefined&&data.device.androidVersion!==expected.androidVersion||expected.appVersion!==undefined&&data.app.versionName!==expected.appVersion||expected.requiredMods&&(!Array.isArray(data.runtime.mods.items)||expected.requiredMods.some(n=>!(data.runtime.mods.items as {name?:unknown}[]).some(m=>m.name===n))))throw Error('Preconditions mismatch');
         entry.preconditions='matched public facts; reported mods do not prove enabled/execution order';
       }
-      const result=await (overrides.journey||journey.run)({serial:item.serial,package:item.package,out:path.join(output,item.name),plan:!!options.plan,testEnvironment:options.testEnvironment}, {plan:item.journey,sha256:hash(JSON.stringify(item.journey))});
+      const target={serial:item.serial,package:item.package,targetId:item.targetId,out:path.join(output,item.name),plan:!!options.plan,testEnvironment:options.testEnvironment};
+      const execute=()=>(overrides.journey||journey.run)(target,{plan:item.journey,sha256:hash(JSON.stringify(item.journey))});
+      const result=await (require('./play-task.cjs') as typeof import('./play-task.cjs')).exclusive(target,execute);
       entry.status=result.status;entry.incidentId=result.incidentId;entry.directory=item.name;
       if(!['complete','planned'].includes(result.status))stopped=true;
     }catch{entry.status='failed';entry.reason='case-or-precondition-failed';stopped=true}

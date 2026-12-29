@@ -98,7 +98,12 @@ export const usage = {
   play compare --before RUN_A --after RUN_B [--out NEW_DIR] [--format text|json]
     Same fixture, two independent runs. Use --out RUN_DIR/step-01 on each action or journey.
     Close each run with play observe --run RUN_DIR. Two matching screenshots enable offline compare.html.
-  play action | journey --file REVIEWED_JSON --target TARGET --out NEW_DIR --test-environment yes [--plan]
+  play history --task DIR [--segment N] [--format text|json] [--current yes [--paths '$counter']]
+    Offline by default. Last step, dispatch, page receipt, gaps and unindexed steps.
+    --current yes checks the original document. Android requires the exact --target and --target-id.
+  play action | journey --file REVIEWED_JSON --target TARGET (--out NEW_DIR | --task DIR) --test-environment yes [--plan]
+    --task appends numbered fragments. On an existing task omit --target to use its original Chrome binding. Optional --round SLUG, --delivery DIR (verify loaded Chrome script).
+    Use a fresh task or an open fixture run. --plan, --probe, --scope and --observe-ms need --out.
     web-click checks the center and sends CDP mouse input. web-activate calls DOM click even under a cover.
     Neither proves Android touch or a business result. Inspect the original receipt before any further input.
     Chrome single actions: --observe-ms 1..${maxActionObserveMs} saves the first diff and samples again after a delay.
@@ -124,7 +129,8 @@ export function capabilities() {
         externalRollback: false,
       },
       action: { stateDiff: true, controlDiff: true, text: true, observeMs: { host: 'chrome', min: 1, max: maxActionObserveMs } },
-      journey: { stateDiff: true, controlDiff: true, text: true },
+      journey: { stateDiff: true, controlDiff: true, text: true, task: true },
+      history: { offlineByDefault: true, checkCurrent: true, automaticReplay: false },
       compare: { offline: true, actionGaps: true, formats: ['text', 'json'] },
     },
   };

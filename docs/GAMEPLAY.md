@@ -32,6 +32,24 @@ node scripts/dol-dev.cjs play action --target $Target --target-id $PageId --file
 
 先看作者要求、交付工程和[实际加载](DEV_RECEIPT.md)。核对最近一次操作的原 manifest、页面当前状态和未观察的时段。输入通路确认、页面接收和业务结果要分别判断。断连后新的当前状态不会倒填旧记录。存在未知结果时不补发旧动作，可以记录缺口后继续探索，另开一轮验证具体结论。
 
+### 只有一个任务目录时
+
+```sh
+node scripts/dol-dev.cjs play history --task DIR --format text
+node scripts/dol-dev.cjs play history --task DIR --segment 1
+```
+
+只读查询不连接设备。先读 `author.md`（作者原话）和 `notes.md`（Agent 判断，仅在存在时）。按片段找原始 manifest。`confirmed` 是最近完成步骤，不代表玩法通过。`lastInput` 区分操作尝试、通路确认及页面点击见证。`pointer=released` 只表示鼠标释放收到回应。页面见证另看 `page=click`。离线查询的 `documentNow` 始终未知。片段未结束、部分失败或证据校验失败时返回 2，仍可读取历史。
+
+在原主机上，可用 `play history --task DIR --current yes` 核对原文档。需要简单数值时加 `--paths '$readings,$opens'`，最多选 12 个准确字段，省略字符串内容。Android 同时给出原设备目标与页面 ID。`current` 描述调用当时，不写入过去的事实。若 `chromeBinding` 存在，其他命令也可从任务目录解析该相对路径，以 `--target chrome:绑定文件` 检查原页面。不要从同名标签或截图猜目标。文件存在不保证浏览器还在线。只有确认是原文档，才可以把新的观察放入原轮次。开新轮不能倒填前面缺失的事实。
+
+```sh
+node scripts/dol-dev.cjs play journey --task DIR --file steps.json --target chrome:HOST_JSON --test-environment yes --round a
+node scripts/dol-dev.cjs play action --task DIR --file step.json --target chrome:HOST_JSON --test-environment yes
+```
+
+续做使用 `--task` 替代 `--out`，工具自动编号并追加。显式 `--round` 指定轮次标签，省略时同一未结束 Fixture 起点沿用上一段的标签，其余用片段编号。`--segment` 选择的片段完整性与早先缺口分列，`recentGaps` 只列最近八段，取证按需查看原片段。有原 Chrome 绑定的现有任务可以省略 `--target`，只在精确匹配原文档时执行。用 `--out` 单独留下的 `step-*` 目录会计入 `outsideHistory` 并提示复核，不能自动补入历史。任务目录可以新建，也可以直接用 `play fixture load --out DIR` 的未结束轮次，最后用 `play observe --run DIR --target chrome:HOST_JSON` 记录终点。若有本轮交付包，加 `--delivery DIR_TO_PACKAGE` 重新核对代表脚本。不要把旧轮次的命中当作当前已实载。计划、额外探针和延迟采样仍走 `--out` 单次入口。整个任务目录（含 host.json、SQLite 与起点数据）都按私有证据保管。不要修改数据库、移植主机绑定或自动重放。
+
 ## 版本与语义边界
 
 9.0 取消独立的持久试玩系统。没有交易审批、金额预留或剧情决策引擎。旧任务、未决结果和数据库保留在原版本，由对应的[固定版文档](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/ce22083fa382947ffc675b858ea46affeb77f255/docs/GAMEPLAY.md)解释。9.0 不打开旧库、不结算、更不会重放。

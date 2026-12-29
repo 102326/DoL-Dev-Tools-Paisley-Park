@@ -1,4 +1,4 @@
-// Generated from fixture.cts by TypeScript 6.0.2; source-lf-sha256=0e82960ebf98270b922c999415f6e94ec223063c56790eb407c162ab9f276256
+// Generated from fixture.cts by TypeScript 6.0.2; source-lf-sha256=427c8639ab805b72a10bd5a2d1576ecbd13a3e811480cba9f0906a2c59b7d902
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
@@ -91,6 +91,13 @@ async function native(page, request) {
         return result;
     throw fail(Object.hasOwn(reasons, result.status) ? reasons[result.status] : 'FIXTURE_UNCONFIRMED');
 }
+async function assertRun(client, documentHash, start) {
+    if (start.state.documentHash !== documentHash)
+        throw fail('PLAY_RUN_CHANGED');
+    const point = await native(client, { mode: 'inspect' });
+    if (point.status !== 'ready' || !equal(point.scene.game, start.scene.game) || point.loadTime !== start.loadTime)
+        throw fail('PLAY_RUN_CHANGED');
+}
 function checkTarget(options, op) {
     // pages.use verifies the owned browser profile, exact target and document
     // before any native hook. A save still counts as a possible side effect.
@@ -119,6 +126,10 @@ async function run(args) {
         op === 'save' ? '--paths' : '--out']);
     checkTarget(options, op);
     const dir = destination(options.name, op === 'save');
+    const task = require('./play-task.cjs');
+    return task.exclusive(options, () => execute(options, op, dir));
+}
+async function execute(options, op, dir) {
     const archive = op === 'load' ? read(dir) : undefined;
     const requested = state.paths(options.paths);
     const out = options.out === undefined ? undefined : local.fresh(options.out);
@@ -202,6 +213,10 @@ async function observe(options) {
         throw (0, cli_common_cjs_1.invalid)();
     if (options.host !== 'chrome' && !options['target-id'])
         throw (0, cli_common_cjs_1.invalid)('INVALID_TARGET');
+    const task = require('./play-task.cjs');
+    return task.exclusive(options, () => endpoint(options));
+}
+async function endpoint(options) {
     const dir = replay.directory(options.run);
     const start = replay.start(dir);
     local.fresh(path.join(dir, 'end.json'));
@@ -228,5 +243,5 @@ async function observe(options) {
     if (!summary.complete)
         process.exitCode = 2;
 }
-const fixture = { run, observe };
+const fixture = { run, observe, assertRun };
 module.exports = fixture;

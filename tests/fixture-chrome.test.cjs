@@ -313,3 +313,37 @@ test('reload within a document invalidates the old run, native restore leaves ex
   assert.match(cli([...load, ...f.isolated], 1).stderr, /FIXTURE_INVALID/);
   assert.equal(await f.evaluate('loads'), 4);
 });
+
+test('a verified open fixture run accepts numbered task fragments, Compare consumes them, stale runs refuse input', options, async t => {
+  const f=await browser(t,html);
+  const cli=(args,status)=>run(args,status,f.dir);
+  const file=f.write('direct.json',{type:'web-click',selector:'#serve'});
+  const start=JSON.parse(cli([...save,...f.target]).stdout);
+  const step=name=>['play','action',...f.isolated,'--task',name,'--file',file];
+  for(const name of ['A','B']){
+    cli([...load,...f.isolated,'--out',name]);
+    cli([...step(name),'--round','north']);
+    const wait=f.write('wait-'+name+'.json',{type:'wait',selector:'.passage',condition:'visible',timeoutMs:500});
+    cli(['play','action',...f.isolated,'--task',name,'--file',wait]);
+    const info=JSON.parse(cli(['play','history','--task',name]).stdout);
+    assert.equal(info.round,'north');
+    assert.equal(info.totalSegments,2);
+    assert.equal(info.fixture,start.fixture);
+    assert.equal(info.fixtureStart,json(f.file(name,'start.json')).sha256);
+    assert.equal(info.lastInput.page,'click');
+    assert.equal(info.endpoint,'open');
+    const current=JSON.parse(cli(['play','history','--task',name,'--current','yes','--paths','$money,$choice']).stdout);
+    assert.deepEqual(Object.fromEntries(current.current.values),{'$money':13,'$choice':'omitted'});
+    cli([...finish(name),...f.target]);
+    assert.equal(JSON.parse(cli(['play','history','--task',name]).stdout).endpoint,'recorded');
+    fs.mkdirSync(f.file(name,'step-000003'));
+    assert.equal(JSON.parse(cli(['play','history','--task',name],2).stdout).outsideHistory,1);
+    fs.rmdirSync(f.file(name,'step-000003'));
+    assert.match(cli(step(name),1).stderr,/PLAY_RUN_CHANGED/);
+  }
+  cli(compare);
+  cli([...load,...f.isolated,'--out','stale']);
+  cli([...load,...f.isolated,'--out','fresh']);
+  assert.match(cli(step('stale'),1).stderr,/PLAY_RUN_CHANGED/);
+  assert.equal(await f.evaluate('Number(localStorage.visits)'),2);
+});

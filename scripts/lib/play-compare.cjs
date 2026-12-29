@@ -1,4 +1,4 @@
-// Generated from play-compare.cts by TypeScript 6.0.2; source-lf-sha256=042b77d6327051f17c81a5e61eb5982327fb9c66bdc8210d465b45e78285b417
+// Generated from play-compare.cts by TypeScript 6.0.2; source-lf-sha256=0248121298892ad1d54635956662a9cea425b051f246e276bd4ed4c4d81bc7fb
 "use strict";
 var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
     if (k2 === undefined) k2 = k;
@@ -343,5 +343,5 @@ function compare(options) {
     if ([x, y].some(r => !r.report.delta.complete || r.report.steps.incomplete))
         process.exitCode = 2;
 }
-const replay = { directory, record, start, compare };
+const replay = { directory, record, start, point, compare };
 module.exports = replay;

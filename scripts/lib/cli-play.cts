@@ -7,6 +7,10 @@ import fs = require('node:fs');
 import path = require('node:path');
 
 export async function run(sub: string | undefined, args: string[]) {
+  if (sub === 'history') {
+    const tasks = require('./play-task.cjs') as typeof import('./play-task.cjs');
+    return tasks.print(parse(args,['--task','--segment','--format','--current','--paths',...targetFlags]));
+  }
   if (sub === 'compare') {
     const replay = require('./play-compare.cjs') as typeof import('./play-compare.cjs');
     return replay.compare(parse(args, ['--before', '--after', '--out', '--format']));
@@ -105,6 +109,7 @@ export async function run(sub: string | undefined, args: string[]) {
       '--out',
       '--plan',
       '--state-diff',
+      '--task', '--round', '--delivery',
       '--observe-ms',
       '--format',
       '--paths',
@@ -131,13 +136,18 @@ export async function run(sub: string | undefined, args: string[]) {
     if (options.format !== undefined && options.format !== 'text') throw invalid();
     const text = options.format === 'text';
     if (options['observe-ms'] !== undefined && (options.host !== 'chrome' || sub !== 'action' || options.plan)) throw invalid();
-    if (options.host === 'chrome' && sub === 'action' && !options.plan) {
+    const tasks = require('./play-task.cjs') as typeof import('./play-task.cjs');
+    if (options.task===undefined && (options.round!==undefined||options.delivery!==undefined) ||
+        options.task!==undefined && (options.out!==undefined || options.plan || !options.testEnvironment ||
+        options.probe!==undefined || options.scope!==undefined || options['observe-ms']!==undefined)) throw invalid('PLAY_TASK_OPTIONS');
+    if (options.task!==undefined && !options.host && !options.serial)tasks.fromTask(options);
+    if (options.host === 'chrome' && sub === 'action' && !options.plan && options.task===undefined) {
       if (options.targetId || options.webviewSocket)
         throw invalid('INVALID_TARGET');
       // Resolve the reviewed action file from the caller's project, just like
       // Journey. The host still requires absolute, bounded inputs.
-      const report = await pc.capture({ ...options, file: path.resolve(options.file) }, true,
-        text ? partial => console.error(brief.action(partial)) : undefined);
+      const report = await tasks.exclusive(options,()=>pc.capture({ ...options, file: path.resolve(options.file!) }, true,
+        text ? partial => console.error(brief.action(partial)) : undefined));
       console.log(
         text ? brief.action(report) : JSON.stringify({
           status: report.status,
@@ -156,10 +166,23 @@ export async function run(sub: string | undefined, args: string[]) {
     if (options.probe !== undefined || options.scope !== undefined) throw invalid();
     const journey = require('./journey.cjs') as typeof import('./journey.cjs'),
       loaded = journey.read(options.file, sub === 'action');
-    const report = await journey.run({ ...options, observeWebSteps: true }, loaded);
+    const report = await tasks.exclusive(options,async()=>{
+      if(options.task===undefined)return journey.run({ ...options, observeWebSteps:true },loaded);
+      const plan=journey.validate(loaded.plan);
+      if(options.host!=='chrome'&&plan.steps.some(s=>s.type!=='wait'&&s.type!=='checkpoint')){
+        (require('./test-app.cjs') as typeof import('./test-app.cjs')).declaration(options);
+      }
+      const taskLog=await tasks.begin(options,plan.steps.length);
+      try{return await journey.run({...options,observeWebSteps:true,out:taskLog.out,taskLog},loaded)}
+      finally{taskLog.close()}
+    });
     if (report.targetError) throw invalid(String(report.targetError));
     const step = report.steps[0];
-    if (text) console.log(brief.sequence(report));
+    if (text) console.log((report.segment?'片段 '+report.segment+' · 起始步骤 '+report.firstStep+'\n':'')+brief.sequence(report));
+    else if (report.segment) console.log(JSON.stringify({status:report.status,segment:report.segment,firstStep:report.firstStep,
+      steps:report.steps.length,completed:report.steps.filter(s=>s.status==='completed').length,
+      last:report.steps.at(-1)?.dispatch,page:report.steps.at(-1)?.page,diagnostic:report.steps.at(-1)?.diagnostic,
+      automaticReplay:false,businessResult:'not-inferred'}));
     else if (sub === 'action' && step?.diff) {
       console.log(JSON.stringify({ status: report.status, diff: step.diff, stateDiff: step.stateDiff,
         businessOutcome: 'not-inferred', automaticReplay: false }));

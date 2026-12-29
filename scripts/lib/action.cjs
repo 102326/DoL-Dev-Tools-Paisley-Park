@@ -1,4 +1,4 @@
-// Generated from action.cts by TypeScript 6.0.2; source-lf-sha256=460fed736b14ebb9c995a141fc28c7215e11e9983208de4795db90d11c876e84
+// Generated from action.cts by TypeScript 6.0.2; source-lf-sha256=3e2d04ec387bf49b126c25c0e8f326e8c81daf5d26f19bba7ea543ec7eb4474b
 "use strict";
 const { createHash } = require('node:crypto');
 const { android } = require('./collectors.cjs');
@@ -86,7 +86,7 @@ function webExpression(action) {
 }
 // The public pointer path never falls back to DOM activation. The held receiver
 // survives the hover check, while the host continues to check the document.
-async function pointerClick(client, selector, mark, foreground) {
+async function pointerClick(client, selector, mark, foreground, progress) {
     const prepare = require('./browser/pointer.cjs');
     function reject(reason) {
         const known = ['missing', 'ambiguous', 'unavailable', 'selector', 'changed', 'outside', 'covered', 'pointer-unconfirmed'];
@@ -116,17 +116,23 @@ async function pointerClick(client, selector, mark, foreground) {
         // Hover may itself trigger page code, so journal before the first input.
         mark();
         await client.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+        progress?.('hovered');
         const ready = await call('arm()');
         if (ready !== true)
             reject(ready);
         armed = true;
         await foreground();
+        progress?.('pressing');
         await client.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
+        progress?.('pressed');
+        progress?.('releasing');
         await client.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
+        progress?.('released');
         const observed = await call('finish()');
         armed = false;
         if (observed !== true)
             reject('pointer-unconfirmed');
+        progress?.('clicked');
     }
     finally {
         try {
@@ -156,7 +162,7 @@ async function executeWeb(ctx, raw, assertForeground = ctx.assertForeground) {
     await assertForeground();
     if (action.type === 'web-click') {
         try {
-            await pointerClick(client, action.selector, () => ctx.markSideEffect?.(), assertForeground);
+            await pointerClick(client, action.selector, () => ctx.markSideEffect?.(), assertForeground, ctx.onPointer);
         }
         catch (e) {
             if (e?.code === 'WEB_ACTION_REJECTED')
