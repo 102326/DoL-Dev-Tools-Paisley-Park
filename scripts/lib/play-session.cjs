@@ -1,4 +1,4 @@
-// Generated from play-session.cts by TypeScript 6.0.2; source-lf-sha256=4a2bb36fac3525325dbd5d71efe30a2cd8d7f5e6d5baed71e31f5902d4a93905
+// Generated from play-session.cts by TypeScript 6.0.2; source-lf-sha256=f92a5da773b89449c3257c5af00a395b8fdb1d574ab5d301f0c4f3fe433d70ed
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.inbox = inbox;
@@ -59,9 +59,11 @@ function project(summary, labels, prefix) {
 }
 function operator(page, o) {
     const verify = o.delivery ? require('./dev-delivery.cjs').sessionVerifier() : undefined;
+    const counts = { clickRequests: 0, pageClicks: 0, reads: 0, completeReads: 0 };
     let held;
     let refs = [];
     async function read(scope, limit = 1024) {
+        counts.reads++;
         const document = page.documentHash;
         const value = await page.evaluate('(' + region.toString() + ')(' + JSON.stringify(scope) + ',' + limit + ')');
         if (typeof value === 'string' && ['selector', 'missing', 'ambiguous', 'hidden', 'editable', 'unsupported', 'unavailable'].includes(value))
@@ -70,6 +72,8 @@ function operator(page, o) {
             typeof value.focused !== 'boolean' || typeof value.focusWithin !== 'boolean' ||
             !integer(value.width, 100000) || !integer(value.height, 100000))
             throw (0, local_evidence_cjs_1.fail)('PLAY_OBSERVATION');
+        if (!value.truncated)
+            counts.completeReads++;
         return { ok: !value.truncated, complete: !value.truncated, document,
             ...(value.truncated ? { reason: 'truncated', field: 'limit' } : {}), truncated: value.truncated,
             text: value.text.replace(/[\p{Cc}\u2028-\u202e\u2066-\u2069]/gu, c => c === '\n' || c === '\t' ? c : ' '),
@@ -134,6 +138,7 @@ function operator(page, o) {
         }
     }
     async function click(ref, reveal) {
+        counts.clickRequests++;
         const i = refs.indexOf(ref);
         if (!held || i < 0)
             return { ok: false, reason: 'stale-ref', dispatch: 'not-started', next: 'look' };
@@ -151,6 +156,8 @@ function operator(page, o) {
             }
         });
         const first = report.steps[0];
+        if (first?.page === 'click' && first.receipt === 'release')
+            counts.pageClicks++;
         const ok = report.status === 'complete' && first?.page === 'click';
         const reason = first?.diagnostic?.reason ?? first?.diagnostic?.code ?? report.targetError ?? 'inspect-current-page';
         if (!ok)
@@ -206,7 +213,7 @@ function operator(page, o) {
         }
         throw input();
     }
-    return request;
+    return { request, counts };
 }
 async function run(options) {
     if (options['test-environment'] !== 'yes' || options.task !== undefined &&
@@ -221,9 +228,25 @@ async function run(options) {
     await pages.use(options, async (page) => {
         const o = { ...options, targetId: options['target-id'], webviewSocket: options['webview-socket'],
             testEnvironment: true, chromeRecord: page.context.options.chromeRecord };
-        const request = operator(page, o);
+        const { request, counts } = operator(page, o);
         const lines = (0, node_readline_1.createInterface)({ input: process.stdin, crlfDelay: Infinity, terminal: false });
-        const send = (response) => console.log(JSON.stringify({ ...response, ...box.drain() }));
+        const started = performance.now();
+        const notices = { errors: 0, exceptions: 0, dialogs: 0, dropped: 0 };
+        const send = (response) => {
+            const drained = box.drain();
+            for (const event of drained.events) {
+                if (event.kind === 'console.error')
+                    notices.errors++;
+                else if (event.kind === 'exception')
+                    notices.exceptions++;
+                else
+                    notices.dialogs++;
+            }
+            notices.dropped += drained.dropped;
+            const closing = 'closing' in response && response.closing === true;
+            console.log(JSON.stringify({ ...response, ...drained, ...(closing ? { summary: { ...counts, notices,
+                        scope: 'received-only', businessResult: 'not-inferred', elapsedMs: Math.round(performance.now() - started) } } : {}) }));
+        };
         const stop = () => lines.close();
         process.once('SIGINT', stop);
         process.once('SIGTERM', stop);

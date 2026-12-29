@@ -1,4 +1,4 @@
-// Generated from cli-errors.cts by TypeScript 6.0.2; source-lf-sha256=089c4c7cd8cdb67ac1434158d049460b7fc5fa52d5fa686b874b76837d2bf1b2
+// Generated from cli-errors.cts by TypeScript 6.0.2; source-lf-sha256=d76fbfe372f551924f40ff1e339f267f1ad91c900eab1a80377359202a63b4f0
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.snapshotHint = snapshotHint;
@@ -31,6 +31,7 @@ function errorMessage(value) {
         PLAY_SESSION_INPUT: ['play.session', 'Use --test-environment yes and one JSON object per line. Try {"op":"look"}. Round and delivery require --task. See play session --help.'],
         PLAY_OBSERVATION: ['play.look', 'Check the document or narrow the selector. Prior references are invalid.'],
         PLAY_TASK_BINDING: ['play.target', 'Check the original Chrome binding or Android --target, --target-id and test build. Incomplete identity cannot prove a current match. Bind a new segment explicitly.'],
+        PLAY_HISTORY_SUMMARY: ['play.history', 'Use play history --task DIR --summary yes [--also OTHER_DIR] offline without a target, --current, --segment or --paths.'],
         PLAY_TASK_INVALID: ['play.history', 'Use the original GE task directory or a fresh directory. Keep history.sqlite, the step folders and any fixture start together.'],
         PLAY_TASK_OPTIONS: ['play.task', 'Use --task DIR instead of --out for executed Action or Journey. Optional --round SLUG and Chrome --delivery DIR. Use --out for plan, probe, scope or --observe-ms.'],
         PLAY_TASK_WRITE: ['play.task', 'Journal could not record a step. Preserve the task and inspect the original page before further input.'],

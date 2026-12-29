@@ -21,6 +21,20 @@ test('one task preserves the current attempt, confirmed step, target, local note
   const result=JSON.parse(f.run([...task(f,plan),'--round','base'],1).stdout);
   assert.equal(result.completed,1);
   const first=history(f,2);
+  const summary=history(f,2,['--summary','yes']);
+  assert.equal(summary.tasks[0].status,'incomplete');
+  assert.equal(summary.tasks[0].verifiedSegments,1);
+  assert.equal(summary.tasks[0].steps,2);
+  assert.equal(summary.tasks[0].completed,1);
+  assert.equal(summary.tasks[0].clicks,1);
+  assert.equal(summary.tasks[0].received,1);
+  assert.equal(summary.tasks[0].gaps,1);
+  assert.doesNotMatch(JSON.stringify(summary),/PRIVATE|#send|#absent/);
+  for(const extra of [['--summary','yes','--current','yes'],['--summary','yes','--segment','1'],['--also','PRIVATE']]){
+    const r=f.run(['play','history','--task',dir,...extra],1);
+    assert.match(r.stderr,/PLAY_HISTORY_SUMMARY/);
+    assert.doesNotMatch(r.stderr,/PRIVATE/);
+  }
   assert.equal(first.last.step,2);
   assert.equal(first.last.state,'failed');
   assert.equal(first.last.diagnostic,'WAIT_CONDITION_TIMEOUT');

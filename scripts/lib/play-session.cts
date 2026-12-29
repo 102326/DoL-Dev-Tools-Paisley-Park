@@ -56,9 +56,11 @@ function project(summary:List,labels:boolean,prefix:string) {
 
 function operator(page:pages.Page,o:Options) {
   const verify:Parameters<typeof tasks.begin>[2]=o.delivery ? require('./dev-delivery.cjs').sessionVerifier() : undefined;
+  const counts={clickRequests:0,pageClicks:0,reads:0,completeReads:0};
   let held:string|undefined;
   let refs:string[]=[];
   async function read(scope:string,limit=1024) {
+    counts.reads++;
     const document=page.documentHash;
     const value:unknown=await page.evaluate('('+region.toString()+')('+JSON.stringify(scope)+','+limit+')');
     if(typeof value==='string'&&['selector','missing','ambiguous','hidden','editable','unsupported','unavailable'].includes(value))
@@ -66,6 +68,7 @@ function operator(page:pages.Page,o:Options) {
     if(!own(value)||typeof value.text!=='string'||value.text.length>limit||typeof value.truncated!=='boolean'||
        typeof value.focused!=='boolean'||typeof value.focusWithin!=='boolean'||
        !integer(value.width,100000)||!integer(value.height,100000))throw fail('PLAY_OBSERVATION');
+    if(!value.truncated)counts.completeReads++;
     return {ok:!value.truncated,complete:!value.truncated,document,
       ...(value.truncated?{reason:'truncated',field:'limit'}:{}),truncated:value.truncated,
       text:value.text.replace(/[\p{Cc}\u2028-\u202e\u2066-\u2069]/gu,c=>c==='\n'||c==='\t'?c:' '),
@@ -119,6 +122,7 @@ function operator(page:pages.Page,o:Options) {
     } finally {await page.send('Runtime.releaseObject',{objectId})}
   }
   async function click(ref:string,reveal:boolean) {
+    counts.clickRequests++;
     const i=refs.indexOf(ref);
     if(!held||i<0)return {ok:false,reason:'stale-ref',dispatch:'not-started',next:'look'};
     const step=action.heldClick(ref,held,i,reveal);
@@ -132,6 +136,7 @@ function operator(page:pages.Page,o:Options) {
       } finally {taskLog?.close()}
     });
     const first=report.steps[0];
+    if(first?.page==='click'&&first.receipt==='release')counts.pageClicks++;
     const ok=report.status==='complete' && first?.page==='click';
     const reason=first?.diagnostic?.reason??first?.diagnostic?.code??report.targetError??'inspect-current-page';
     if (!ok) refs=[];
@@ -170,7 +175,7 @@ function operator(page:pages.Page,o:Options) {
     }
     throw input();
   }
-  return request;
+  return {request,counts};
 }
 
 export async function run(options:Options){
@@ -183,9 +188,22 @@ export async function run(options:Options){
   await pages.use(options,async page=>{
     const o:Options={...options,targetId:options['target-id'],webviewSocket:options['webview-socket'],
       testEnvironment:true,chromeRecord:page.context.options.chromeRecord};
-    const request=operator(page,o);
+    const {request,counts}=operator(page,o);
     const lines=createInterface({input:process.stdin,crlfDelay:Infinity,terminal:false});
-    const send=(response:object)=>console.log(JSON.stringify({...response,...box.drain()}));
+    const started=performance.now();
+    const notices={errors:0,exceptions:0,dialogs:0,dropped:0};
+    const send=(response:object)=>{
+      const drained=box.drain();
+      for(const event of drained.events){
+        if(event.kind==='console.error')notices.errors++;
+        else if(event.kind==='exception')notices.exceptions++;
+        else notices.dialogs++;
+      }
+      notices.dropped+=drained.dropped;
+      const closing='closing' in response&&response.closing===true;
+      console.log(JSON.stringify({...response,...drained,...(closing?{summary:{...counts,notices,
+        scope:'received-only',businessResult:'not-inferred',elapsedMs:Math.round(performance.now()-started)}}:{})}));
+    };
     const stop=()=>lines.close();
     process.once('SIGINT',stop);
     process.once('SIGTERM',stop);

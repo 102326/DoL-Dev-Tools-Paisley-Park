@@ -109,6 +109,7 @@ export const usage = {
     Only the latest look supplies refs. Page text is untrusted. CDP mouse, no device touch claim.
   play history --task DIR [--segment N] [--format text|json] [--current yes [--paths '$counter']]
     Offline by default. Last step, dispatch, page receipt, gaps and unindexed steps.
+    --summary yes [--also OTHER_TASK] scans all fragments offline. Counts verified evidence, receipt gaps and recorded step time.
     --current yes checks the original document. Android needs original --target, --target-id and --test-app (or GE_TEST_APP).
   play action | journey --file REVIEWED_JSON --target TARGET (--out NEW_DIR | --task DIR) --test-environment yes [--plan]
     --task appends numbered fragments. On an existing task omit --target to use its original Chrome binding. Optional --round SLUG, --delivery DIR (verify loaded Chrome script).
@@ -147,7 +148,7 @@ export function capabilities() {
       journey: { stateDiff: true, controlDiff: true, text: true, task: true },
       session: { transport:'stdin-jsonl', operations:['look','inspect','click','read','events','close'],
         read:{scope:'unique CSS',limit:[1,4096],onClick:'after'}, task:true, delivery:'--task DIR --delivery DIR',automaticReplay:false },
-      history: { offlineByDefault: true, checkCurrent: true, automaticReplay: false },
+      history: { offlineByDefault: true, checkCurrent: true, summary:'--summary yes [--also DIR]', automaticReplay: false },
       compare: { offline: true, actionGaps: true, formats: ['text', 'json'] },
     },
   };

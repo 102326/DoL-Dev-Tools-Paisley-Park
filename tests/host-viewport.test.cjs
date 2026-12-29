@@ -58,7 +58,8 @@ test('fresh narrow and wide Chrome see the correct viewport on first execution, 
     assert.equal(record.target.document.url,info.url);
     assert.deepEqual(record.viewport,info.viewport);
     const target=['--target','chrome:'+info.hostFile];
-    const s=await open({isolated:[...target,'--test-environment','yes']},fn=>close.unshift(fn));
+    const task=path.join(root,name+'-history');
+    const s=await open({isolated:[...target,'--test-environment','yes','--task',task]},fn=>close.unshift(fn));
     const read=async status=>{
       const r=await s.request({op:'read',scope:'#selected'});
       assert.equal(r.text,[w,h,1,'fresh',1,status].join(' '));
@@ -66,7 +67,7 @@ test('fresh narrow and wide Chrome see the correct viewport on first execution, 
       assert.deepEqual(r.viewport,[w,h]);
     };
     await read('default');
-    return {record,s,read,target};
+    return {record,s,read,target,task};
   }
   const a=await start('a',390,844);
   const ref=(await a.s.request({op:'look'})).controls[0].ref;
@@ -78,4 +79,15 @@ test('fresh narrow and wide Chrome see the correct viewport on first execution, 
   assert.match(refused.stderr,/PC_VIEWPORT_INVALID/);
   await a.read('selected');
   await b.read('default');
+  const wide=(await b.s.request({op:'look'})).controls[0].ref;
+  assert((await b.s.request({op:'click',ref:wide})).ok);
+  const query=['play','history','--task',a.task,'--summary','yes','--also',b.task];
+  const summary=JSON.parse(run(query).stdout);
+  assert.equal(summary.businessResult,'not-inferred');
+  assert.deepEqual(summary.comparison,{sameDocument:false,sameProfile:false,sameDelivery:null});
+  assert.deepEqual(summary.tasks.map(row=>row.launchViewport),['390x844','1100x820']);
+  assert(summary.tasks.every(row=>row.verifiedSegments===1&&row.received===1&&row.stepMs>=0));
+  assert.match(run([...query,'--format','text']).stdout,/目标收到点击 1\/1/);
+  const same=JSON.parse(run([...query.slice(0,-1),a.task]).stdout);
+  assert(same.comparison.sameProfile&&same.comparison.sameDocument);
 });

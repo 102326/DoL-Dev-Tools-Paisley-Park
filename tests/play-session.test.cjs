@@ -131,7 +131,13 @@ test('session reads a bounded scoped result without replacing refs, leaking fiel
   assert.equal((await read('#result')).text,'净变化 3');
   assert.equal(await f.evaluate('total'),3);
   assert.doesNotMatch(fs.readFileSync(f.file('history','step-000001','manifest.json'),'utf8'),/净变化|PRIVATE/);
-  await a.request({op:'close'});
+  const {summary}=await a.request({op:'close'});
+  assert.equal(summary.clickRequests,3);
+  assert.equal(summary.pageClicks,3);
+  assert.equal(summary.reads,12);
+  assert.equal(summary.completeReads,3);
+  assert.equal(summary.businessResult,'not-inferred');
+  assert.doesNotMatch(JSON.stringify(summary),/净变化|PRIVATE|result/);
   assert.equal((await a.done)[0],0);
 });
 
@@ -186,6 +192,9 @@ test('session emits bounded scoped alarms, no automatic replay or new document a
   const gap=await a.request({op:'events'});
   assert.equal(gap.gap,'binding-lost');
   assert.equal(gap.closing,true);
+  assert.equal(gap.summary.scope,'received-only');
+  assert.equal(gap.summary.pageClicks,1);
+  assert.ok(gap.summary.notices.errors>=1&&gap.summary.notices.exceptions>=1);
   assert.equal((await a.done)[0],1);
 });
 

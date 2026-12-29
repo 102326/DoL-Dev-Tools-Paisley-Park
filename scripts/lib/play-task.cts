@@ -79,6 +79,8 @@ function open(dir:string, create:boolean) {
 interface Header {
   round:string;
   host:'chrome'|'android';
+  profile?:string|null;
+  launchViewport?:string;
   target:string;
   document:string|null;
   resources:string|null;
@@ -151,6 +153,7 @@ export async function begin(o:Options, requestedSteps:number, verify?:Verify):Pr
     const previousRun=fixture ? data(journal.prepare("SELECT data FROM facts WHERE phase='open' ORDER BY id DESC LIMIT 1").get()) : null;
     const round=fixture && previousRun?.start===fixture.sha256 ? field(previousRun.round) : null;
     const info:Header={round:String(o.round??round??segment),host:record?'chrome':'android',
+      ...(record?{profile:token(record.target.profileId),launchViewport:launchSize(record.viewport)}:{}),
       target:pages.digest(record?[record.target.profileId,record.target.browserId,record.target.targetId,record.target.origin]:
         [o.serial,o.package,o.targetId]),document,resources:record?.resourceDigest??null,apk:null,
       fixture:fixture?.fixture??null,start:fixture?.sha256??null,loaded,requestedSteps};
@@ -201,7 +204,15 @@ function summary(row?:Row){
     evidence:pathFor(Number(row.segment))+'/manifest.json'};
 }
 
-function evidence(dir:string, expected:string|null) {
+function launchSize(raw:unknown) {
+  if(!raw||typeof raw!=='object')return undefined;
+  const {width,height,deviceScaleFactor,mobile}=raw as Row;
+  if(![width,height].every(x=>typeof x==='number'&&Number.isInteger(x)&&x>=240&&x<=2560)||
+      deviceScaleFactor!==1||mobile!==false)return undefined;
+  return String(width)+'x'+String(height);
+}
+
+function evidence(dir:string, expected:string|null, verified?:(report:journey.Report)=>void) {
   if(!stat(dir)?.isDirectory())return {status:'missing',bytes:0};
   const files=fs.readdirSync(dir,{withFileTypes:true});
   let bytes=0;
@@ -217,12 +228,71 @@ function evidence(dir:string, expected:string|null) {
           return {status:'changed',bytes};
       }
     }
+    if(expected)verified?.(manifest);
     return {status:expected?'verified':'unfinished',bytes};
   }catch{return {status:'incomplete',bytes}}
 }
 
+// Count final manifest rows once, never intermediate SQLite checkpoints.
+// The detailed history still explains partial dispatch after an interruption.
+function totals(db:DatabaseSync, dir:string, outside:number, endpoint:string) {
+  const segments=db.prepare("SELECT segment,data FROM facts WHERE phase='open' ORDER BY segment").all();
+  const close=db.prepare("SELECT data FROM facts WHERE segment=? AND phase='closed'");
+  const issues:{segment:number;reason:string}[]=[];
+  const profiles=new Set<string|null>(),documents=new Set<string|null>(),viewports=new Set<string|null>(),loads=new Set<string|null>();
+  const single=(values:Set<string|null>)=>values.size===1?[...values][0]:null;
+  let checked=0,verified=0,steps=0,completed=0,clicks=0,received=0,dispatches=0,diffs=0;
+  let timedSteps=0,stepMs=0,bytes=0,gaps=0,unknownDocument=false;
+  const gap=(segment:number,reason:string)=>{gaps++;if(issues.length<8)issues.push({segment,reason})};
+  for(const row of segments){
+    const segment=Number(row.segment),head=data(row);
+    if(!Number.isSafeInteger(segment)||segment<1)throw fail('PLAY_TASK_INVALID');
+    const last=data(close.get(segment));
+    profiles.add(token(head.profile));
+    viewports.add(typeof head.launchViewport==='string'&&/^\d{3,4}x\d{3,4}$/.test(head.launchViewport)?head.launchViewport:null);
+    const load=token((head.loaded as Row|null)?.sha256);
+    const document=token(head.document);
+    let report:journey.Report|undefined;
+    const proof=evidence(path.join(dir,pathFor(segment)),token(last.manifest),r=>{report=r});
+    bytes+=proof.bytes;
+    if(!report){gap(segment,proof.status);loads.add(null);continue}
+    if(report.segment!==segment||report.status!==last.status||!['complete','failed','partial'].includes(report.status)||!Array.isArray(report.steps)||
+       report.steps.length>50||report.steps.some((s,i)=>!s||s.index!==i||typeof s.type!=='string')){
+      gap(segment,'inconsistent');loads.add(null);continue;
+    }
+    verified++;
+    if(document)documents.add(document);
+    loads.add(load);
+    if(load)checked++;
+    let complete=report.status==='complete' && report.steps.length===head.requestedSteps && report.steps.length>0;
+    for(const s of report.steps){
+      steps++;
+      if(s.status==='completed')completed++;else complete=false;
+      if(s.dispatch==='acknowledged')dispatches++;
+      if(s.diff)diffs++;
+      if(s.type==='web-click'){
+        clicks++;
+        if(s.page==='click'&&s.receipt==='release')received++;else complete=false;
+      }
+      const id=token(s.document);
+      if(id)documents.add(id);
+      else if(!document||head.host==='android')unknownDocument=true;
+      if(typeof s.durationMs==='number'&&Number.isSafeInteger(s.durationMs)&&s.durationMs>=0){
+        timedSteps++;stepMs+=s.durationMs;
+      }
+    }
+    if(!complete)gap(segment,report.status==='complete'?'incomplete':report.status);
+  }
+  const incomplete=gaps>0||outside>0||endpoint==='unverified';
+  return {status:incomplete?'incomplete':'complete',
+    segments:segments.length,verifiedSegments:verified,steps,completed,dispatches,clicks,received,diffs,
+    timedSteps,stepMs:timedSteps?stepMs:null,bytes,gaps,issues,outsideHistory:outside,endpoint,
+    launchViewport:single(viewports),knownDocuments:documents.size,document:incomplete||unknownDocument?null:single(documents),
+    profile:incomplete?null:single(profiles),loadCheckedSegments:checked,delivery:incomplete?null:single(loads)};
+}
+
 // Read only. No connection, no automatic continuation and no inferred game outcome.
-export function inspect(input:unknown, selected?:unknown) {
+export function inspect(input:unknown, selected?:unknown, aggregate=false) {
   if(typeof input!=='string'||!input.trim()||!stat(input)?.isDirectory() ||
       selected!==undefined && (typeof selected!=='string'||!(/^[1-9][0-9]{0,8}$/).test(selected)))throw fail('PLAY_TASK_INVALID');
   const dir=path.resolve(input);
@@ -277,6 +347,7 @@ export function inspect(input:unknown, selected?:unknown) {
       }catch{/* A missing or edited binding must not replace the journal target. */}
     }
     return {schemaVersion:1,segment,totalSegments:total,round:field(header.round),host:field(header.host),
+      ...(aggregate?{totals:totals(db,dir,outside,endpoint)}:{}),
       target:token(header.target),document,resources:token(header.resources),apk:token(binding.apk),testBuild:token(binding.testBuild),
       fixture:token(header.fixture),fixtureStart:token(header.start),loaded:loaded?{sha256:token(loaded.sha256),
         documentSha256:token(loaded.documentSha256),coverage:field(loaded.coverage)}:null,
@@ -323,6 +394,29 @@ async function observeNow(o:Options,info:ReturnType<typeof inspect>){
 
 export async function print(o:Options){
   if(o.format!==undefined && o.format!=='text' && o.format!=='json')throw fail('INVALID_CLI_ARGUMENTS');
+  if(o.summary!==undefined||o.also!==undefined){
+    if(o.summary!=='yes'||o.segment!==undefined||o.current!==undefined||o.paths!==undefined||
+       o.serial||o.host||o['target-id']||o['webview-socket']||o['test-app'])throw fail('PLAY_HISTORY_SUMMARY');
+    const first=inspect(o.task,undefined,true).totals!;
+    const second=o.also===undefined?undefined:inspect(o.also,undefined,true).totals!;
+    const tasks=second?[first,second]:[first];
+    const same=(a:string|null,b:string|null)=>a&&b?a===b:null;
+    const comparison=second?{sameProfile:same(first.profile,second.profile),sameDocument:same(first.document,second.document),
+      sameDelivery:same(first.delivery,second.delivery)}:undefined;
+    if(o.format==='text'){
+      for(const [index,h] of tasks.entries())console.log([
+        '任务 '+(index+1)+' · '+h.status+' · 启动视口 '+(h.launchViewport??'未单独确认')+' · 已知文档 '+h.knownDocuments,
+        '证据已核对 '+h.verifiedSegments+'/'+h.segments+' 段 · 完成步骤 '+h.completed+'/'+h.steps+' · 调度确认 '+h.dispatches+
+          ' · 目标收到点击 '+h.received+'/'+h.clicks+' · 步骤计时 '+(h.stepMs===null?'未知':h.stepMs+' ms / '+h.timedSteps+' 步'),
+        '实载核对 '+h.loadCheckedSegments+' 段 · 缺口 '+h.gaps+' ['+h.issues.map(g=>g.segment).join(',')+'] · 未入历史 '+h.outsideHistory
+      ].join('\n'));
+      if(comparison)console.log(JSON.stringify(comparison));
+      console.log('仅汇总可核对的历史记录。业务结果另验。');
+    }else console.log(JSON.stringify({schemaVersion:1,scope:'verified-history',tasks,comparison,
+      documentNow:'unknown',businessResult:'not-inferred',automaticReplay:false}));
+    if(tasks.some(h=>h.status!=='complete'))process.exitCode=2;
+    return;
+  }
   if(o.current!==undefined&&o.current!=='yes'||!o.current&&(o.paths||o.serial||o.host||o['target-id']||o['webview-socket']||o['test-app']))
     throw fail('PLAY_TASK_OPTIONS');
   const info=inspect(o.task,o.segment);

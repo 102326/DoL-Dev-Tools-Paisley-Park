@@ -21,6 +21,8 @@ node scripts/dol-dev.cjs play session --target chrome:HOST_JSON --test-environme
 {"op":"close"}
 ```
 
+显式 `close` 或带 `closing:true` 的错误响应会附 `summary`，列出点击请求和收到的点击、读取总数和完整读取、已收错误和弹窗数量、缓冲丢失数，以及会话内经过的时间。统计只覆盖该连接收到的内容，未记录返回的文字。与预期相符的行为由你的测试断言。要核对落盘的多段动作，见 [play history --summary](GAMEPLAY.md#接手时先看什么)。
+
 `read` 读取当前主文档里唯一匹配的 HTML 区域。选择结果文字所在的容器，避开表单、可编辑内容和私人信息。`text` 是这次读取的渲染文字，`focused`、`focusWithin` 分别表示节点本身、节点或后代获得焦点。`viewport` 是当时的 CSS 宽高。`document` 可与会话首行和 `project verify --host` 对照。文字仅在本地响应返回，默认不写进任务历史。不读取表单值，不接受任意表达式。固定动作需要自定义数据时仍可用经审阅的 `--probe`。
 
 仅当 `ok` 和 `complete` 都为真才用作完整文本。上限按 UTF-16 单元计，默认 1024，可设 1–4096。`truncated` 表示前缀，范围不唯一、隐藏、含编辑区域或不存在会给原因。需要时缩小范围重新读取。文字存在不证明无遮挡。

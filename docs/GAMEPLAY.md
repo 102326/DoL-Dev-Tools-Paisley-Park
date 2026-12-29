@@ -37,9 +37,15 @@ node scripts/dol-dev.cjs play action --target $Target --target-id $PageId --file
 ```sh
 node scripts/dol-dev.cjs play history --task DIR --format text
 node scripts/dol-dev.cjs play history --task DIR --segment 1
+node scripts/dol-dev.cjs play history --task DIR --summary yes --format text
+node scripts/dol-dev.cjs play history --task DIR --summary yes --also OTHER_DIR
 ```
 
 默认离线查询不连接设备。先读 `author.md`（作者原话）和 `notes.md`（Agent 判断，仅在存在时）。按片段找原始 manifest。`confirmed` 是最近完成步骤，不代表玩法通过。`lastInput` 区分操作尝试、通路确认及页面点击见证。`pointer=released` 只表示鼠标释放收到回应。页面见证另看 `page=click`。离线查询的 `documentNow` 始终未知。片段未结束、部分失败或证据校验失败时返回 2，仍可读取历史。
+
+要一次核对多段记录，加 `--summary yes`。可用 `--also` 并列两个任务，例如窄屏与宽屏。只读离线执行，不能与 `--segment`、`--current` 或目标参数混用。每段重验最终清单及引用文件的摘要，只计一次。`received` 需要目标点击见证和指针释放回执，`stepMs` 是有计时的步骤之和，不含建链、人工决策等整轮耗时。`loadCheckedSegments` 只计核对过交付物代表脚本的段。`launchViewport` 是指定的启动尺寸，实际尺寸看当次 `read`。
+
+缺损段不计入操作数，失败段仍保留已确认的步骤。记录有缺口时退出码为 2，`issues` 列前八个问题段。`sameProfile`、`sameDocument`、`sameDelivery` 只比较双方完整且各自唯一的已知值。资料不足、跨代或旧记录没记相应字段时为 `null`。同 ZIP 不能说明两次加载的所有资源和行为相同。
 
 在原主机上，可用 `play history --task DIR --current yes` 核对原文档。需要简单数值时加 `--paths '$readings,$opens'`，最多选 12 个准确字段，省略字符串内容。Android 同时给出原设备目标、页面 ID 和专用测试声明（`--test-app` 或 `GE_TEST_APP`）。在线核对会复查原用户、APK 摘要、进程和文档。缺少原绑定的旧片段只能离线查阅，可另绑新片段。`current` 描述调用当时，不写入过去的事实。若 `chromeBinding` 存在，其他命令也可从任务目录解析该相对路径，以 `--target chrome:绑定文件` 检查原页面。不要从同名标签或截图猜目标。文件存在不保证浏览器还在线。只有确认是原文档，才可以把新的观察放入原轮次。开新轮不能倒填前面缺失的事实。Android 步骤里的 `document` 对应当时实际核对的页面。执行启动或重启后旧文档不再适用，后续首次访问 WebView 时重新绑定。没有新证据时文档未知。固定 Fixture 仍限原文档。
 

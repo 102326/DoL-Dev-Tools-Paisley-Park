@@ -13,7 +13,7 @@ export async function run(sub: string | undefined, args: string[]) {
   }
   if (sub === 'history') {
     const tasks = require('./play-task.cjs') as typeof import('./play-task.cjs');
-    return tasks.print(parse(args,['--task','--segment','--format','--current','--paths',...targetFlags]));
+    return tasks.print(parse(args,['--task','--segment','--format','--current','--paths','--summary','--also',...targetFlags]));
   }
   if (sub === 'compare') {
     const replay = require('./play-compare.cjs') as typeof import('./play-compare.cjs');

@@ -17,7 +17,7 @@ Use [owned Chrome](../../../docs/PC_RUNTIME.md) or a [dedicated Android APK](../
 
 ## Observe and verify
 
-With a task directory, [inspect](../../../docs/GAMEPLAY.md#接手时先看什么) `play history --task DIR --format text`. Add `--current yes` for the original document. Append new actions with `--task DIR`. Finish a fixture with `play observe --run DIR --target TARGET`.
+With a task directory, [inspect](../../../docs/GAMEPLAY.md#接手时先看什么) `play history --task DIR --format text`. Add `--current yes` for the original document or `--summary yes [--also OTHER_DIR]` for offline totals. Append new actions with `--task DIR`. Finish a fixture with `play observe --run DIR --target TARGET`.
 
 Use `play observe --target TARGET --format text` for a quick check. For exploration, [play session](../../../docs/ACTIONS.md#连续探索) keeps one connection. Send `{"op":"look","labels":true}`, then `{"op":"click","ref":"REF","read":"#result"}`. Check page receipt, `after.complete` and the expected change separately. For delayed results use `{"op":"read","scope":"#result"}`. Never replay a click to get a missing reading.
 

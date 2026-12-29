@@ -1,4 +1,4 @@
-// Generated from cli-play.cts by TypeScript 6.0.2; source-lf-sha256=71afd21b21b5f6cc9e0813efc6aeb7b0273485e6a43d4a956974ee7082cf2fdc
+// Generated from cli-play.cts by TypeScript 6.0.2; source-lf-sha256=e379f1e095eccbb9153f8d360fc8bb4d613f31b3ba3685bd0c83f77e6f6a7afa
 "use strict";
 var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
     if (k2 === undefined) k2 = k;
@@ -49,7 +49,7 @@ async function run(sub, args) {
     }
     if (sub === 'history') {
         const tasks = require('./play-task.cjs');
-        return tasks.print((0, cli_common_cjs_1.parse)(args, ['--task', '--segment', '--format', '--current', '--paths', ...cli_common_cjs_1.targetFlags]));
+        return tasks.print((0, cli_common_cjs_1.parse)(args, ['--task', '--segment', '--format', '--current', '--paths', '--summary', '--also', ...cli_common_cjs_1.targetFlags]));
     }
     if (sub === 'compare') {
         const replay = require('./play-compare.cjs');
