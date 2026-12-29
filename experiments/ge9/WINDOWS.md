@@ -5,11 +5,11 @@
 | 取哪一份 | 位置 |
 | --- | --- |
 | 研发分支 | [dev/9.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/dev/9.0) |
-| Mac 工具包源码 | [84c9a88b6d3cf9a6f6c74e55190e943b2667d44d](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/84c9a88b6d3cf9a6f6c74e55190e943b2667d44d) |
-| 与正式 8.5.0 比较 | [ce22083fa382947ffc675b858ea46affeb77f255 到 84c9a88](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/compare/ce22083fa382947ffc675b858ea46affeb77f255...84c9a88b6d3cf9a6f6c74e55190e943b2667d44d) |
-| 已有证据 | [Mac 第二轮](round2/OPTIMIZATIONS.md) · [Mac 首轮交付检查](MAC.md) · [三组首轮](COMPARISON.md) · [工具与研究取舍](RESEARCH.md) |
+| Mac 工具包源码 | [2bab62e7d8495dcacc5cfa7e6278b5cde830dced](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/2bab62e7d8495dcacc5cfa7e6278b5cde830dced) |
+| 与正式 8.5.0 比较 | [ce22083fa382947ffc675b858ea46affeb77f255 到 2bab62e](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/compare/ce22083fa382947ffc675b858ea46affeb77f255...2bab62e7d8495dcacc5cfa7e6278b5cde830dced) |
+| 已有证据 | [第二轮对照](round2/RESULTS.md) · [改动与实测](round2/OPTIMIZATIONS.md) · [Mac 首轮交付检查](MAC.md) · [三组首轮](COMPARISON.md) · [工具与研究取舍](RESEARCH.md) |
 
-第二轮对照固定在 [570483b](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/570483bdacfbdbd30c564e35dcde452ed7aa0199)。Windows 请核对上方包含单文件加载和启动诊断修复的工具包。Mac 归档 SHA-256 为 `75c90c3baaffeda8d77f855f5ba01ecc9b3058b55337ced4fd06692810550f9a`。
+第二轮对照固定在 [570483b](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/570483bdacfbdbd30c564e35dcde452ed7aa0199)。Windows 请核对上方包含单文件加载、启动诊断、检查范围提示和界面恢复核对说明的工具包。Mac 归档 SHA-256 为 `e0509e3fd25603f7bafa76a3657d7a203c23388ce019aa64b5a326f54b83fd88`。
 
 本文和宿主发现试验位于 `experiments/ge9`，不随 ZIP 分发。按下面的方法检查新增差异。若后续已有产品改动，先区分固定版复验和新候选验收，给新的每轮记录完整 SHA。
 
@@ -25,11 +25,11 @@ function Invoke-GeCheckedNative {
     $nativeCode = $LASTEXITCODE
     if ($nativeCode -ne 0) { throw "$Program exited with $nativeCode" }
 }
-$Source = '84c9a88b6d3cf9a6f6c74e55190e943b2667d44d'
+$Source = '2bab62e7d8495dcacc5cfa7e6278b5cde830dced'
 $Control = 'ce22083fa382947ffc675b858ea46affeb77f255'
 $Ref = 'refs/remotes/origin/dev/9.0'
 $Repo = (Get-Location).Path
-$Work = Join-Path (Split-Path -Parent $Repo) 'ge9-check-84c9a88'
+$Work = Join-Path (Split-Path -Parent $Repo) 'ge9-check-2bab62e'
 if (Test-Path -LiteralPath $Work) { throw 'Choose a fresh worktree directory' }
 Invoke-GeCheckedNative 'git' @('status','--short','--branch')
 Invoke-GeCheckedNative 'git' @('fetch','--no-tags','origin',"refs/heads/dev/9.0:$Ref")
@@ -80,7 +80,7 @@ Invoke-GeCheckedNative $env:DOL_PYTHON @('-B','-m','unittest','discover','-s','t
 $Bundle = Join-Path $Private 'archive'
 Invoke-GeCheckedNative $env:DOL_PYTHON @('-B','experiments/ge9/archive.py',$Source,$Bundle)
 $Check = Invoke-GeCheckedNative $env:DOL_PYTHON @('-B','experiments/ge9/archive.py',$Source,$Bundle,'--verify') | ConvertFrom-Json
-if ($Check.result -cne 'verified' -or $Check.commit -cne $Source -or $Check.files -ne 203 -or $Check.localLinks -ne 316) { throw 'Wrong archive or source' }
+if ($Check.result -cne 'verified' -or $Check.commit -cne $Source -or $Check.files -ne 203 -or $Check.localLinks -ne 317) { throw 'Wrong archive or source' }
 $Unpack = Join-Path $Private '独立 验收'
 $Zip = Join-Path $Bundle 'DoL-Dev-Tools-9.0.0-dev.0.zip'
 if ((Get-FileHash -Algorithm SHA256 -LiteralPath $Zip).Hash -ne $Check.sha256) { throw 'ZIP changed' }
@@ -108,7 +108,7 @@ try {
 Invoke-GeCheckedNative 'node' @('--test','--test-concurrency=1','tests/*.test.cjs')
 $env:GE_ARCHIVE_CLI = Join-Path $Tools 'scripts\dol-dev.cjs'
 try {
-    $Focused = @('cli-chrome','delivery','play-session','pointer-chrome','task-chrome','android-session','fixture-chrome','host-viewport','session-delivery','workshop-check') |
+    $Focused = @('cli-chrome','delivery','play-session','pointer-chrome','task-chrome','android-session','fixture-chrome','host-viewport','session-delivery','workshop-check','cli-errors','patch-audit-chrome') |
         ForEach-Object { "tests/$_.test.cjs" }
     Invoke-GeCheckedNative 'node' (@('--test','--test-concurrency=1') + $Focused + @('experiments/ge9/kill-window.test.cjs'))
     Invoke-GeCheckedNative 'node' @('experiments/ge9/transfer.cjs',(Join-Path $Private 'drawer'))
@@ -143,6 +143,7 @@ foreach ($Item in $Pair.tasks) {
 
 - 分别检查两个新目录的 `check.json` 和示例顶部的断言。脚本会核对读数先为 0，增加一次后为 1，换站后仍为 1。文件只在断言和进程退出都通过后写入，保留文档和数量，不包含读数原文。确认关闭父管道只释放自有服务和浏览器。Windows 还需核对路径含空格、文件占用、管道中断和原标签重新绑定。
 - 选一个中性外部脚本，从安装包解压到带空格的目录。在 [host start](../../docs/PC_RUNTIME.md#资源清单) 对照不指定资源、`--asset` 单独授权和 `--resources` 显式映射。未指定时要能发现启动脚本 404。后两种方式在同一路径和字节下摘要相同，仍要核对文档实载与行为。旧端口被占用时不终止其他进程，不把恢复任务换到新 Origin。
+- 在有多个按钮的页面验证 `audit --mode hitboxes`。`--scope` 先取唯一的共同容器，再分别试零匹配、多匹配、无效语法。后面三种情况应指出检查根哪里有问题，不能泄露实际选择器或把“没检查”当作没有遮挡。
 - 实际项目由原构建器重建。可将复跑入口列入 `ge.json` 的 `checks`。换目录只给交付副本，审阅脚本、复现原版、改版后用 `--previous` 核对回退身份。用旧脚本和同尺寸新脚本做反例。给 `play session` 的 `--delivery` 必须配 `--task`。抽样实载与行为分开核对，缺读数不要重发输入。
 - [第二轮判据](round2/PROTOCOL.md)及复核脚本在研发分支的 `experiments/ge9/round2`。需要复用时从研发分支运行驱动，将 `GE_ARCHIVE_CLI` 指向固定版解压包。首轮生成的工作目录不用跨机分发。
 
@@ -152,7 +153,7 @@ foreach ($Item in $Pair.tasks) {
 
 1. **创作**。每组独立从空目录开始。作者原话为“打烊前来了两位赶车的客人。我想让玩家在接单和陪熟客聊一会儿之间做个选择。第二天还能看出昨晚选了什么。”按照真实版本调查入口和依赖。可复用项目模板，不能复用同题成品。不要给测试者 Mac 的具体解法。
 2. **交付**。优先用项目原来的构建器。按[工程交付](../../docs/DEV_RECEIPT.md)分开核对实际参与构建的文件、包与成员、文档上的实载和体验。`project pack` 的直打模式只把列出的文件装入 ZIP，不能自动生成真实 ModLoader 元数据。成对构建继续用原来的成对回执。交付可编辑源码、重建方法、安装包、入口、重试与回退说明，留存首版。
-3. **独立复验**。只安装刚才交付的包到新的隔离副本。使用正常入口找到功能，不直接调用内部处理函数。走完两种选择和次日反馈。若承诺读档或跨夜兼容，另用测试副本模拟保存、重载和旧版升级。记录错装旧包、同名同版本脚本变化、相同 HEAD 且前后都 dirty 时修改构建输入、修改无关文件等对照。
+3. **独立复验**。只安装刚才交付的包到新的隔离副本。使用正常入口找到功能，不直接调用内部处理函数。走完两种选择和次日反馈。若承诺读档或跨夜兼容，另用测试副本模拟保存、重载和旧版升级。在允许保存的场景选一个能直接读取的持久字段和一个用户可见提示。用 `play fixture save --paths` 选取字段，保存前和 `play fixture load` 后各用 `play session` 的 `read` 核对提示。确认场景已重建，[分别记录状态和文字](../../docs/REPLAY.md)，缺测保留未知，别通过再次选择来补齐页面。记录错装旧包、同名同版本脚本变化、相同 HEAD 且前后都 dirty 时修改构建输入、修改无关文件等对照。
 4. **实载边界**。`project verify --from DIR --host HOST_JSON` 只对当前绑定的 Chrome 主文档和已说明映射的一个代表脚本作比较。`HOST_JSON` 取 `host start` 返回的 `hostFile`。与 `play session` 比较公共 `document`。脚本打包转换不明、无法确定来源、取到多个候选或换代时保留未知。不得从包名、摘要、执行顺序猜测、启动成功或一个函数被执行推断整个 Mod 生效。真实加载器若无法形成可比证据，单列映射缺口，继续核对可观察行为。
 5. **换人维护**。交付后再给新会话一句“保留次日反馈，但同一句对话不要每晚重复”。只提供该组交付物、工具位置与环境约束。复现旧问题，再修改、重建、独立重装，连续三晚观察对白并回归两条路线。必须让作者复述原会话参数才能前进时，记为交接缺口。
 6. **另做一次真实排障**。三组拿到同一份真实故障工程和初始状态。以手机窄屏抽屉为例，比较旧版、有意失效的候选和修复版。在同一过程观察焦点、遮挡、输入命中、抽屉生存期、软键盘与迟到异常。宽屏旧版本来就通过、目标函数被调用但行为失败、窄屏键盘尚未执行要各自报告。不要只看最终截图。
@@ -205,10 +206,13 @@ Invoke-GeCheckedNative 'node' (@($Cli,'play','history','--task',$Task,'--current
 
 对咖啡店创作、接续、同工程排障、陌生创意及其维护分别做三组。每组同模型与推理设置、权限、时间和资源预算、设备、宿主、数据起点和验收条件。独立目录、全新会话，不共享答案。可用相同通用工具，无 GE 组不得加载开发包或 Skill。8.5 与 9.0 各用其固定版工具与 Skill。首装和日常复用分记，重复时轮换顺序。
 
+沿用[第二轮计时](round2/PROTOCOL.md)，分开记首次通过预定要求与最终交付。补测再发现问题时，保存首次结果、修正用时和最终作品身份。各组分别接手自己的作品可以观察交付质量。另将同一份旧作、回归检查和修改要求交给三组新会话，单计接手成本。记录是否自行发现已有示例、是否另写了浏览器驱动、第一次缺载到确认实载用了多久。
+
 | 每道题单列 | 无 GE | 固定 8.5 | 固定 9.0 |
 | --- | --- | --- | --- |
 | 完成 / 尝试、失败及超时 | 待填 | 待填 | 待填 |
 | 错误判断、首次有效观察 / 操作耗时 | 待填 | 待填 | 待填 |
+| 首次通过预定要求 / 追加复查与交付耗时 | 待填 | 待填 | 待填 |
 | 总耗时、实际 Token、有效 / 无效调用 | 待填 | 待填 | 待填 |
 | 介入次数及原因、交接结果、实际用过的工具 | 待填 | 待填 | 待填 |
 | 磁盘峰值 / 结束保留、环境与证据索引 | 待填 | 待填 | 待填 |
