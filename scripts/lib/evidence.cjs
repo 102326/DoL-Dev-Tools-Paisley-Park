@@ -1,4 +1,4 @@
-// Generated from evidence.cts by TypeScript 6.0.2; source-lf-sha256=1a2426e57a204b0ba76e4aeafd6aba9066724bf1702389deb9dbbfa3de16ede8
+// Generated from evidence.cts by TypeScript 6.0.2; source-lf-sha256=f3e71568739b30d1242a2d115eb5637a575009b010a04833a05ed83362b79c38
 "use strict";
 const fs = require('node:fs');
 const path = require('node:path');
@@ -150,6 +150,12 @@ async function evidence(options, overrides = {}) {
         } };
     const ctx = chrome ? require('./execution-context.cjs').create(options, overrides, { captureEvents: true }) :
         { options, output, adb: overrides.adb || collectors.android(options), connect: overrides.connect, runHeavy: overrides.runHeavy };
+    if (!chrome && options.observerInstrumentation) {
+        if (!options.targetId)
+            throw Object.assign(Error('Target required'), { code: 'INVALID_TARGET' });
+        const app = await require('./test-app.cjs').verify(options, ctx.adb);
+        options.expectedUserId = app.userId;
+    }
     ctx.output = output;
     const methods = { ...collectors, ...require('./deep.cjs'), logcat: require('./logcat.cjs').collect, record: require('./record.cjs').collect,
         integration: require('./integration.cjs').collect, timeline: require('./timeline.cjs').collect, performanceSeries: require('./performance-series.cjs').collect, ...overrides.collectors };
@@ -306,7 +312,17 @@ async function evidence(options, overrides = {}) {
             await step('dom-contract', 'DOM via CDP', () => methods.dom(ctx), !!options.scope, noCdp || (!options.scope ? 'no-scope-requested' : null));
             await step('css-contract', 'Computed Style via CDP', () => methods.css(ctx), true, noCdp);
             await step('environment', 'Android and public WebView metadata', () => methods.environment(ctx), true, noCdp);
-            await step('timeline', 'Scoped temporary WebView observation', () => methods.timeline(ctx), true, noCdp);
+            await step('timeline', 'Scoped temporary WebView observation', async () => {
+                if (!options.observerInstrumentation)
+                    return methods.timeline(ctx);
+                const app = require('./test-app.cjs');
+                const selected = await app.verify(options, ctx.adb);
+                if (selected.userId !== options.expectedUserId || !ctx.appPid ||
+                    (await ctx.adb('shell', 'pidof', options.package)).toString().trim() !== ctx.appPid)
+                    throw Object.assign(Error('Target changed'), { code: 'TEST_APP_CHANGED' });
+                await app.verifyProcess(ctx.adb, options.package, selected.userId, ctx.appPid);
+                return methods.timeline(ctx);
+            }, true, noCdp);
             await step('storage', 'WebView storage metadata and readonly counts', () => require('./inspectors.cjs').collect(ctx, 'storage'), true, noCdp);
             for (const mode of options.inspectors || [])
                 await runStep(mode, 'Scoped generic DOM inspection', () => require('./inspectors.cjs').collect(ctx, mode), true, noCdp);

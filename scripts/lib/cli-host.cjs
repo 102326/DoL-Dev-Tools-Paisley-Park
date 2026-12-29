@@ -1,4 +1,4 @@
-// Generated from cli-host.cts by TypeScript 6.0.2; source-lf-sha256=228b03de1df5b491480ed45418b9c7a05fc04722094078b4bd895a4d03ca101b
+// Generated from cli-host.cts by TypeScript 6.0.2; source-lf-sha256=64b112efc96d30fb8ca4fa12e0a221c4b673ef97acd40a4baa0fc250690993d7
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.run = run;
@@ -8,7 +8,12 @@ const pc = require("./pc-session.cjs");
 const node_crypto_1 = require("node:crypto");
 const { doctor } = require('./doctor.cjs');
 async function run(command, sub, args) {
-    if (command === 'host' && sub === 'android') {
+    if (command === 'host' && sub === 'test-app') {
+        const o = (0, cli_common_cjs_1.parse)(args, ['--target', '--user', '--apk', '--dedicated-test-app', '--out']);
+        const testApp = require('./test-app.cjs');
+        console.log(JSON.stringify(await testApp.declare(o)));
+    }
+    else if (command === 'host' && sub === 'android') {
         const o = (0, cli_common_cjs_1.parse)(args, ['--serial', '--out', '--allow-helper']);
         if (!o.serial || !o.out || o['allow-helper'] !== 'yes')
             throw (0, cli_common_cjs_1.invalid)();

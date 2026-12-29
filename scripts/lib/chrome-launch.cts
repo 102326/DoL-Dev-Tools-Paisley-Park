@@ -27,6 +27,17 @@ function portContents(file:string,previous:string|undefined){
   if(code!=='ENOENT' && code!=='EBUSY')throw error;
  }
 }
+// Refuse legacy or hand-written records pointing at another profile. This
+// guards against mistakes, not a malicious local user with write access.
+function isolated(profile:string, id:unknown):string {
+ const file=path.join(profile,'.ge-test-profile');
+ try {
+  const stat=fs.lstatSync(file);
+  if(typeof id==='string'&&/^[a-f0-9]{32}$/.test(id)&&stat.isFile()&&stat.size===32&&
+      fs.readFileSync(file,'utf8')===id&&fs.realpathSync(profile)===profile)return id;
+ } catch { /* Return one stable error without leaking the profile path. */ }
+ throw fail('PC_TEST_PROFILE_REQUIRED');
+}
 async function launch(options:launcher.Options){
  if(!options.out||!path.isAbsolute(options.executable||'')||!fs.statSync(options.executable).isFile()||!['visible','headless'].includes(options.mode))throw fail('PC_LAUNCH_INVALID');
  const url=new URL(options.url);if(url.protocol!=='http:'||url.hostname!=='127.0.0.1'||!url.port||url.username||url.password||url.hash)throw fail('PC_LAUNCH_INVALID');
@@ -40,6 +51,8 @@ async function launch(options:launcher.Options){
   profile=fs.realpathSync(old.profilePath);
  }else fs.mkdirSync(profile,{mode:0o700});
  profile=fs.realpathSync(profile);
+ const isolationId=options.resume?isolated(profile,options.resume.isolationId):require('node:crypto').randomBytes(16).toString('hex');
+ if(!options.resume)fs.writeFileSync(path.join(profile,'.ge-test-profile'),isolationId,{flag:'wx',mode:0o600});
  const active=path.join(profile,'DevToolsActivePort');
  const previous=options.resume?portStamp(active):undefined;
  const logs:number[]=[];let browser:ChildProcess|undefined,host:InstanceType<typeof ChromeHost>|undefined,closed=false;
@@ -75,7 +88,7 @@ async function launch(options:launcher.Options){
   if(pages.length!==1||closed)throw fail('PC_TARGET_UNAVAILABLE');
   const target:targetTypes.Chrome={host:'chrome',profileId:createHash('sha256').update(profile).digest('hex'),browserId:socket!.slice('/devtools/browser/'.length),processId:browser.pid!,endpoint,targetId:pages[0].id as string,origin:url.origin,profilePath:profile};
   host=await new ChromeHost(target).open();
-  const record:pcSession.OwnedRecord={format:'paisley-owned-chrome',version:1,executable:options.executable,profilePath:profile,mode:options.mode,createdAt:new Date().toISOString(),browserVersion:await host.verifyBrowser(),resourceDigest:options.resourceDigest,...(options.resume&&options.resume.resourceDigest!==options.resourceDigest?{previousResourceDigest:options.resume.resourceDigest,resourceUpdateReviewed:true}:{}),target:{...target,document:host.binding!}};
+  const record:pcSession.OwnedRecord={format:'paisley-owned-chrome',version:1,isolationId,executable:options.executable,profilePath:profile,mode:options.mode,createdAt:new Date().toISOString(),browserVersion:await host.verifyBrowser(),resourceDigest:options.resourceDigest,...(options.resume&&options.resume.resourceDigest!==options.resourceDigest?{previousResourceDigest:options.resume.resourceDigest,resourceUpdateReviewed:true}:{}),target:{...target,document:host.binding!}};
   if(closed||failed)throw fail('PC_LAUNCH_FAILED');
   const hostFile=path.join(output,'host.json');fs.writeFileSync(hostFile,JSON.stringify(record,null,2),{flag:'wx',mode:0o600});
   started={record,hostFile,browser,isClosed:()=>closed,stop};
@@ -88,5 +101,5 @@ async function launch(options:launcher.Options){
  }
  return started!;
 }
-const launcher={launch};
+const launcher={launch,isolated};
 export = launcher;

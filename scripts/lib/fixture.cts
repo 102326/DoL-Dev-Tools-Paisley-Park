@@ -1,11 +1,11 @@
 import fs = require('node:fs');
 import path = require('node:path');
 import { randomUUID } from 'node:crypto';
-import { parse, invalid, targetFlags, fixtureIntents, type Options } from './cli-common.cjs';
+import { parse, invalid, targetFlags, type Options } from './cli-common.cjs';
 import pages = require('./bound-page.cjs');
 import state = require('./state-diff.cjs');
 import local = require('./local-evidence.cjs');
-import grant = require('./game-scope.cjs');
+import testApp = require('./test-app.cjs');
 import probe = require('./browser/fixture.cjs');
 import replay = require('./play-compare.cjs');
 
@@ -105,22 +105,11 @@ function checkTarget(options: Options, op: 'save' | 'load') {
   const ownedExport = op === 'save' && options.host === 'chrome' && options['test-environment'] === undefined;
   if (!ownedExport && options['test-environment'] !== 'yes') throw fail('FIXTURE_TARGET');
   if (options.host === 'chrome') {
-    if (options['authorization-file'] !== undefined || options['target-id'] !== undefined) throw fail('FIXTURE_TARGET');
-    return async (_page: pages.Page) => {};
+    if (options['test-app'] !== undefined || options['target-id'] !== undefined) throw fail('FIXTURE_TARGET');
+    return;
   }
-  const scope = local.json(options['authorization-file'], 8192, 'FIXTURE_TARGET');
-  const intent = fixtureIntents[op];
-  if (!options['target-id'] || !grant.validate(scope) || scope.host === 'chrome' ||
-      options.serial !== scope.serial || options.package !== scope.package || !scope.intents.includes(intent)) {
-    throw fail('FIXTURE_TARGET');
-  }
-  return async (page: pages.Page) => {
-    const adb = page.context.adb;
-    const user = (await adb('shell', 'am', 'get-current-user')).toString().trim();
-    const info = (await adb('shell', 'dumpsys', 'package', scope.package)).toString();
-    grant.assertTarget({ ...options, projectIntent: intent }, { scope }, user, info);
-    await page.assertBound();
-  };
+  if (!options['target-id']) throw fail('FIXTURE_TARGET');
+  testApp.declaration(options);
 }
 
 // Compare the saved projection across documents only as a fixture check.
@@ -132,9 +121,9 @@ function values(snapshot: state.Snapshot) {
 async function run(args: string[]) {
   const op = args.shift();
   if (op !== 'save' && op !== 'load') throw invalid();
-  const options = parse(args, [...targetFlags, '--name', '--test-environment', '--authorization-file',
+  const options = parse(args, [...targetFlags, '--name', '--test-environment',
     op === 'save' ? '--paths' : '--out']);
-  const verify = checkTarget(options, op);
+  checkTarget(options, op);
   const dir = destination(options.name, op === 'save');
   const archive = op === 'load' ? read(dir) : undefined;
   const requested = state.paths(options.paths);
@@ -143,7 +132,7 @@ async function run(args: string[]) {
   let sent = false;
   try {
     const report = await pages.use(options, async page => {
-      await verify(page);
+      await page.assertBound();
       const ready = await native(page, { mode: 'inspect', forSave: op === 'save' });
       if (ready.status !== 'ready') throw fail('FIXTURE_UNSUPPORTED');
       const expected = archive?.input.expected ?? ready.scene;
@@ -172,7 +161,7 @@ async function run(args: string[]) {
         ? { mode: 'load', expected, token, data: archive.data }
         : { mode: 'save', expected, token });
       if (result.status !== (archive ? 'loaded' : 'saved')) throw fail('FIXTURE_UNCONFIRMED');
-      await verify(page);
+      await page.assertBound();
       const actual = await capture();
       const final = await native(page, { mode: 'inspect' }).catch(() => { throw fail('FIXTURE_UNCONFIRMED'); });
       if (!actual.complete || final.status !== 'ready' || !equal(final.scene, expected) ||
@@ -207,7 +196,7 @@ async function run(args: string[]) {
 
 // User-chosen endpoint, not an inference from transport acknowledgement.
 async function observe(options: Options) {
-  if (options.out !== undefined || options.gameplay !== undefined || options.shop !== undefined ||
+  if (options.out !== undefined || options.gameplay !== undefined ||
       (options.format !== undefined && options.format !== 'json') ||
       (options.screenshot !== undefined && options.screenshot !== 'yes')) throw invalid();
   if (options.host !== 'chrome' && !options['target-id']) throw invalid('INVALID_TARGET');

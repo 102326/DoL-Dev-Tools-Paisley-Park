@@ -1,4 +1,4 @@
-// Generated from resolve.cts by TypeScript 6.0.2; source-lf-sha256=622cec10f8c6cd4f2e0668ae9a6aeb9198c9ee956d0a7b75125f9af9538b4ff9
+// Generated from resolve.cts by TypeScript 6.0.2; source-lf-sha256=df5d28ea2a609e661258cefbcbe13dc1eefbb71c625cb6c8661140bb19e84ed0
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.validateRoot = validateRoot;
@@ -161,7 +161,7 @@ function diagnose(args) {
     try {
         const { version } = locate(target, process.env, external);
         // Metadata in an explicit Tools root is user input. Only print plain release numbers.
-        console.log(JSON.stringify({ status: 'resolved', source, version: /^\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?$/.test(version) ? version : null,
+        console.log(JSON.stringify({ status: 'resolved', source, version: /^\d+\.\d+\.\d+(?:-(?:dev|alpha|beta|rc)\.\d+)?$/.test(version) ? version : null,
             validation: 'Location only. Host discovery and command execution not checked.' }));
     }
     catch (error) {

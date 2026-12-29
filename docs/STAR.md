@@ -52,6 +52,6 @@ node scripts/dol-dev.cjs host start --file "$PWD/examples/workshop/panel.html" -
 node scripts/dol-dev.cjs play action --target chrome:HOST_JSON --test-environment yes --file examples/workshop/signal.json --out artifacts/signal
 ```
 
-## 借用原任务的目标
+## 目标变化
 
-任务正等候决策、原租约仍有效、允许调试且同一目标没有未决操作时，可以将 `--target chrome:HOST_JSON` 换成 `--goal DIR --test-environment yes`。两者不能混用。监看不续租、不消耗动作预算、不提交决策。若任务或目标已经改变，先用 [`play status`](GAMEPLAY.md#接手时先看什么) 核对。
+使用原测试环境和精确页面。文档或进程更换后保留原有事件和观察缺口，核对新目标再开启新的监看窗口。

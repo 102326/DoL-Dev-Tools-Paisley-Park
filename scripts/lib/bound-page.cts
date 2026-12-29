@@ -1,4 +1,5 @@
 import execution = require('./execution-context.cjs');
+import testApp = require('./test-app.cjs');
 import transport = require('./cdp.cjs');
 import {createHash} from 'node:crypto';
 
@@ -32,9 +33,15 @@ async function use<T>(raw:pages.Options,run:(page:pages.Page)=>Promise<T>,settin
     options.targetId!==undefined&&!/^[A-Za-z0-9._:-]{1,128}$/.test(options.targetId) ||
     options.webviewSocket!==undefined&&!/^(?:browser_)?webview_devtools_remote_[0-9]+$/.test(options.webviewSocket)
   ))throw invalid();
-  if((settings.allowMetrics||raw['test-environment']==='yes')&&!chrome&&!options.targetId)throw invalid();
+  const writes = settings.allowMetrics || settings.allowPointer || raw['test-environment']==='yes' ||
+    raw['observer-instrumentation']==='yes' || raw.recording===true;
+  if(writes&&!chrome&&!options.targetId)throw invalid();
   const ctx=execution.create(options,{},settings);
   try{
+    if (writes && !chrome) {
+      const app = await testApp.verify(options,ctx.adb);
+      options.expectedUserId = app.userId;
+    }
     const client=await ctx.ensureWebview();
     const page:pages.Page={
       context:ctx,host:chrome?'chrome':'android',documentHash:documentHash(ctx),

@@ -114,7 +114,7 @@ test('the desktop shortcuts never opt in Android, a stored goal or an explicit n
     ['star','watch','--target','chrome:invalid','--test-environment','no'],
   ]) {
     const result = run([...args,'--out',out], 1);
-    assert.match(result.stderr, /TEST_ONLY/);
+    assert.match(result.stderr, args.includes('--goal') ? /INVALID_CLI_ARGUMENTS/ : /TEST_ONLY/);
     assert.equal(fs.existsSync(out), false);
   }
 });

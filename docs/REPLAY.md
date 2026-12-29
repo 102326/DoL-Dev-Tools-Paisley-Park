@@ -1,6 +1,6 @@
 # 从这里再玩一次
 
-想比较改前和改后，或想走完一个选项再试另一个？在授权的隔离测试副本里保存一次起点，每轮从同一份起点开始。可以使用[独立 Chrome 测试窗口](PC_RUNTIME.md)或已授权的 Android WebView。在工具包根目录运行 `node scripts/dol-dev.cjs --help json`，核对 `version` 和 `play`。以下示例适用于 8.5.0。
+想比较改前和改后，或想走完一个选项再试另一个？在授权的隔离测试副本里保存一次起点，每轮从同一份起点开始。可以使用[独立 Chrome 测试窗口](PC_RUNTIME.md)或已授权的 Android WebView。在工具包根目录运行 `node scripts/dol-dev.cjs --help json`，核对 `version` 和 `play`。下方平台记录保留其历史版本。
 
 ## 保存与回到原处
 
@@ -16,7 +16,7 @@ node scripts/dol-dev.cjs play fixture load --name morning --target "chrome:$A" -
 - 工具自启的 Chrome 在核对浏览器、独立配置和文档后，保存可以省略 `--test-environment yes`。恢复仍要提供。即使只导出，游戏也可能更新导出次数。
 - 起点在当前目录的 `artifacts/fixtures/morning/`。目录中有完整原生存档内容，请留在本机，只读自己信任的输入。同名拒绝覆盖。不要手改文件或把起点加入 Git。
 - 恢复会替换当前游戏进度。工具核对原生返回标记，等旧场景退出、新场景与引擎一致、布局和内容稳定至少 400 毫秒，再复查所选状态。`ignoredTicks` 记录了跳过的重复显示更新，例如同一文本节点位置刷新的时钟。控件、错误提示、节点结构和布局持续变化仍可能超时。读档结果未知时先看现场，不自动重试。
-- 使用 SugarCube 的 `Save.serialize` 和 `Save.deserialize`，不指定玩家槽位。原生钩子仍会运行。读档不撤回 IndexedDB、localStorage、文件、云端或网络操作。只在能承担这些影响的副本上使用。已有未决操作请回[原任务](GAMEPLAY.md#接手时先看什么)核对。
+- 使用 SugarCube 的 `Save.serialize` 和 `Save.deserialize`，不指定玩家槽位。原生钩子仍会运行。读档不撤回 IndexedDB、localStorage、文件、云端或网络操作。只在能承担这些影响的副本上使用。结果不清楚时先看[原始记录](GAMEPLAY.md#接手时先看什么)。
 
 ## 对照两轮试玩
 
@@ -50,11 +50,11 @@ node scripts/dol-dev.cjs play action --target "chrome:$A" --file click.json --te
 
 ## 在平板上使用
 
-用现有[授权范围](GAMEPLAY.md)中的测试包、当前用户和签名，明确选定前台 WebView。保存和恢复分别需要 `save`、`load-save`，两步都要提供 `--test-environment yes`。下例中的 `$Serial`、`$Package`、`$PageId` 和 `$Scope` 对应已核对的设备、包、页面 ID 和授权文件路径。
+提前用 [host test-app](GAMEPLAY.md) 从专用构建生成声明 `$TestApp`。选择前台测试副本及准确的设备 `$Serial`、包名 `$Package` 和 WebView 页面 `$PageId`。保存和恢复均需明确测试环境。
 
 ```powershell
 $page = @('--target', "android:$Serial/$Package", '--target-id', $PageId)
-$test = @('--test-environment', 'yes', '--authorization-file', $Scope)
+$test = @('--test-environment', 'yes', '--test-app', $TestApp)
 node scripts/dol-dev.cjs play fixture save --name morning-android @page @test --paths '$wardrobe.upper[0].name'
 node scripts/dol-dev.cjs play fixture load --name morning-android @page @test --out tablet-A
 # 完成第一轮操作，再记录终点

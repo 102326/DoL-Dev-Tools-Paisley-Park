@@ -79,7 +79,7 @@ function read(filename:string, oneAction = false):journeyAPI.Loaded {
 async function run(options:journeyAPI.Options, loaded:journeyAPI.Loaded, overrides:journeyAPI.Overrides = {}):Promise<journeyAPI.Report> {
   const plan = validate(loaded.plan);
   if (options.host === 'chrome') {
-    options = {...options,chromeRecord:(require('./host-options.cjs') as typeof import('./host-options.cjs')).chrome(options,{gameplay:options.gameplay===true})};
+    options = {...options,chromeRecord:(require('./host-options.cjs') as typeof import('./host-options.cjs')).chrome(options)};
     if (plan.steps.some(s => !['wait','checkpoint'].includes(s.type) && !s.type.startsWith('web-'))) throw Object.assign(Error('Unsupported Chrome action'),{code:'PC_ACTION_UNSUPPORTED'});
     if (!options.out) throw Error('Explicit valid target/output required');
   } else if (options.host !== undefined || !/^[\w.:-]{1,128}$/.test(options.serial || '') || !/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/.test(options.package || '')
@@ -89,6 +89,13 @@ async function run(options:journeyAPI.Options, loaded:journeyAPI.Loaded, overrid
       options.host!=='chrome'&&!options.targetId||!plan.steps.some(s=>s.type.startsWith('web-'))||
       plan.steps.some(s=>!s.type.startsWith('web-')&&s.type!=='wait'&&s.type!=='checkpoint')))throw local.fail('STATE_TARGET');
   if (!options.plan && options.testEnvironment !== true) throw Error('Execution requires explicit test environment');
+  const mutates = plan.steps.some(step => step.type === 'checkpoint' ? step.observerInstrumentation : step.type !== 'wait');
+  if (!options.plan && options.host !== 'chrome' && mutates) {
+    if (plan.steps.some(step=>step.type.startsWith('web-') || (step.type==='checkpoint' && step.observerInstrumentation))
+        && !options.targetId) throw local.fail('INVALID_TARGET');
+    const app = (require('./test-app.cjs') as typeof import('./test-app.cjs')).declaration(options);
+    options = {...options,expectedUserId:app.userId,testBuild:app};
+  }
   const output = path.resolve(options.out!); fs.mkdirSync(output);
   const incidentId = randomUUID(), started = Date.now();
   const report:journeyAPI.Report = { schemaVersion: 1, incidentId, toolVersion: version, source: options.plan ? 'Journey plan' : 'Journey execution',
@@ -154,6 +161,10 @@ async function run(options:journeyAPI.Options, loaded:journeyAPI.Loaded, overrid
   checkpoint();
   try {
     if(options.host!=='chrome') {
+      if (mutates) {
+        const selected = await (require('./test-app.cjs') as typeof import('./test-app.cjs')).verify(options,ctx.adb,options.testBuild);
+        report.testApkSha256=selected.apkSha256;
+      }
       ctx.deviceData=await collectors.device(ctx);ctx.appData=await collectors.app(ctx);
       report.device=redact(ctx.deviceData);report.app=redact(ctx.appData);
     }
@@ -177,8 +188,7 @@ async function run(options:journeyAPI.Options, loaded:journeyAPI.Loaded, overrid
           }
         } else if(step.type==='checkpoint') await captureCheckpoint(step,index,entry);
         else {
-          ctx.recordResource=(value:unknown)=>{entry.artifacts??=[];entry.artifacts.push(save('resource-'+index+'-'+entry.artifacts.length,'native App data generation proof',value))};
-          if(['launch','restart','data-reset'].includes(step.type)) await ctx.closeTransport();
+          if(['launch','restart'].includes(step.type)) await ctx.closeTransport();
           async function observeState(){
             const client=await ctx.ensureWebview();
             return state.capture(client,pages.documentHash(ctx),options.stateSelection!);
@@ -230,8 +240,11 @@ async function run(options:journeyAPI.Options, loaded:journeyAPI.Loaded, overrid
       } finally {entry.captureEnd=new Date().toISOString();entry.durationMs=Date.now()-begin;checkpoint()}
     }
     report.status='complete';
-  } catch {report.status=report.steps.some(s=>s.status==='completed'||s.artifacts?.length)?'partial':'failed'}
-  finally {
+  } catch (error) {
+    const code=(error as ErrorView|null)?.code;
+    if(typeof code==='string' && ['TEST_APP_CHANGED','TEST_APP_REQUIRED','TEST_APP_UNVERIFIED'].includes(code)) report.targetError=code;
+    report.status=report.steps.some(s=>s.status==='completed'||s.artifacts?.length)?'partial':'failed';
+  } finally {
     report.cleanup.push(...await ctx.finish());
     if(report.cleanup.some(c=>c.status==='failed')&&report.status==='complete')report.status='partial';
     report.captureEnd=new Date().toISOString();checkpoint();

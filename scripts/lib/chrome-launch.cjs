@@ -1,4 +1,4 @@
-// Generated from chrome-launch.cts by TypeScript 6.0.2; source-lf-sha256=cb5393e196a43800ddc93b031b841e16308232b847932a8d7cebe67a28e97969
+// Generated from chrome-launch.cts by TypeScript 6.0.2; source-lf-sha256=744509c34015bfcf007f0349f7f288031788e66e45aad5d7461da759ebf890fc
 "use strict";
 'use strict';
 // Owned-browser startup adapted from the MIT ACT4 host, fixed history 52a8893.
@@ -24,6 +24,19 @@ function portContents(file, previous) {
         if (code !== 'ENOENT' && code !== 'EBUSY')
             throw error;
     }
+}
+// Refuse legacy or hand-written records pointing at another profile. This
+// guards against mistakes, not a malicious local user with write access.
+function isolated(profile, id) {
+    const file = path.join(profile, '.ge-test-profile');
+    try {
+        const stat = fs.lstatSync(file);
+        if (typeof id === 'string' && /^[a-f0-9]{32}$/.test(id) && stat.isFile() && stat.size === 32 &&
+            fs.readFileSync(file, 'utf8') === id && fs.realpathSync(profile) === profile)
+            return id;
+    }
+    catch { /* Return one stable error without leaking the profile path. */ }
+    throw fail('PC_TEST_PROFILE_REQUIRED');
 }
 async function launch(options) {
     if (!options.out || !path.isAbsolute(options.executable || '') || !fs.statSync(options.executable).isFile() || !['visible', 'headless'].includes(options.mode))
@@ -59,6 +72,9 @@ async function launch(options) {
     else
         fs.mkdirSync(profile, { mode: 0o700 });
     profile = fs.realpathSync(profile);
+    const isolationId = options.resume ? isolated(profile, options.resume.isolationId) : require('node:crypto').randomBytes(16).toString('hex');
+    if (!options.resume)
+        fs.writeFileSync(path.join(profile, '.ge-test-profile'), isolationId, { flag: 'wx', mode: 0o600 });
     const active = path.join(profile, 'DevToolsActivePort');
     const previous = options.resume ? portStamp(active) : undefined;
     const logs = [];
@@ -128,7 +144,7 @@ async function launch(options) {
             throw fail('PC_TARGET_UNAVAILABLE');
         const target = { host: 'chrome', profileId: createHash('sha256').update(profile).digest('hex'), browserId: socket.slice('/devtools/browser/'.length), processId: browser.pid, endpoint, targetId: pages[0].id, origin: url.origin, profilePath: profile };
         host = await new ChromeHost(target).open();
-        const record = { format: 'paisley-owned-chrome', version: 1, executable: options.executable, profilePath: profile, mode: options.mode, createdAt: new Date().toISOString(), browserVersion: await host.verifyBrowser(), resourceDigest: options.resourceDigest, ...(options.resume && options.resume.resourceDigest !== options.resourceDigest ? { previousResourceDigest: options.resume.resourceDigest, resourceUpdateReviewed: true } : {}), target: { ...target, document: host.binding } };
+        const record = { format: 'paisley-owned-chrome', version: 1, isolationId, executable: options.executable, profilePath: profile, mode: options.mode, createdAt: new Date().toISOString(), browserVersion: await host.verifyBrowser(), resourceDigest: options.resourceDigest, ...(options.resume && options.resume.resourceDigest !== options.resourceDigest ? { previousResourceDigest: options.resume.resourceDigest, resourceUpdateReviewed: true } : {}), target: { ...target, document: host.binding } };
         if (closed || failed)
             throw fail('PC_LAUNCH_FAILED');
         const hostFile = path.join(output, 'host.json');
@@ -159,5 +175,5 @@ async function launch(options) {
     }
     return started;
 }
-const launcher = { launch };
+const launcher = { launch, isolated };
 module.exports = launcher;

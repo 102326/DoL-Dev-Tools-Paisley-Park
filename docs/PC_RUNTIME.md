@@ -1,6 +1,8 @@
 # PC 本地测试入口
 
-使用独立 Chrome 检查问题。查一个按钮的宽度或遮挡，直接用 [`audit`](INSPECTORS.md)。要保留整页截图和事件，用 `snapshot --only page`。需要重复操作时用 [`play action` 或 `play journey`](#动作与结果)。
+查样式或遮挡可直接用 [audit](INSPECTORS.md)，留截图和事件可用 `snapshot --only page`。
+
+只连接本工具创建的隔离 Chrome。9.0 启动后在新 Profile 里独占创建随机标记 `.ge-test-profile`。记录与标记必须相符，另查进程、浏览器、Profile、页面和文档。旧版记录缺标记时，用新目录启动并保留旧环境，不要给个人 Profile 补标记。标记用于防误选，不能防止本机恶意篡改。
 
 ## 启动与资源
 
@@ -37,7 +39,7 @@ Chrome 启动器在 CDP 关闭抛错时仍尝试停止自己创建的浏览器�
 
 HTTP 字段是关闭服务前的快照：`connections`、`requests`、规范首页 GET 的 `mainGetRequests`、`mainResponsesFinished`、`mainResponsesClosedEarly`。各计数到65535饱和，`truncated`说明丢失精确总数。HEAD、错误 Host 和其他资源不计入首页GET；Node默认 HTTP 解析错误处理不变。
 
-结合原 `chrome/launch.json` 和本地 Chrome 日志，可以区分“尚无完整请求”“首页请求未完成响应”“响应已结束但文档仍未提交”等观测位置。服务计数不能归属于某个Tab，也不能证明浏览器已提交文档或脚本已就绪。`readyRecordReturned:false`只表示没有返回可用owned记录，不证明页面从未运行脚本，更不能结清GER副作用。记录不改变超时、目标选择、身份检查或重试策略，不默认上传。
+结合原 `chrome/launch.json` 和本地 Chrome 日志，可以区分“尚无完整请求”“首页请求未完成响应”“响应已结束但文档仍未提交”等观测位置。服务计数不能归属于某个Tab，也不能证明浏览器已提交文档或脚本已就绪。`readyRecordReturned:false`只表示没有返回可用owned记录，不证明页面从未运行脚本。记录不改变超时、目标选择、身份检查或重试策略，不默认上传。
 
 F07历史两次空文档的物理原因仍未定位。受控扣住首页可重现相同表象，扣住脚本可得到另一种状态；这些控制与后续成功运行不能追认为旧失败根因已修复。
 
@@ -57,7 +59,7 @@ node scripts/dol-dev.cjs snapshot --only page --target "chrome:$NEW_HOST_JSON" -
 node scripts/dol-dev.cjs play action --target "chrome:$NEW_HOST_JSON" --file "$REVIEWED_ACTION_JSON" --out "$NEW_ACTION_EVIDENCE" --test-environment yes
 ```
 
-例如 `{"type":"web-click","selector":"#purchase"}` 会检查目标中心并发送鼠标输入。要直接触发 DOM 逻辑时才用 `web-activate`。它可能绕过遮挡。[完整动作说明](ACTIONS.md#固定动作)还包括 `web-focus` 和 `web-input`。不支持 Android 原生动作。按目标串行调用，避免与 CUA、手动操作或另一个进程同时派发。普通 Debug 没有跨进程业务锁或去重；重复调用可以重复点击。需要预算和未决效果仲裁时使用下述 GER，不用本命令替代。
+例如 `{"type":"web-click","selector":"#purchase"}` 会检查目标中心并发送鼠标输入。要直接触发 DOM 逻辑时才用 `web-activate`。它可能绕过遮挡。[完整动作说明](ACTIONS.md#固定动作)还包括 `web-focus` 和 `web-input`。不支持 Android 原生动作。按目标串行调用，避免与 CUA、手动操作或另一个进程同时派发。普通 Debug 没有跨进程业务锁或去重；重复调用可以重复点击。
 
 `play action` 在同一文档内对比派发前和收到回执后的现场。无需写探针，命令会返回简报，详情保存在本次目录的 `diff.json`。
 
@@ -84,7 +86,7 @@ node scripts/dol-dev.cjs play action --target "chrome:$NEW_HOST_JSON" --file "$R
 
 可选 `--probe ABS_REVIEWED_JS` 读取获审的页面表达式，例如测试页的 `window.neutralWorkshop.read()`。表达式在页面执行，工具不证明它只读，不是权限沙箱。其摘要与执行前后结果留本地供独立核对；不要把源码中的预期值当现场结果。
 
-派发前写入本地 manifest；进程中断时 `dispatching-unknown` 保留不确定性，无自动重放。`dispatch-acknowledged` 只说明该次原动作收到确认，`businessOutcome` 始终不自行推断。后续证据失败不抹掉已经收到的 ACK。它不是 Effect Ledger，也不自动结清旧 GER pending。持久受保护操作必须由一个协调器派发，并读取同次操作的原业务状态/回执。
+派发前写入本地 manifest；进程中断时 `dispatching-unknown` 保留不确定性，无自动重放。`dispatch-acknowledged` 只说明该次原动作收到确认，`businessOutcome` 始终不自行推断。后续证据失败不抹掉已经收到的 ACK。新连接只证明当前观察结果。
 
 ## 保留进度与跨机器
 
@@ -92,21 +94,11 @@ node scripts/dol-dev.cjs play action --target "chrome:$NEW_HOST_JSON" --file "$R
 
 Windows PowerShell 同样调用 `node scripts/dol-dev.cjs ...`，变量用 `$HTML` 等，Chrome 路径如 `C:\Program Files\Google\Chrome\Application\chrome.exe`。清单中的 file 必须换成 Windows 本机路径；JSON 可用 `ConvertTo-Json` 生成。host.json 含本机进程和 Profile 身份，不作为另一台机器可直接重用的连接文件。Chrome 为外部可选依赖，不安装 SDK/ADB。
 
-## 共享 GER 与标准 Evidence
+## 标准 Evidence
 
 ```sh
-node scripts/dol-dev.cjs play start --target "chrome:$HOST_JSON" --file "$REVIEWED_GOAL" --store "$SHARED_SQLITE" --out "$NEW_GOAL" --test-environment yes
-node scripts/dol-dev.cjs play request --goal "$NEW_GOAL" --test-environment yes
-node scripts/dol-dev.cjs play propose --goal "$NEW_GOAL" --file "$REVIEWED_CURRENT_PROPOSAL" --test-environment yes
-node scripts/dol-dev.cjs play dispatch --goal "$NEW_GOAL" --test-environment yes
 node scripts/dol-dev.cjs evidence --target "chrome:$HOST_JSON" --out "$NEW_EVIDENCE" --scope main --css yes --storage yes --environment yes --web-performance yes
 ```
-
-[持久任务](GAMEPLAY.md)使用根目录锁定的 XState 和 Node SQLite，保存决策、预算、工作记忆及操作记录，并阻止已失去执行权的会话继续写入。Session 存储最初的 target/document；后续 request/resume/reconcile 不重新读取 host-file，不自动接受新文档。刷新、hash、导航、重启或更换标签后旧 Session 安全拒绝，旧 pending 保留。新 Session 仍共享整个 Profile 的 targetKey；换标签、origin、浏览器实例或绑定不能解除同 Store 中的未决效果，换 Store 也不是隔离证明。
-
-Chrome 的 Profile 路径摘要和资源摘要不是数据世代证明；不填充 Android nativeIdentity/resourceGeneration，也不声称识别所有原地清存储或游戏数据重置。当前合同限定最初的 live browser/document，不能把 Android pending 迁移到 PC。已持久结算的页面回执仅在所属 Chrome 执行上下文的批次中回收，其他标签不能代为确认；未决回执不参与回收。
-
-受审项目 Recipe 可使用 Chrome scope：`host:"chrome"`、绝对 `workspace`、选定 `profileId`、完整 `origin`、明确 `intents`、`dataDomain:"chrome-origin-storage"`。这记录宿主已授予的数据/任务范围，不自行授予权限，不接受 Android 占位 serial/package/signer 或 data-reset。详见 [项目 Recipe](PROJECT_EXPERIMENTS.md)。原生 DoL Provider 保留源码/函数指纹及终态要求；未匹配的游戏版本不会退回普通点击。
 
 标准 Evidence 保存 incident、原 target 的去路径身份摘要、通用采集和每步完整性；Android 专属请求标 unsupported。已审查的可选 Integration 可通过原 `--integration` / `--integration-file` 入口在 Chrome worker 中执行，固定原 target/document；导航或模块失败不使已完成的通用采集失效，详见 [Integration 文档绑定](INTEGRATIONS.md#chrome-原文档绑定)。Chrome 环境仅含 browser/runtime，不补造 Android 元数据；Compare/Known Good 的完整性要求见 [EVIDENCE_TOOLS](EVIDENCE_TOOLS.md)。
 

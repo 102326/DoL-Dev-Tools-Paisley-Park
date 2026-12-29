@@ -8,12 +8,7 @@ function fixture(t:TestContext){
  // The isolated Program resolves the same installed compiler declarations without installing dependencies.
  fs.mkdirSync(path.join(home,'node_modules'));
  fs.symlinkSync(path.resolve(path.dirname(compiler),'..'),path.join(home,'node_modules/typescript'),process.platform==='win32'?'junction':'dir');
- fs.mkdirSync(path.join(root,'node_modules'));
- fs.symlinkSync(path.join(actual,'node_modules/xstate'),path.join(root,'node_modules/xstate'),process.platform==='win32'?'junction':'dir');
  for(const file of ['build.cjs','tsconfig.json','browser-tsconfig.json'])fs.copyFileSync(path.join(actual,'tools/typescript',file),path.join(home,file));
- const abiSource=path.join(actual,'scripts/lib/browser-abi'),abiTarget=path.join(root,'scripts/lib/browser-abi');
- fs.mkdirSync(abiTarget,{recursive:true});
- for(const file of fs.readdirSync(abiSource).filter(file=>file.endsWith('.d.cts')))fs.copyFileSync(path.join(abiSource,file),path.join(abiTarget,file));
  const config=JSON.parse(fs.readFileSync(path.join(home,'tsconfig.json')) as unknown as string) as {files:string[]};
  const nodeFiles=config.files.map(file=>path.resolve(home,file)),browserFiles=(JSON.parse(fs.readFileSync(path.join(home,'browser-tsconfig.json')) as unknown as string) as {files:string[]}).files.map(file=>path.resolve(home,file));
  const files=[...nodeFiles,...browserFiles],browserOutputs=browserFiles.flatMap(file=>['.cjs','.d.cts'].map(ext=>path.join(root,'scripts/lib/browser',path.basename(file,'.cts')+ext)));

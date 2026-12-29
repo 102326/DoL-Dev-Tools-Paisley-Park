@@ -9,13 +9,13 @@ interface AndroidBinding {frameId:string;loaderId:string;url:string;documentURL:
 type Transport=collectionTypes.Transport;
 interface ChromeReader extends execution.BoundClient {open():Promise<unknown>;close():void;capture:Capture}
 declare namespace execution {
- interface Options extends collectionTypes.Options {host?:unknown;package?:string;targetId?:unknown;gameplay?:boolean;chromeRecord?:{target:targets.Chrome};[key:string]:unknown}
+ interface Options extends collectionTypes.Options {host?:unknown;package?:string;expectedUserId?:string;targetId?:unknown;gameplay?:boolean;chromeRecord?:{target:targets.Chrome};[key:string]:unknown}
  interface CommandSettings {timeout?:number;signal?:AbortSignal;[key:string]:unknown}
  interface Settings {onDocumentEvent?:cdp.OnEvent;timeoutMs?:number;allowMetrics?:boolean;allowPointer?:boolean;started?:number;captureEvents?:boolean;connectTimeoutMs?:number}
  interface Adb {(...args:string[]):Promise<Buffer>;execute?:(args:string[],settings?:CommandSettings)=>Promise<Buffer>}
  interface BoundClient {assertBound():Promise<void>;evaluate(expression:string):Promise<unknown>;send(method:string,params?:Record<string,unknown>,settings?:unknown):Promise<unknown>}
  interface CleanupResult {status:'completed'|'failed';resource?:string;reason?:string}
- interface Context {options:Options;adb:Adb;cleanup:(()=>unknown)[];cleanupAdb(...args:string[]):Promise<Buffer>;assertActive():void;markSideEffect():void;resetSideEffect():void;readonly actionDispatched:boolean;readonly timedOut:boolean;pause(ms:number):Promise<void>;closeTransport():Promise<void>;ensureWebview():Promise<BoundClient>;finish():Promise<CleanupResult[]>;client?:BoundClient;appPid?:string|null;endpoint?:string;capture?:Capture;cdpWindow?:collectionTypes.Context['cdpWindow'];cdpCaptureStart?:string;recordResource?:(value:unknown)=>void;channels?:Record<string,'available'|'unsupported'>;assertForeground?:()=>Promise<void>;[key:string]:unknown}
+ interface Context {options:Options;adb:Adb;cleanup:(()=>unknown)[];cleanupAdb(...args:string[]):Promise<Buffer>;assertActive():void;markSideEffect():void;resetSideEffect():void;readonly actionDispatched:boolean;readonly timedOut:boolean;pause(ms:number):Promise<void>;closeTransport():Promise<void>;ensureWebview():Promise<BoundClient>;finish():Promise<CleanupResult[]>;client?:BoundClient;appPid?:string|null;endpoint?:string;capture?:Capture;cdpWindow?:collectionTypes.Context['cdpWindow'];cdpCaptureStart?:string;channels?:Record<string,'available'|'unsupported'>;assertForeground?:()=>Promise<void>;[key:string]:unknown}
  interface Overrides {adb?:Adb;connect?:collectionTypes.Connector;chromeHostFactory?:(target:targets.Chrome)=>ChromeReader;[key:string]:unknown}
 }
 const collectors:typeof import('./collectors.cjs')=require('./collectors.cjs');
@@ -120,6 +120,8 @@ function create(options:execution.Options, overrides:execution.Overrides = {}, s
       const pid = (await adb('shell', 'pidof', options.package!)).toString().trim();
       if (!/^\d+$/.test(pid)) throw Error('App identity unavailable');
       await ctx.closeTransport(); assertActive();
+      if (options.expectedUserId !== undefined)
+        await (require('./test-app.cjs') as typeof import('./test-app.cjs')).verifyProcess(adb,options.package!,options.expectedUserId,pid);
       ctx.appPid = pid;
       await collectors.forward(ctx);
       forwardAllocationUncertain = false;
@@ -156,6 +158,8 @@ function create(options:execution.Options, overrides:execution.Overrides = {}, s
             if (client !== transport || ctx.client !== bound) throw Object.assign(Error('Android transport binding closed'), { code: 'ANDROID_BINDING_CLOSED' });
             if (invalid) reject(invalid);
             if (transport.isOpen && !transport.isOpen()) reject('CDP_CONNECTION_CLOSED');
+            if (options.expectedUserId !== undefined &&
+                (await adb('shell','am','get-current-user')).toString().trim() !== options.expectedUserId) reject('TEST_APP_CHANGED');
             if ((await adb('shell', 'pidof', options.package!)).toString().trim() !== pid) reject('ANDROID_TARGET_CHANGED');
             const current = (await transport.send('Page.getFrameTree') as {frameTree?:{frame?:Frame}}).frameTree?.frame;
             if (invalid || !current || current.id !== binding!.frameId || current.loaderId !== binding!.loaderId || current.url !== binding!.url) return reject('ANDROID_DOCUMENT_CHANGED');
@@ -215,7 +219,7 @@ function create(options:execution.Options, overrides:execution.Overrides = {}, s
     },
   };
   if (options.host === 'chrome') {
-    options={...options,chromeRecord:(require('./host-options.cjs') as typeof import('./host-options.cjs')).chrome(options,{gameplay:options.gameplay===true})};ctx.options=options;
+    options={...options,chromeRecord:(require('./host-options.cjs') as typeof import('./host-options.cjs')).chrome(options)};ctx.options=options;
     let opened = false;
     ctx.assertForeground = async () => { assertActive(); if (client) await (client as ChromeReader).assertBound(); assertActive(); };
     ctx.ensureWebview = async () => {

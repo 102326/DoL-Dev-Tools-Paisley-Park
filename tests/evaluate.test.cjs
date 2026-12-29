@@ -60,7 +60,7 @@ test('CLI refuses to overwrite an existing report', async () => {
     fs.writeFileSync(shim, `global.fetch=async()=>({ok:true,json:async()=>[{type:'page',title:'Degrees of Lewdity',webSocketDebuggerUrl:'ws://localhost/debug'}]});global.WebSocket=class{constructor(){queueMicrotask(()=>this.onopen())}send(){queueMicrotask(()=>this.onmessage({data:JSON.stringify({id:1,result:{result:{value:42}}})}))}close(){}};`);
     const run = spawnSync(process.execPath, ['--require', shim, path.resolve(__dirname, '../scripts/adb-evaluate.cjs'), source, output], { encoding: 'utf8' });
     assert.equal(run.status, 1);
-    assert.match(run.stderr, /EEXIST/);
+    assert.match(run.stderr, /OUTPUT_EXISTS/);
     assert.equal(fs.readFileSync(output, 'utf8'), 'keep');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

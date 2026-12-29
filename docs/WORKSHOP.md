@@ -32,7 +32,7 @@ Activity/WebView 原生 recreate、凭据解锁或专有 Mod 热替换依赖目�
 
 CLI screen/layout 提供画面/结构；ADB 输入、CDP DOM click、trusted touch 分别记录，不混称。官方网页查阅标为 official-web，不冒充运行过 KB。CLI 示例与本机 help 有漂移时，保留真实失败并按本机支持的命令调整，不自动安装升级。授权范围包含 helper 时自动选择 allow-helper；普通诊断不要求每次调用全套工具。
 
-授权的独立 Debug 准备可改变虚拟金钱、物品、剧情、时间或测试存档，必须与原 Bug 触发条件、真实购买结果和已有未决事实分开记录。目标包/签名/user/数据范围复核后执行；PID/Document 变化重新绑定，同一有效授权不逐动作重新确认。旧 Unknown 不因重载或更换 Store 消失；真实重建需可核验代次，未实现相应合同不能宣称已隔离。
+在核对后的专用副本里可自由构造金钱、物品、时间和测试档。标明初始条件与构造来源。设备或文档身份改变后重新绑定，真实外部资源不在授权内。
 
 没有当前合适的 Mod Bug 时，不恢复已修历史版本或人为制造故障。可用研发中实际发现的源码缺陷证明调查、修复和回归，单独核验制品身份与失败恢复。完整 Android Mod 自主修复闭环标为 Not Validated，不冒充通过，也不阻塞本轮其它约定实现。历史夹具记录只保留其原证据范围。
 
@@ -64,6 +64,7 @@ SVG 只画结构地址/数值矩形和明确标注的尺寸、中心采样提示
 另有 [verify-webview.cjs](../examples/workshop/verify-webview.cjs)，只部署仓库固定 [webview-fixture.js](../examples/workshop/webview-fixture.js) 的复制品；不是任意脚本 runner。
 
 ```powershell
+$env:GE_TEST_APP = (Resolve-Path test-build.json).Path
 node examples/workshop/verify-webview.cjs DEVICE_SERIAL YOUR.APP.PACKAGE artifacts/webview-workshop-001 --test-environment=yes
 ```
 
@@ -94,6 +95,7 @@ node examples/workshop/verify-mod.cjs PATH_TO_EXISTING_GAME_HTML artifacts/mod-w
 [verify-android-mod.cjs](../examples/workshop/verify-android-mod.cjs)复用上面已完成的桌面Workshop制品与SHA，仅在明确测试App中创建自有iframe。需已有ADB、Python标准库、标准游戏page和支持`uniqueContextId`的CDP；不支持所需元信息/API就停止。
 
 ```powershell
+$env:GE_TEST_APP = (Resolve-Path test-build.json).Path
 node examples/workshop/verify-android-mod.cjs DEVICE_SERIAL YOUR.APP.PACKAGE PATH_TO_EXISTING_GAME_HTML COMPLETE_DESKTOP_WORKSHOP_DIR artifacts/android-mod-workshop-001 --test-environment=yes
 ```
 
@@ -105,8 +107,7 @@ node examples/workshop/verify-android-mod.cjs DEVICE_SERIAL YOUR.APP.PACKAGE PAT
 
 ## Native data reset trials
 
-An authorized full App-user-data rebuild uses the existing Action/Journey with explicit scope and the original shared Store. See [resource generations](RESOURCE_GENERATIONS.md) for native proof, historical Unknown visibility, partial reset recovery and schema compatibility. Save a SQLite-consistent backup before first use; do not copy records into a new Store or describe a marker alone as isolation. Keep each phase Evidence and the fixed source/diff identity with the trial.
-
+Use a [dedicated test build](GAMEPLAY.md) for Android. Keep original data and historical evidence separate. This CLI never resets an existing installation.
 
 ## Agent task notes
 
@@ -121,6 +122,5 @@ The examples above are not an exclusive list. Search-discovered third-party skil
 After evidence establishes an actionable issue, locate the implicated source in the user-selected project. Make the scoped change, use that project's existing build/deploy workflow when authorized by the task, verify the same affected page/action on the identified test target, and retain before/after evidence. Source tests, build success, deployment version and actual device behavior are separate proof levels. Use current real defects when available; do not resurrect a fixed historical bug or deliberately break a product to create acceptance evidence. Without a suitable current Mod case, retain the full Android Mod repair loop as Not Validated and continue the committed core work. Wrong-artifact rejection and real failure recovery remain independently provable; never call a fixture or source regression a completed persistent Mod deployment. Do not edit unknown third-party code or assume every Mod has Soft & Wet's Adapter model.
 
 - Change only the implicated source or adapter after enough evidence exists. Verify the affected behavior with the smallest relevant check; do not trigger whole-project or device tests merely because a diagnostic command ran.
-
 
 The [capability blueprint](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cf405fdf132468a8ca9dbb8a3a2c7efbf8e874b1/docs/BLUEPRINT.md) distinguishes implemented, external and conditional paths. Verify --help and current docs before use; never invent a planned CLI command. Workshop includes isolated fixtures plus a [target-owned native/APK recipe](NATIVE_RECREATE.md) and [real business Mod update](BUSINESS_MOD_UPDATE.md) verified in a separate offline game App. Native proof binds actual objects, including a separate same-Activity WebView replacement; business proof binds persistent loading and a settings scenario. These do not prove all saves or all business scenes. Use the target project's own commands; a completed receipt does not authorize modifying another package, and recorder candidates still need review.

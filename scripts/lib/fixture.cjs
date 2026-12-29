@@ -1,4 +1,4 @@
-// Generated from fixture.cts by TypeScript 6.0.2; source-lf-sha256=2036a94194ba46e3dc089325fa4b5db92ae432cc745072f67fe14b788edabbc1
+// Generated from fixture.cts by TypeScript 6.0.2; source-lf-sha256=0e82960ebf98270b922c999415f6e94ec223063c56790eb407c162ab9f276256
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
@@ -7,7 +7,7 @@ const cli_common_cjs_1 = require("./cli-common.cjs");
 const pages = require("./bound-page.cjs");
 const state = require("./state-diff.cjs");
 const local = require("./local-evidence.cjs");
-const grant = require("./game-scope.cjs");
+const testApp = require("./test-app.cjs");
 const probe = require("./browser/fixture.cjs");
 const replay = require("./play-compare.cjs");
 const { fail } = local;
@@ -98,23 +98,13 @@ function checkTarget(options, op) {
     if (!ownedExport && options['test-environment'] !== 'yes')
         throw fail('FIXTURE_TARGET');
     if (options.host === 'chrome') {
-        if (options['authorization-file'] !== undefined || options['target-id'] !== undefined)
+        if (options['test-app'] !== undefined || options['target-id'] !== undefined)
             throw fail('FIXTURE_TARGET');
-        return async (_page) => { };
+        return;
     }
-    const scope = local.json(options['authorization-file'], 8192, 'FIXTURE_TARGET');
-    const intent = cli_common_cjs_1.fixtureIntents[op];
-    if (!options['target-id'] || !grant.validate(scope) || scope.host === 'chrome' ||
-        options.serial !== scope.serial || options.package !== scope.package || !scope.intents.includes(intent)) {
+    if (!options['target-id'])
         throw fail('FIXTURE_TARGET');
-    }
-    return async (page) => {
-        const adb = page.context.adb;
-        const user = (await adb('shell', 'am', 'get-current-user')).toString().trim();
-        const info = (await adb('shell', 'dumpsys', 'package', scope.package)).toString();
-        grant.assertTarget({ ...options, projectIntent: intent }, { scope }, user, info);
-        await page.assertBound();
-    };
+    testApp.declaration(options);
 }
 // Compare the saved projection across documents only as a fixture check.
 // Ordinary state.compare still requires both observations in ONE document.
@@ -125,9 +115,9 @@ async function run(args) {
     const op = args.shift();
     if (op !== 'save' && op !== 'load')
         throw (0, cli_common_cjs_1.invalid)();
-    const options = (0, cli_common_cjs_1.parse)(args, [...cli_common_cjs_1.targetFlags, '--name', '--test-environment', '--authorization-file',
+    const options = (0, cli_common_cjs_1.parse)(args, [...cli_common_cjs_1.targetFlags, '--name', '--test-environment',
         op === 'save' ? '--paths' : '--out']);
-    const verify = checkTarget(options, op);
+    checkTarget(options, op);
     const dir = destination(options.name, op === 'save');
     const archive = op === 'load' ? read(dir) : undefined;
     const requested = state.paths(options.paths);
@@ -136,7 +126,7 @@ async function run(args) {
     let sent = false;
     try {
         const report = await pages.use(options, async (page) => {
-            await verify(page);
+            await page.assertBound();
             const ready = await native(page, { mode: 'inspect', forSave: op === 'save' });
             if (ready.status !== 'ready')
                 throw fail('FIXTURE_UNSUPPORTED');
@@ -169,7 +159,7 @@ async function run(args) {
                 : { mode: 'save', expected, token });
             if (result.status !== (archive ? 'loaded' : 'saved'))
                 throw fail('FIXTURE_UNCONFIRMED');
-            await verify(page);
+            await page.assertBound();
             const actual = await capture();
             const final = await native(page, { mode: 'inspect' }).catch(() => { throw fail('FIXTURE_UNCONFIRMED'); });
             if (!actual.complete || final.status !== 'ready' || !equal(final.scene, expected) ||
@@ -206,7 +196,7 @@ async function run(args) {
 }
 // User-chosen endpoint, not an inference from transport acknowledgement.
 async function observe(options) {
-    if (options.out !== undefined || options.gameplay !== undefined || options.shop !== undefined ||
+    if (options.out !== undefined || options.gameplay !== undefined ||
         (options.format !== undefined && options.format !== 'json') ||
         (options.screenshot !== undefined && options.screenshot !== 'yes'))
         throw (0, cli_common_cjs_1.invalid)();

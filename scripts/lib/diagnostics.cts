@@ -17,16 +17,17 @@ const initialDocumentReasons = new Set(['initial-empty-document','initial-url-mi
 
 
 const entries = {
+  TEST_APP_CHANGED: ['target.test-app','Confirm the dedicated APK, selected user and foreground process. Check the original target before sending input.'],
+  TEST_APP_UNVERIFIED: ['target.test-app','Check installed APK bytes, Android user and matching process UID. Split APKs are not supported.'],
+  PC_TEST_PROFILE_REQUIRED: ['target.profile','Use host start with a new isolated profile. Keep any previous profile separate.'],
   PC_DIALOG_PENDING: ['action.result','A page dialog opened without an observed close event. Inspect the original page and manifest before any further action. Do not replay the input.'],
-  PC_DOCUMENT_CHANGED: ['pc.document','The original document binding is invalid. Preserve pending effects; a fresh binding is for new work, not settlement or automatic replay.'],
+  PC_DOCUMENT_CHANGED: ['pc.document','Verify the original page, then bind the exact current document for new work. Do not replay input.'],
   PC_TARGET_UNAVAILABLE: ['pc.target','The exact owned page is unavailable. Inspect host pages; no replacement page was adopted.'],
   PC_BROWSER_METADATA_INVALID: ['pc.browser','The original browser identity response is malformed. Inspect the owned endpoint; this does not prove a device fault or process change. No other browser was adopted.'],
   PC_BROWSER_UNAVAILABLE: ['pc.browser','The original owned browser is unavailable. Inspect its local instance records; no other browser was adopted.'],
   PC_BROWSER_IDENTITY_CHANGED: ['pc.browser','The live browser, endpoint or Profile differs from the original record. Preserve original execution evidence; do not retarget.'],
   PC_ACTION_UNSUPPORTED: ['pc.action','Use reviewed Web actions for Chrome; native Android actions require their explicit Android target.'],
   PC_CLEANUP_UNCONFIRMED: ['pc.cleanup','Owned instance cleanup was not fully confirmed. Retain its Profile and local records, including startup-failure.json when present; inspect this instance before reusing it. Do not assume its browser or HTTP listener is closed. No automatic cleanup retry or operation replay.'],
-  PROJECT_SCOPE_TARGET_CHANGED: ['gameplay.authority','The original authorized target/data domain does not match. Keep the original Session and unresolved effects; supplied identity omitted.'],
-  PROJECT_SCOPE_INTENT_CHANGED: ['gameplay.authority','The requested operation is outside the recorded authority. Review the task scope; no automatic expansion or retry.'],
   SOURCE_REQUEST_INVALID: ['source.request','Use schemaVersion 1, bounded literal clues and limits. Supply an absolute --root; query files omit root/revision. See docs/GAME_SOURCE.md.'],
   SOURCE_QUERY_INVALID: ['source.query','Provide a readable regular UTF-8 JSON query file at most 65536 bytes; no output was published. See schemas/source-find-query-v1.schema.json.'],
   SOURCE_ROOT_UNAVAILABLE: ['source.identity','Check the reviewed source directory and permissions. No game download or alternate root was selected.'],
@@ -91,7 +92,7 @@ function describe(error: unknown): diagnostics.Diagnostic | null {
   } else if (code === 'WEB_ACTION_REJECTED') {
     stage = 'action.result';
     hint = Object.hasOwn(rejections,reason) ? rejections[reason] : 'The web action was not confirmed; the rejection cause is unknown.';
-    hint += ' This diagnostic does not prove zero side effects or settle a Gameplay effect.';
+    hint += ' Check the original page for effects before another input.';
   } else if(code==='PC_DOCUMENT_CHANGED'&&initialReason){
     stage='pc.document';hint='The requested initial document binding is not ready on the selected target; no binding was created. For host start, inspect startup-failure.json when available, together with the owned HTTP/Chrome records. The cause is unknown; no alternate target or automatic action retry was attempted. Preserve any historical pending effects.';
   } else if (knownCode(code)) [stage,hint] = entries[code];

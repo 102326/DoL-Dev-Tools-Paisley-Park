@@ -50,7 +50,8 @@ console.log(JSON.stringify({inputs:['entry.js']}));`);
   const profile = fs.realpathSync(workspace);
   const origin = 'http://127.0.0.1:8000';
   const binding = path.join(workspace, 'host.json');
-  fs.writeFileSync(binding, JSON.stringify({ format: 'paisley-owned-chrome', version: 1, executable: process.execPath,
+  const isolationId='f'.repeat(32); fs.writeFileSync(path.join(profile,'.ge-test-profile'),isolationId);
+  fs.writeFileSync(binding, JSON.stringify({ format: 'paisley-owned-chrome', version: 1, isolationId, executable: process.execPath,
     resourceDigest: 'b'.repeat(64), profilePath: profile, target: { host: 'chrome', profilePath: profile,
       profileId: require('node:crypto').createHash('sha256').update(profile).digest('hex'),
       browserId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', processId: 2147483647, targetId: 'selected', origin,

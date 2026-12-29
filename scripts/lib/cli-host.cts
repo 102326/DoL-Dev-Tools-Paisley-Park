@@ -11,7 +11,11 @@ interface TargetView {
   webSocketDebuggerUrl?: unknown;
 }
 export async function run(command: string, sub: string | undefined, args: string[]) {
-  if (command === 'host' && sub === 'android') {
+  if (command === 'host' && sub === 'test-app') {
+    const o = parse(args,['--target','--user','--apk','--dedicated-test-app','--out']);
+    const testApp = require('./test-app.cjs') as typeof import('./test-app.cjs');
+    console.log(JSON.stringify(await testApp.declare(o)));
+  } else if (command === 'host' && sub === 'android') {
     const o = parse(args, ['--serial', '--out', '--allow-helper']);
     if (!o.serial || !o.out || o['allow-helper'] !== 'yes') throw invalid();
     const { inspect } = require('../android-inspect.cjs') as typeof import('../android-inspect.cjs');

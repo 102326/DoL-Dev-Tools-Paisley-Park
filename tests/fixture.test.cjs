@@ -164,7 +164,7 @@ test('fixture help and scope/path errors work without connecting or disclosing a
     ['--target', 'android:PRIVATE/org.game', '--target-id', 'a', '--test-environment', 'yes'],
   ]) {
     const r = run(['play', 'fixture', 'save', '--name', 'test', ...opts], 1);
-    assert.match(r.stderr, /FIXTURE_TARGET/);
+    assert.match(r.stderr, opts.at(-1)==='yes' ? /TEST_APP_REQUIRED/ : /FIXTURE_TARGET/);
     assert.doesNotMatch(r.stderr, /PRIVATE/);
   }
   for (const name of ['../private', 'x:y', 'NUL', 'CON', 'com1', 'a/b', 'bad.', 'a\\b']) {
@@ -175,7 +175,7 @@ test('fixture help and scope/path errors work without connecting or disclosing a
   for (const args of [['--target','chrome:PRIVATE'],
       ['--target','android:PRIVATE/org.game','--test-environment','yes','--target-id','different']]) {
     const r = run(['play','fixture','load','--name','test', ...args],1);
-    assert.match(r.stderr, /FIXTURE_TARGET/);
+    assert.match(r.stderr, args.length>2 ? /TEST_APP_REQUIRED/ : /FIXTURE_TARGET/);
     assert.doesNotMatch(r.stderr, /PRIVATE/);
   }
 });

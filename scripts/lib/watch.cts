@@ -10,7 +10,6 @@ import type cdp from './cdp.cjs';
 interface Options extends pages.Options {
   out?: string;
   seconds?: string;
-  goal?: string;
 }
 interface Frame {
   line: number;
@@ -478,26 +477,8 @@ async function run(o: Options, ready: (value: unknown) => void) {
     log.onEvent(method, params);
     if (log.incident) wake.abort();
   };
-  let owner: ReturnType<typeof import('./game-goal.cjs').watchTarget> | undefined;
-  try {
-    if (o.goal !== undefined) {
-      if (!o.goal || o.host || o.serial || o.package || o['target-id'] || o['webview-socket'])
-        throw local.fail('WATCH_GOAL');
-      try {
-        owner = (require('./game-goal.cjs') as typeof import('./game-goal.cjs')).watchTarget(o.goal);
-        await owner.check();
-      } catch (error) {
-        if (
-          ['SESSION_STORE_UNAVAILABLE', 'GAMEPLAY_RUNTIME_UNAVAILABLE'].includes(
-            (error as { code?: string }).code || ''
-          )
-        )
-          throw error;
-        throw local.fail('WATCH_GOAL');
-      }
-    }
-    return await pages.use(
-      owner?.options ?? o,
+  return pages.use(
+      o,
       (page) =>
         monitor(page, log, duration, async (check) => {
           let stopped = false;
@@ -519,7 +500,6 @@ async function run(o: Options, ready: (value: unknown) => void) {
               const reading = await check();
               const { trigger, steps, tail } = reading;
               if (trigger) {
-                await owner?.check();
                 return await record(page, out, trigger, steps, tail, reading, log);
               }
               if (stopped || performance.now() >= end)
@@ -536,9 +516,6 @@ async function run(o: Options, ready: (value: unknown) => void) {
         }),
       { onDocumentEvent: notify }
     );
-  } finally {
-    owner?.close();
-  }
 }
 const watch = { run, record, trace };
 export = watch;

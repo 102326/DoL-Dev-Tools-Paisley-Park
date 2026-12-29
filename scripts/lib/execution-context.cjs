@@ -1,4 +1,4 @@
-// Generated from execution-context.cts by TypeScript 6.0.2; source-lf-sha256=d3b19cddc115594316e86080153ed3d5edfe0bfd87514c78d1555188f329f60a
+// Generated from execution-context.cts by TypeScript 6.0.2; source-lf-sha256=b2b660680da9aa172daf737e6cd91a06ab95661bbbda3d1eeb3c70068e81cf7a
 "use strict";
 const collectors = require('./collectors.cjs');
 const { connect } = require('./cdp.cjs');
@@ -132,6 +132,8 @@ function create(options, overrides = {}, settings = {}) {
                 throw Error('App identity unavailable');
             await ctx.closeTransport();
             assertActive();
+            if (options.expectedUserId !== undefined)
+                await require('./test-app.cjs').verifyProcess(adb, options.package, options.expectedUserId, pid);
             ctx.appPid = pid;
             await collectors.forward(ctx);
             forwardAllocationUncertain = false;
@@ -182,6 +184,9 @@ function create(options, overrides = {}, settings = {}) {
                             reject(invalid);
                         if (transport.isOpen && !transport.isOpen())
                             reject('CDP_CONNECTION_CLOSED');
+                        if (options.expectedUserId !== undefined &&
+                            (await adb('shell', 'am', 'get-current-user')).toString().trim() !== options.expectedUserId)
+                            reject('TEST_APP_CHANGED');
                         if ((await adb('shell', 'pidof', options.package)).toString().trim() !== pid)
                             reject('ANDROID_TARGET_CHANGED');
                         const current = (await transport.send('Page.getFrameTree')).frameTree?.frame;
@@ -278,7 +283,7 @@ function create(options, overrides = {}, settings = {}) {
         },
     };
     if (options.host === 'chrome') {
-        options = { ...options, chromeRecord: require('./host-options.cjs').chrome(options, { gameplay: options.gameplay === true }) };
+        options = { ...options, chromeRecord: require('./host-options.cjs').chrome(options) };
         ctx.options = options;
         let opened = false;
         ctx.assertForeground = async () => { assertActive(); if (client)

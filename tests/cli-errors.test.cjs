@@ -15,8 +15,8 @@ test('focused help recognizes shared syntax and leaves project help with its own
     if(cmd==='play journey'||cmd==='evidence')assert.match(r.stdout,/TARGET = chrome:HOST_JSON/);
   }
   assert.equal(run(['unknown-command','--help']).status,1);
-  assert.match(run(['play','checkpoint','--help']).stdout,/--file JSON/);
-  assert.doesNotMatch(run(['play','resume','--help']).stdout,/--file|checkpoint/);
+  for (const retired of ['start','step','checkpoint','resume','status','propose','dispatch','request','cancel','reconcile'])
+    assert.equal(run(['play',retired,'--help']).status,1);
   assert.doesNotMatch(run(['play','journey','--help']).stdout,/--probe/);
 });
 
@@ -25,14 +25,14 @@ test('overview points to detailed help; retired commands cannot dispatch',()=>{
   assert.equal(brief.status,0);assert.equal(full.status,0);
   assert.match(brief.stdout,/--help all/);
   assert.match(brief.stdout,/README\.en\.md/);
-  assert.match(brief.stdout,/play status/);
+  assert.doesNotMatch(brief.stdout,/--goal/);
   assert.ok(brief.stdout.length<full.stdout.length);
   assert.equal((full.stdout.match(/action \| journey --file/g)||[]).length,1);
   for(const name of ['game-goal-status','game-open-wardrobe']){
     assert.ok(!full.stdout.includes(name));
     assert.equal(run([name,'--help']).status,1);
   }
-  assert.match(run(['play','--help']).stdout,/play status --goal/);
+  assert.doesNotMatch(run(['play','--help']).stdout,/play status|--goal|--store/);
 });
 
 test('retired scene and replay operations stop at CLI validation before opening a host or a store',t=>{
@@ -104,13 +104,13 @@ test('existing output is identified before device checks, with no path disclosur
   assert.equal(fs.readFileSync(file,'utf8'),'untouched');
 });
 
-test('missing original Session Stores are refused without replacement or private path disclosure',t=>{
+test('retired session calls never inspect or create legacy stores',t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'paisley-store-missing-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const dir=path.join(root,'goal'),store=path.join(root,'PRIVATE_STORE','sessions.sqlite');fs.mkdirSync(dir);
   fs.writeFileSync(path.join(dir,'goal.json'),JSON.stringify({format:'paisley-session-link',version:2,store,sessionId:'00000000-0000-4000-8000-000000000001'}));
   for(const args of [['play','status','--goal',dir],['play','resume','--goal',dir,'--test-environment','yes']]){
-    const result=run(args);assert.equal(result.status,1);assert.match(result.stderr,/SESSION_STORE_UNAVAILABLE stage=game-session.store/);
-    assert.match(result.stderr,/original Store|verified backup/);assert(!result.stderr.includes(root));assert(!result.stderr.includes('PRIVATE_STORE'));
+    const result=run(args);assert.equal(result.status,1);assert.match(result.stderr,/INVALID_CLI_ARGUMENTS/);
+    assert(!result.stderr.includes(root));assert(!result.stderr.includes('PRIVATE_STORE'));
     assert.equal(fs.existsSync(path.dirname(store)),false);assert.deepEqual(fs.readdirSync(dir),['goal.json']);
   }
 });
@@ -119,8 +119,8 @@ test('safe CDP diagnostics retain method and phase while omitting supplied data 
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'paisley-cdp-error-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const shim=path.join(root,'shim.cjs');
   for(const [phase,method,expected] of [['cdp.command','Page.getFrameTree',/ETIMEDOUT stage=cdp.command.*method=Page.getFrameTree/],['cdp.connect','PRIVATE_METHOD',/ETIMEDOUT stage=cdp.connect/],['PRIVATE_PHASE','PRIVATE_METHOD',/ETIMEDOUT stage=command.timeout/]]){
-    fs.writeFileSync(shim,`require(${JSON.stringify(fromCLI.resolve('./lib/game-goal.cjs'))}).session=async()=>{throw Object.assign(Error('PRIVATE_RAW'),{code:'ETIMEDOUT',cdpStage:${JSON.stringify(phase)},cdpMethod:${JSON.stringify(method)}})};`);
-    const result=run(['play','dispatch','--goal','PRIVATE_GOAL','--test-environment','yes'],['-r',shim]);
+    fs.writeFileSync(shim,`require(${JSON.stringify(fromCLI.resolve('./lib/pc-session.cjs'))}).pages=async()=>{throw Object.assign(Error('PRIVATE_RAW'),{code:'ETIMEDOUT',cdpStage:${JSON.stringify(phase)},cdpMethod:${JSON.stringify(method)}})};`);
+    const result=run(['host','pages','--target','chrome:PRIVATE_HOST'],['-r',shim]);
     assert.equal(result.status,1);assert.match(result.stderr,expected);assert(!result.stderr.includes('PRIVATE'));assert.match(result.stderr,/Do not blindly replay/);
   }
 });
@@ -140,12 +140,12 @@ test('checkpoint field errors remain before output/device I/O and disclose only 
   const invalid=run(['doctor','--PRIVATE_FLAG','PRIVATE_VALUE']);assert.equal(invalid.stderr.includes('PRIVATE'),false);
   assert.match(invalid.stderr,/INVALID_CLI_ARGUMENTS stage=cli.parse/);
 });
-test('unknown Session cancel failures expose stage without inventing a cause or leaking arbitrary errors',t=>{
+test('unknown page listing failures expose stage without inventing a cause or leaking arbitrary errors',t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'paisley-cli-error-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
-  const shim=path.join(root,'shim.cjs'),goalFile=fromCLI.resolve('./lib/game-goal.cjs');
-  fs.writeFileSync(shim,`require(${JSON.stringify(goalFile)}).session=async()=>{throw Object.assign(Error('PRIVATE_ERROR'),{code:'PRIVATE_CODE',cliOperation:'PRIVATE_STAGE',stack:'PRIVATE_STACK'})};`);
-  const result=run(['play','cancel','--goal','PRIVATE_GOAL','--test-environment','yes'],['-r',shim]);
-  assert.equal(result.status,1);assert.match(result.stderr,/COMMAND_FAILED stage=game-session.cancel/);assert.match(result.stderr,/cause unknown/);assert.equal(result.stderr.includes('PRIVATE'),false);
+  const shim=path.join(root,'shim.cjs'),goalFile=fromCLI.resolve('./lib/pc-session.cjs');
+  fs.writeFileSync(shim,`require(${JSON.stringify(goalFile)}).pages=async()=>{throw Object.assign(Error('PRIVATE_ERROR'),{code:'PRIVATE_CODE',cliOperation:'PRIVATE_STAGE',stack:'PRIVATE_STACK'})};`);
+  const result=run(['host','pages','--target','chrome:PRIVATE_HOST'],['-r',shim]);
+  assert.equal(result.status,1);assert.match(result.stderr,/COMMAND_FAILED stage=command/);assert.match(result.stderr,/cause unknown/);assert.equal(result.stderr.includes('PRIVATE'),false);
 });
 test('seconds is restricted to timed evidence and star watch without device I/O',t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'paisley-seconds-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
@@ -184,8 +184,8 @@ test('installation success reports file installation without guaranteeing host d
 });
 test('known timeouts do not claim device failure, cancellation or safe replay',t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'paisley-timeout-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
-  const shim=path.join(root,'timeout.cjs');fs.writeFileSync(shim,`require(${JSON.stringify(fromCLI.resolve('./lib/game-goal.cjs'))}).session=async()=>{throw Object.assign(Error('PRIVATE_TIMEOUT_PATH'),{code:'ETIMEDOUT'})};`);
-  const result=run(['play','dispatch','--goal','PRIVATE_GOAL','--test-environment','yes'],['-r',shim]);
+  const shim=path.join(root,'timeout.cjs');fs.writeFileSync(shim,`require(${JSON.stringify(fromCLI.resolve('./lib/pc-session.cjs'))}).pages=async()=>{throw Object.assign(Error('PRIVATE_TIMEOUT_PATH'),{code:'ETIMEDOUT'})};`);
+  const result=run(['host','pages','--target','chrome:PRIVATE_HOST'],['-r',shim]);
   assert.equal(result.status,1);assert.match(result.stderr,/ETIMEDOUT stage=command.timeout/);assert.match(result.stderr,/not proof of device failure/);assert.match(result.stderr,/Do not blindly replay/);assert(!result.stderr.includes('PRIVATE'));
 });
 test('offline version, help and Skill installation do not load Gameplay dependencies',t=>{
@@ -313,7 +313,7 @@ test('compact help lists CLI features without loading any runtime, target or ins
   assert.equal(index.version,run(['--version']).stdout.trim());
   assert.equal(index.scope,'cli-only');
   assert.deepEqual(index.commands,Object.keys(fromCLI('./lib/cli-help.cjs').usage));
-  assert.deepEqual(index.play.fixture.android.intents,{save:'save',load:'load-save'});
+  assert.equal(index.play.fixture.android.identity,'dedicated-apk-sha256');
   assert.equal(index.play.fixture.externalRollback,false);
   assert.deepEqual(index.play.action.observeMs,{host:'chrome',min:1,max:5000});
   assert.equal(index.play.journey.observeMs,undefined);
@@ -336,7 +336,7 @@ test('focused fixture help exposes both operations or exactly the requested one'
     const r=run(['play','fixture',op,'--help']);
     assert.equal(r.status,0,r.stderr);
     assert.match(r.stdout,new RegExp('^play fixture '+op+' --name'));
-    assert.match(r.stdout,/--authorization-file/);
+    assert.match(r.stdout,/--test-app/);
     assert.match(r.stdout,/--target-id/);
     assert.match(r.stdout,/--test-environment yes/);
     if(op==='load'){

@@ -141,22 +141,6 @@ test('watch cannot adopt a different same-tab location',options,async t=>{
   assert.equal(fs.existsSync(f.file('stale','screenshot.png')),false);
 });
 
-test('watch borrows an idle, bound Goal without changing its decision or budget',options,async t=>{
-  const f=await browser(t,fs.readFileSync(example('panel.html'),'utf8'));
-  const dir=f.file('goal'),store=f.file('sessions.sqlite');
-  const request=f.write('goal-request.json',{name:'coast',mode:'gameplay',goal:{kind:'reach-passage',passage:'North'},
-    budget:{maxActions:8,maxObservations:15,timeoutMs:180000}});
-  const first=JSON.parse(f.run(['play','start',...f.isolated,'--store',store,'--file',request,'--out',dir]).stdout);
-  assert.equal(first.phase,'waitingDecision');
-  assert.match(f.run(['star','watch',...f.isolated,'--goal',dir,'--out',f.file('mixed')],1).stderr,/WATCH_GOAL/);
-  assert.equal(fs.existsSync(f.file('mixed')),false);
-  const monitor=await watch(t,f,'linked',12,['--goal',dir,'--test-environment','yes']);
-  await f.evaluate("(()=>{console.error('private_incident');return true})()");
-  await verify(f,'linked',monitor,'console.error');
-  const last=JSON.parse(f.run(['play','status','--goal',dir]).stdout);
-  for(const key of ['decision','phase','actions','observations','revision','budget'])assert.deepEqual(last[key],first[key],key);
-});
-
 test('watch gives the original and observed focus, passage and center hit without labels or text',options,async t=>{
   const f=await browser(t,html+'<div id="passages"><div class="passage" data-passage="private_start"></div></div>');
   await f.evaluate('document.querySelector("button").focus()');

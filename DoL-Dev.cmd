@@ -1,2 +1,2 @@
 @echo off
-node --experimental-sqlite "%~dp0scripts\dol-dev.cjs" %*
+node "%~dp0scripts\dol-dev.cjs" %*

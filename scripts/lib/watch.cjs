@@ -1,4 +1,4 @@
-// Generated from watch.cts by TypeScript 6.0.2; source-lf-sha256=9aa6c371000a6cebef68cd086cc3791d64845b43cd2a76d801010acddc36d3bb
+// Generated from watch.cts by TypeScript 6.0.2; source-lf-sha256=38ad5038e53d8770bd3d4f4a36e7cf5ad99734755d93883174226fc8886dc127
 "use strict";
 const path = require("node:path");
 const node_crypto_1 = require("node:crypto");
@@ -423,62 +423,42 @@ async function run(o, ready) {
         if (log.incident)
             wake.abort();
     };
-    let owner;
-    try {
-        if (o.goal !== undefined) {
-            if (!o.goal || o.host || o.serial || o.package || o['target-id'] || o['webview-socket'])
-                throw local.fail('WATCH_GOAL');
-            try {
-                owner = require('./game-goal.cjs').watchTarget(o.goal);
-                await owner.check();
-            }
-            catch (error) {
-                if (['SESSION_STORE_UNAVAILABLE', 'GAMEPLAY_RUNTIME_UNAVAILABLE'].includes(error.code || ''))
-                    throw error;
-                throw local.fail('WATCH_GOAL');
+    return pages.use(o, (page) => monitor(page, log, duration, async (check) => {
+        let stopped = false;
+        const stop = () => {
+            stopped = true;
+            wake.abort();
+        };
+        process.once('SIGINT', stop);
+        process.once('SIGTERM', stop);
+        try {
+            const end = node_perf_hooks_1.performance.now() + duration;
+            ready({ status: 'watching', seconds: duration / 1000, documentHash: page.documentHash });
+            for (;;) {
+                const remaining = end - node_perf_hooks_1.performance.now();
+                if (remaining > 0 && !stopped && !log.incident)
+                    await (0, promises_1.setTimeout)(Math.min(420, remaining), undefined, { signal: wake.signal }).catch((e) => {
+                        if (!wake.signal.aborted)
+                            throw e;
+                    });
+                const reading = await check();
+                const { trigger, steps, tail } = reading;
+                if (trigger) {
+                    return await record(page, out, trigger, steps, tail, reading, log);
+                }
+                if (stopped || node_perf_hooks_1.performance.now() >= end)
+                    return {
+                        status: 'quiet',
+                        stoppedBy: stopped ? 'signal' : 'timer',
+                        mutations: reading.after?.mutations,
+                    };
             }
         }
-        return await pages.use(owner?.options ?? o, (page) => monitor(page, log, duration, async (check) => {
-            let stopped = false;
-            const stop = () => {
-                stopped = true;
-                wake.abort();
-            };
-            process.once('SIGINT', stop);
-            process.once('SIGTERM', stop);
-            try {
-                const end = node_perf_hooks_1.performance.now() + duration;
-                ready({ status: 'watching', seconds: duration / 1000, documentHash: page.documentHash });
-                for (;;) {
-                    const remaining = end - node_perf_hooks_1.performance.now();
-                    if (remaining > 0 && !stopped && !log.incident)
-                        await (0, promises_1.setTimeout)(Math.min(420, remaining), undefined, { signal: wake.signal }).catch((e) => {
-                            if (!wake.signal.aborted)
-                                throw e;
-                        });
-                    const reading = await check();
-                    const { trigger, steps, tail } = reading;
-                    if (trigger) {
-                        await owner?.check();
-                        return await record(page, out, trigger, steps, tail, reading, log);
-                    }
-                    if (stopped || node_perf_hooks_1.performance.now() >= end)
-                        return {
-                            status: 'quiet',
-                            stoppedBy: stopped ? 'signal' : 'timer',
-                            mutations: reading.after?.mutations,
-                        };
-                }
-            }
-            finally {
-                process.off('SIGINT', stop);
-                process.off('SIGTERM', stop);
-            }
-        }), { onDocumentEvent: notify });
-    }
-    finally {
-        owner?.close();
-    }
+        finally {
+            process.off('SIGINT', stop);
+            process.off('SIGTERM', stop);
+        }
+    }), { onDocumentEvent: notify });
 }
 const watch = { run, record, trace };
 module.exports = watch;

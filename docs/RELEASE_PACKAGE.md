@@ -10,12 +10,12 @@ Windows 的系统 Git 可能配置 `core.autocrlf=true`，导致归档文本与 
 
 ## 本地验货
 
-使用新目录，保留以前的 ZIP 和验证记录。先在 Git 工作区运行 `npm test`。解压后用 `npm run check` 查看 CLI 版本和 Skill 解析位置，核对路径确实指向本包。完整测试需要 Git 工作区中的 `tests` 和 `experiments/gold-runtime`，在工具包中执行会给出提示并退出。
+使用新目录，保留以前的 ZIP 和验证记录。先在 Git 工作区运行 `npm test`。解压后用 `npm run check` 查看 CLI 版本和 Skill 解析位置，核对路径确实指向本包。完整测试需要 Git 工作区中的 `tests`，在工具包中执行会给出提示并退出。
 
 1. 固定源码与导出属性：实际 ZIP 文件集合等于该提交允许导出的集合，文件字节能对应 Git blob。
 2. ZIP 路径、敏感文件、许可证、锁文件、摘要及包内文档链接。
-3. 在独立于源码依赖的目录解压，验证 help/version、缺依赖拒绝，再按锁文件安装，核对包内 XState。
-4. 运行受影响入口测试、隔离 Skill 安装/resolver 与自有 SQLite smoke；先关闭句柄，再清理自有文件。
+3. 在独立于源码依赖的目录解压，验证 help/version、npm run check 和生产依赖清单。
+4. 运行受影响入口测试、隔离 Skill 安装/resolver 与独立环境实际操作，保留重要失败证据。
 
 只整理文档和导出清单时，复用未失效的业务与设备证据；不把此前实机结果计为本轮新通过数。manifest 描述来源和字节，验货结果单独记录，公网发布另按实际授权执行。
 

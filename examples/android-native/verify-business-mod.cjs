@@ -88,6 +88,7 @@ async function main(){
  initialForward=await maps('forward');initialReverse=await maps('reverse');originalSha=await installed(ORIGINAL);
  assert((await collectors.app({...ctx,options:{serial,package:ORIGINAL}})).foregroundMatches,'original-foreground-required');
  const mods=[await artifact(beforeArg,0),await artifact(afterArg,1)];run.artifacts=mods.map(({bytes,...m})=>m);save();
+ ctx.options.testBuild={schemaVersion:1,dedicatedTestApp:true,serial,package:PKG,userId:'0',apkSha256:update.apkSha256};
  await require('../../scripts/lib/action.cjs').execute(ctx,{type:'wake'});await shell('am','start','--user','0','-n',COMPONENT,'-a','android.intent.action.MAIN');await ready();
  const available=await integration.collect(ctx,path.join(__dirname,'../../integrations/examples/native-lifecycle.cjs'));
  assert(available.status==='available','native-worker-integration-failed');run.nativeIntegration=available;save();

@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "dedicatedTestApp": true,
+  "serial": "selected",
+  "package": "com.example.game",
+  "userId": "10",
+  "apkSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+}

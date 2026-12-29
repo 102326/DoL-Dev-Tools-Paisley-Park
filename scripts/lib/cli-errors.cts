@@ -1,5 +1,3 @@
-import { sessions } from './cli-common.cjs';
-
 export function snapshotHint(steps: unknown[]) {
   const flags: string[] = [];
   if (steps.includes('css-contract') || steps.includes('dom-contract')) flags.push('--scope SELECTOR');
@@ -18,7 +16,7 @@ export function errorMessage(value: unknown) {
     return `[${detail.code} stage=${detail.stage}] ${method}${field}${reason}${detail.hint}`;
   }
   const known: Record<string, [string, string]> = {
-    FIXTURE_TARGET: ['fixture.target', 'Use an authorized disposable copy. Loads and Android exports require --test-environment yes. Android needs an exact page and matching save/load-save scope.'],
+    FIXTURE_TARGET: ['fixture.target', 'Use an authorized disposable copy. Loads and Android exports require --test-environment yes. Android needs an exact page and a verified dedicated APK.'],
     FIXTURE_NAME: ['fixture.path', 'Use one local name under artifacts/fixtures. Do not use paths, links or reserved device names.'],
     FIXTURE_INVALID: ['fixture.input', 'Check the original fixture.json and save.dat together. Do not import unknown saves.'],
     FIXTURE_UNSUPPORTED: ['fixture.native', 'This game does not expose the supported native SugarCube save and render APIs. No slot fallback.'],
@@ -96,21 +94,11 @@ export function errorMessage(value: unknown) {
       'state.target',
       'Use bound web actions with --target. Android also requires the precise --target-id.',
     ],
-    WATCH_GOAL: [
-      'star.watch',
-      'Select an idle, authorized original Goal with a live lease, stable identity and no pending effects. ' +
-        'Do not combine --goal and --target.',
-    ],
-    RETURN_BUDGET_EXHAUSTED: [
-      'play.resume',
-      'Original observation budget exhausted. Preserve the unresolved return and evidence. Do not replay.',
-    ],
-    CAPSULE_UNKNOWN: [
-      'play.resume',
-      'Old return unresolved. ' +
-        'Keep the original evidence. ' +
-        'Inspect the original target and use play resume after the lease expires. ' +
-        'Do not replay.',
+    TEST_APP_REQUIRED: ['target.test-app', 'Use host test-app with a reviewed dedicated APK. Set GE_TEST_APP or pass --test-app matching the device and package.'],
+    TEST_APP_CHANGED: ['target.test-app', 'Android user or installed APK changed. Check the dedicated test installation.'],
+    TEST_APP_UNVERIFIED: ['target.test-app', 'Check pm path, sha256sum and process UID for the selected user. Use a single base APK without splits.'],
+    TEST_BUILD_INVALID: [
+      'target.declare', 'Provide --dedicated-test-app yes, the reviewed APK, user ID and exact Android target.',
     ],
     WATCH_SECONDS: ['star.watch', 'field=seconds: Provide a whole number of seconds from 1 to 3600.'],
     WATCH_PROBE: [
@@ -289,6 +277,7 @@ export function errorMessage(value: unknown) {
       'Keep the same origin and resource inventory; reviewed source edits can use --allow-resource-update yes with --resume-from. ' +
         'Preserve the old Profile and confirm the actually loaded version.',
     ],
+    PC_TEST_PROFILE_REQUIRED: ['target.profile', 'Use host start to create a new isolated test profile. Do not reuse a personal or legacy profile.'],
     PC_PROFILE_IN_USE: [
       'pc.resume',
       'The previous owned browser or endpoint may still be running. Close it before resuming; no profile was taken over.',
@@ -301,27 +290,6 @@ export function errorMessage(value: unknown) {
       'pc.action',
       'Chrome supports reviewed Web actions. ' +
         'Native Android actions require their explicit Android target; see docs/PC_RUNTIME.md.',
-    ],
-    GAMEPLAY_RUNTIME_UNAVAILABLE: [
-      'runtime.prerequisites',
-      'Gameplay Runtime requires XState and Node SQLite. ' +
-        'Use Node.js 26+ and run npm ci --ignore-scripts --no-audit --no-fund in the Tools root. ' +
-        'Generic diagnostics remain available.',
-    ],
-    SESSION_STORE_UNAVAILABLE: [
-      'game-session.store',
-      'The original Session Store is missing or unavailable. ' +
-        'Locate the original Store or a verified backup; do not create a replacement or replay actions.',
-    ],
-    CHECKPOINT_WITNESS_UNAVAILABLE: [
-      'game-session.checkpoint',
-      'No matching settled operation. ' +
-        'Check this Session and its original attempt, intent, operation and Recipe digest. ' +
-        'Do not replay an uncertain action.',
-    ],
-    PLAYTEST_START_MISMATCH: [
-      'game-session.propose',
-      'No comparable starting state. Check the original choice, Recipe and current scene before comparing routes.',
     ],
     INVALID_CLI_ARGUMENTS: [
       'cli.parse',
@@ -373,9 +341,7 @@ export function errorMessage(value: unknown) {
     ],
   };
   const code = typeof error?.code === 'string' && Object.hasOwn(known, error.code) ? error.code : 'COMMAND_FAILED';
-  const stage = sessions.includes(error?.cliOperation as string)
-    ? 'game-session.' + error!.cliOperation
-    : 'command';
+  const stage = 'command';
   const [where, message] = known[code] ?? [
     stage,
     'Command failed. Check arguments, target availability and output protection; cause unknown, raw error content omitted.',

@@ -26,7 +26,9 @@ function record(file:string|undefined):pcSession.OwnedRecord{
  const r=json(file) as Record<string,unknown>;
  if(!r||typeof r!=='object'||Array.isArray(r)||typeof r.profilePath!=='string'||typeof r.executable!=='string'||typeof r.resourceDigest!=='string'||r.format!=='paisley-owned-chrome'||r.version!==1||!path.isAbsolute((r.profilePath as string)||'')||!path.isAbsolute((r.executable as string)||'')||
     !/^[a-f0-9]{64}$/.test((r.resourceDigest as string)||'')||(r.target as {profilePath?:unknown}|null|undefined)?.profilePath!==fs.realpathSync(r.profilePath as string))throw invalid();
- const validated=target(r.target);r.target=validated;if(validated.host!=='chrome'||!validated.document)throw invalid();return r as unknown as pcSession.OwnedRecord;
+ const validated=target(r.target);r.target=validated;if(validated.host!=='chrome'||!validated.document)throw invalid();
+ (require('./chrome-launch.cjs') as typeof import('./chrome-launch.cjs')).isolated(r.profilePath,r.isolationId);
+ return r as unknown as pcSession.OwnedRecord;
 }
 function save(file:string,value:unknown){fs.writeFileSync(file,JSON.stringify(value,null,2),{flag:'wx',mode:0o600})}
 function pcCleanup(errors:unknown[]){return Object.assign(new AggregateError(errors,'Owned PC cleanup unconfirmed',{cause:errors[0]}),{code:'PC_CLEANUP_UNCONFIRMED'})}

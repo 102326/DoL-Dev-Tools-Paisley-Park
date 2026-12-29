@@ -97,6 +97,7 @@ async function main(){
  const before=await identity(PKG);assert(before.versionCode===51201&&before.apkSha256===first.apkSha256,'installed-v1-mismatch');
  ownInstall=true;run.installOwnership='confirmed by this install success and actual APK SHA/version/UID';
  run.phases.at(-1).status='complete';run.phases.at(-1).identity=before;save();
+ ctx.options.testBuild={schemaVersion:1,dedicatedTestApp:true,serial,package:PKG,userId:'0',apkSha256:first.apkSha256};
  await require('../../scripts/lib/action.cjs').execute(ctx,{type:'wake'});
  await shell('am','start','--user','0','-n',COMPONENT,'-a','android.intent.action.MAIN');
  const snapshot=await ready(51201);run.beforeRecreate=snapshot;save();

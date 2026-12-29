@@ -1,4 +1,4 @@
-// Generated from build.test.cts by TypeScript 6.0.2; source-lf-sha256=d6191445788db396efe16cd37433384e513057994d74099c51e374cb8e6d9527
+// Generated from build.test.cts by TypeScript 6.0.2; source-lf-sha256=a3f3d1952a17256a2100aaadc3e186af0d098de93b28e9996641cea9b3d9ce5f
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
 const { test } = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), os = require('node:os'), { spawnSync, spawn } = require('node:child_process'), { createHash } = require('node:crypto');
@@ -11,14 +11,8 @@ function fixture(t) {
     // The isolated Program resolves the same installed compiler declarations without installing dependencies.
     fs.mkdirSync(path.join(home, 'node_modules'));
     fs.symlinkSync(path.resolve(path.dirname(compiler), '..'), path.join(home, 'node_modules/typescript'), process.platform === 'win32' ? 'junction' : 'dir');
-    fs.mkdirSync(path.join(root, 'node_modules'));
-    fs.symlinkSync(path.join(actual, 'node_modules/xstate'), path.join(root, 'node_modules/xstate'), process.platform === 'win32' ? 'junction' : 'dir');
     for (const file of ['build.cjs', 'tsconfig.json', 'browser-tsconfig.json'])
         fs.copyFileSync(path.join(actual, 'tools/typescript', file), path.join(home, file));
-    const abiSource = path.join(actual, 'scripts/lib/browser-abi'), abiTarget = path.join(root, 'scripts/lib/browser-abi');
-    fs.mkdirSync(abiTarget, { recursive: true });
-    for (const file of fs.readdirSync(abiSource).filter(file => file.endsWith('.d.cts')))
-        fs.copyFileSync(path.join(abiSource, file), path.join(abiTarget, file));
     const config = JSON.parse(fs.readFileSync(path.join(home, 'tsconfig.json')));
     const nodeFiles = config.files.map(file => path.resolve(home, file)), browserFiles = JSON.parse(fs.readFileSync(path.join(home, 'browser-tsconfig.json'))).files.map(file => path.resolve(home, file));
     const files = [...nodeFiles, ...browserFiles], browserOutputs = browserFiles.flatMap(file => ['.cjs', '.d.cts'].map(ext => path.join(root, 'scripts/lib/browser', path.basename(file, '.cts') + ext)));

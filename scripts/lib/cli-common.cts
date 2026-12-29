@@ -18,7 +18,7 @@ export interface Options {
   'target-id'?: string;
   'webview-socket'?: string;
   'integration-file'?: string;
-  'authorization-file'?: string;
+  'test-app'?: string;
   'host-file'?: string;
   out?: string;
   file?: string;
@@ -29,8 +29,6 @@ export interface Options {
   from?: string;
   before?: string;
   after?: string;
-  goal?: string;
-  operation?: string;
   host?: string;
   integration?: string;
   serial?: string;
@@ -66,13 +64,10 @@ export interface Options {
   bugreport?: boolean;
   logcatSeconds?: number;
   recordSeconds?: number;
-  authorization?: unknown;
 }
 export const invalid = (code = 'INVALID_CLI_ARGUMENTS') => Object.assign(Error('Invalid command input'), { code });
-export const sessions = ['request', 'propose', 'dispatch', 'resume', 'reconcile', 'checkpoint', 'cancel', 'status'];
-export const fixtureIntents = { save: 'save', load: 'load-save' } as const;
 export const maxActionObserveMs = 5000;
-export const targetFlags = ['--target', '--target-id', '--webview-socket'];
+export const targetFlags = ['--test-app', '--target', '--target-id', '--webview-socket'];
 function selectTarget(options: Options) {
   if (options.target === undefined) return;
   if (['host', 'host-file', 'serial', 'package', 'endpoint'].some((k) => options[k] !== undefined))
@@ -115,6 +110,7 @@ export function parse(args: string[], allowed: string[]) {
     options[flag.slice(2)] = args.shift();
   }
   selectTarget(options);
+  if (options['test-app'] !== undefined && (!options.package || !options['test-app'].trim())) throw invalid('INVALID_TARGET');
   return options;
 }
 export function write(out: string, source: string, data: unknown) {

@@ -55,7 +55,7 @@ Screenshot / Record 是当前屏幕，可能包含系统栏、用户资料或其
 
 ## 常规 Evidence、复现说明与 Support
 
-受绑定执行若报告`ANDROID_DOCUMENT_URL_UNAVAILABLE stage=context.identity`，表示当前CDP信息不足以独立核对完整文档URL。核对原目标、协议能力和现有绑定，不把可选字段缺失猜成空片段，也不通过换Tab/Store或重放未决动作绕过失败。普通诊断不因此强制建立GER Goal。
+受绑定执行若报告`ANDROID_DOCUMENT_URL_UNAVAILABLE stage=context.identity`，表示当前CDP信息不足以独立核对完整文档URL。核对原目标、协议能力和现有绑定，不把可选字段缺失猜成空片段，也不通过换Tab/Store或重放未决动作绕过失败。
 
 已知CDP失败可在CLI及失败步骤的附加`diagnostic`中区分`cdp.discovery`（发现）、`cdp.connect`（连接）和`cdp.command`（命令等待）。新分类的发现/连接超时分别为`CDP_DISCOVERY_TIMEOUT`/`CDP_CONNECT_TIMEOUT`；发现阶段本来携带的`ETIMEDOUT`及命令等待的`ETIMEDOUT`仍保留，避免改变旧有失败分类。仅固定白名单方法名可进入method字段，其余省略；原始请求、页面异常和路径不输出。旧命令超时message/reason仍保留历史标签`CDP evaluation timeout`，实际阶段与方法读新增字段，不据旧标签推断所有命令都是JS求值。无新字段的旧制品仍按原范围解释。超时不证明设备故障、远端取消或可以重放，partial状态及已成功制品保留。
 
@@ -169,7 +169,7 @@ bugreport 使用固定设备的 ADB 本地输出，主机调用上限 180 秒、
 仓库内 [.agents/skills/dol-dev-tools-paisley-park/SKILL.md](../.agents/skills/dol-dev-tools-paisley-park/SKILL.md) 路由诊断、复现和开发闭环，支持[独立安装](SKILL_INSTALL.md)。本机已有安装及独立任务使用证明，自动发现仍取决于宿主和实际请求。
 Skill 面向整个 DoL Mod 生态，路由实际工具，不复制实现。Live Site First、证据先行、来源分离、最小充分诊断；测试环境允许任务范围内的主动复现，具体操作边界见 [架构](ARCHITECTURE.md)。
 1.2提供独立有限Action/Journey，不自动遍历控件或抓取网络正文。保留Android CLI独立入口，原始布局不直接进入脱敏包；helper运行/安装需明确选择。
-独立Action/Journey可以在明确测试环境执行点击、输入、导航、重启、旋转和普通游戏复现；Inspect/Doctor/Evidence保持观察语义。真实存档、正式用户数据和凭据的破坏性操作需对应显式授权。范围见[BLUEPRINT](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cf405fdf132468a8ca9dbb8a3a2c7efbf8e874b1/docs/BLUEPRINT.md)。诊断层无常驻后台服务或云端遥测；Gameplay 使用独立的本地 SQLite Store。
+在[确认隔离环境](GAMEPLAY.md)后使用 Action/Journey。Android 写入需明确测试构建，Web 输入还要准确页面 ID。只读调查按需使用 Doctor 和 Evidence。
 
 ## 公共格式与第三方 Integration
 
@@ -268,7 +268,6 @@ ADB 不在 PATH 时使用 `--adb` 指定路径；其他包名使用 `--package`�
 
 Backup 始终独立于 Evidence / Support，不默认执行。DoLWorkbench、Mod Center 和 Soft & Wet Runtime 不属于工具包本体。
 
-
 ## Agent task notes
 
 从 5.0 主 Skill 迁入的任务专属执行提示；从对应任务路由按需阅读，不是普通 Debug 的额外前置流程。
@@ -293,7 +292,6 @@ Doctor `complete` does not mean the App is running or its WebView is inspectable
 | development-loop | Observe implicated source → scoped fix → target-owned build/deploy → same-scene verification | See [WORKSHOP](WORKSHOP.md); retain source/artifact hashes, actual loading proof and before/after evidence; browser fixture proof is not Android deployment |
 
 Perfetto (`evidence --profile performance --deep`) needs a reviewed official recorder selected through DOL_PERFETTO_RECORDER, supported Android, and explicit sensitive capture selection; do not download it automatically. `evidence --profile bugreport` also requires explicit sensitive selection and may leave an Android system copy. Development action/journey commands use reviewed local JSON, --plan and explicit --test-environment yes; see [ACTIONS](ACTIONS.md). Audit real target semantics, stop after failed/uncertain actions, never automatically retry a dispatched action. Never treat this skill as permission to install tools or touch private app data. The private Backup command is separate from Evidence/Support and requires the user's corresponding task scope.
-
 
 - Live Site First: for a runtime issue, inspect the current device screen, actual WebView via CDP and Android/App via ADB as needed before guessing from source. Android CLI shows annotated device screen/layout; Chrome Inspect/CDP is the core bridge connecting agents to the live WebView, with scoped DOM/CSS, Console/exception and Network metadata, Storage/Performance observations and optional integrations; ADB exposes Android/App system state. Chrome DevTools also supports interactive investigation. Choose the smallest necessary sources and respect collector privacy limits.
 

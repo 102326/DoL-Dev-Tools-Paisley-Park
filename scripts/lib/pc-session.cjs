@@ -1,4 +1,4 @@
-// Generated from pc-session.cts by TypeScript 6.0.2; source-lf-sha256=67968f8553ba1efb21eedb8f94596caa8747a8b08ba2d53da66fce312b75596b
+// Generated from pc-session.cts by TypeScript 6.0.2; source-lf-sha256=a55903b3dd28c812002c8a28145959282dd5f0ffe0aafe6cd812d7e924afda29
 "use strict";
 const cli_common_cjs_1 = require("./cli-common.cjs");
 const stepDiff = require("./step-diff.cjs");
@@ -26,6 +26,7 @@ function record(file) {
     r.target = validated;
     if (validated.host !== 'chrome' || !validated.document)
         throw invalid();
+    require('./chrome-launch.cjs').isolated(r.profilePath, r.isolationId);
     return r;
 }
 function save(file, value) { fs.writeFileSync(file, JSON.stringify(value, null, 2), { flag: 'wx', mode: 0o600 }); }

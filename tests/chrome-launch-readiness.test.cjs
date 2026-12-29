@@ -34,7 +34,9 @@ test('resume leaves the old port file unopened until Chrome publishes a change, 
   }
   return read(file,...args);
  });
- const started=await f.launch({...f.options,resume:{profilePath:profile,resourceDigest:f.options.resourceDigest,
+ const isolationId='a'.repeat(32);
+ fs.writeFileSync(path.join(profile,'.ge-test-profile'),isolationId);
+ const started=await f.launch({...f.options,resume:{profilePath:profile,isolationId,resourceDigest:f.options.resourceDigest,
   target:{origin:'http://127.0.0.1:8000',endpoint:'http://127.0.0.1:9111',browserId:old,processId:42}}});
  try{
   assert.equal(staleReads,0);

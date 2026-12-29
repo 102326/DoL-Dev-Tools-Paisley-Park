@@ -1,11 +1,11 @@
-// Generated from action.cts by TypeScript 6.0.2; source-lf-sha256=e004cd126506a43ad25f54633beb9946c722786116400cdf2695d5fb7c9680e2
+// Generated from action.cts by TypeScript 6.0.2; source-lf-sha256=460fed736b14ebb9c995a141fc28c7215e11e9983208de4795db90d11c876e84
 "use strict";
 const { createHash } = require('node:crypto');
 const { android } = require('./collectors.cjs');
 const diagnostics = require('./diagnostics.cjs');
 const fields = {
     'web-click': ['selector'], 'web-activate': ['selector'], 'web-focus': ['selector'], 'web-input': ['selector', 'value'],
-    tap: ['x', 'y'], input: ['value'], back: [], home: [], launch: [], restart: [], 'data-reset': [], wake: [], lock: [], unlock: [], rotate: ['degrees'],
+    tap: ['x', 'y'], input: ['value'], back: [], home: [], launch: [], restart: [], wake: [], lock: [], unlock: [], rotate: ['degrees'],
 };
 const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
 function sanitized(raw, message) {
@@ -61,33 +61,17 @@ function summary(raw) {
         result.degrees = action.degrees;
     return result;
 }
-// Private in-process provenance. A page result or Action JSON cannot opt into
-// authoritative zero-dispatch semantics. Local producers remain reviewed code.
-const reviewedOperations = new WeakSet();
-function reviewedOperation(name, source) { const value = Object.freeze({ name, source }); reviewedOperations.add(value); return value; }
-function webExpression(action, guard = '', operation, hasGuard = false, invocation = false) {
-    // Reuse the existing DOM primitive for explicit activation and guarded operations.
-    const domType = action.type === 'web-activate' ? 'web-click' : action.type;
-    const rejected = hasGuard ? '{ok:false,guardRejected:true}' : '{ok:false}';
-    const reject = (reason) => hasGuard ? rejected : `{ok:false,reason:${JSON.stringify(reason)}}`;
+function webExpression(action) {
+    const reject = (reason) => `{ok:false,reason:${JSON.stringify(reason)}}`;
     return `(() => {
     const nodes = document.querySelectorAll(${JSON.stringify(action.selector)});
-    if (nodes.length !== 1) return ${hasGuard ? rejected : "{ok:false,reason:nodes.length===0?'missing':'ambiguous'}"};
+    if (nodes.length !== 1) return {ok:false,reason:nodes.length===0?'missing':'ambiguous'};
     const node = nodes[0];
     if (!(node instanceof HTMLElement) || !node.isConnected || node.matches(':disabled') || node.closest('[inert]') ||
         !node.getClientRects().length) return ${reject('unavailable')};
     const style = getComputedStyle(node);
     if (style.display === 'none' || style.visibility !== 'visible' || style.opacity === '0') return ${reject('unavailable')};
-    ${invocation ? `const currentClick=()=>{for(let p=boundReceiver,i=0;p&&i<16;p=Object.getPrototypeOf(p),i++){const d=Object.getOwnPropertyDescriptor(p,'click');if(d)return Object.hasOwn(d,'value')?d.value:null}return null};
-    if(!(boundReceiver instanceof HTMLElement)||!boundReceiver.isConnected||typeof boundCallable!=='function'||currentClick()!==boundCallable)return ${rejected};
-    const invokeBoundClick=receiver=>{if(receiver!==boundReceiver||currentClick()!==boundCallable)throw Error('Native invocation identity changed');return Reflect.apply(boundCallable,boundReceiver,[])};` : ''}
-    ${guard}
-    ${operation ? `let operationDispatched=false;
-    const markOperationDispatch=()=>{operationDispatched=true;};
-    const operated=(function(){ ${operation.source} })();
-    const completed=result=>({...result,guardRejected:${reviewedOperations.has(operation)}&&result?.guardRejected===true&&!operationDispatched});
-    return operated&&typeof operated.then==='function'?Promise.resolve(operated).then(completed):completed(operated);` : ''}
-    if (${JSON.stringify(domType)} === 'web-input') {
+    if (${JSON.stringify(action.type)} === 'web-input') {
       const input = node instanceof HTMLInputElement, area = node instanceof HTMLTextAreaElement;
       if (!input && !area) return ${reject('unsupported-type')};
       if (node.readOnly || (input && ['password','file','hidden','button','submit','radio','checkbox'].includes(node.type))) return ${reject('unsupported-type')};
@@ -95,8 +79,8 @@ function webExpression(action, guard = '', operation, hasGuard = false, invocati
       setter.call(node, ${JSON.stringify(action.value || '')});
       node.dispatchEvent(new Event('input', {bubbles:true}));
       node.dispatchEvent(new Event('change', {bubbles:true}));
-    } else if (${JSON.stringify(domType)} === 'web-click') ${invocation ? 'invokeBoundClick(node)' : 'node.click()'};
-    else { node.focus(); if (document.activeElement !== node) return ${hasGuard ? '{ok:false}' : reject('focus-unconfirmed')}; }
+    } else if (${JSON.stringify(action.type)} === 'web-activate') node.click();
+    else { node.focus(); if (document.activeElement !== node) return ${reject('focus-unconfirmed')}; }
     return {ok:true};
   })()`;
 }
@@ -170,7 +154,7 @@ async function executeWeb(ctx, raw, assertForeground = ctx.assertForeground) {
     if (!client || typeof client.evaluate !== 'function')
         throw new Error('WebView unavailable');
     await assertForeground();
-    if (action.type === 'web-click' && !ctx.webGuard) {
+    if (action.type === 'web-click') {
         try {
             await pointerClick(client, action.selector, () => ctx.markSideEffect?.(), assertForeground);
         }
@@ -182,59 +166,20 @@ async function executeWeb(ctx, raw, assertForeground = ctx.assertForeground) {
         return { status: 'completed', ...summary(action), execution: 'cdp-mouse' };
     }
     let result;
-    // Internal reviewed semantic callers may bind a CDP object and a synchronous guard.
-    // This is deliberately not an Action JSON field or an arbitrary-JS CLI option.
-    if (ctx.webGuard && (!['web-click', 'web-input'].includes(action.type) || typeof ctx.webGuard.objectId !== 'string' || typeof ctx.webGuard.source !== 'string'))
-        throw Object.assign(Error('Invalid internal guard'), { notDispatched: true });
-    const operation = ctx.webGuard?.operation;
-    const invocation = ctx.webGuard?.invocation;
-    if (invocation !== undefined && (action.type !== 'web-click' || !invocation || typeof invocation.receiverId !== 'string' || !invocation.receiverId || typeof invocation.callableId !== 'string' || !invocation.callableId))
-        throw Object.assign(Error('Invalid internal invocation'), { notDispatched: true });
-    if (operation !== undefined && (action.type !== 'web-click' || !ctx.webGuard || !operation || typeof operation !== 'object' || Array.isArray(operation) || Object.keys(operation).length !== 2 || !Object.hasOwn(operation, 'name') || !Object.hasOwn(operation, 'source') || typeof operation.name !== 'string' || !/^[a-z][a-z0-9-]{0,63}$/.test(operation.name) || typeof operation.source !== 'string' || !operation.source.trim() || Buffer.byteLength(operation.source, 'utf8') > 32768))
-        throw Object.assign(Error('Invalid internal operation'), { notDispatched: true });
     try {
         ctx.markSideEffect?.();
-        if (ctx.webGuard) {
-            const response = await client.send('Runtime.callFunctionOn', {
-                objectId: ctx.webGuard.objectId,
-                functionDeclaration: `function(...allInputs) { const observedInputs=${invocation ? 'allInputs.slice(0,-2)' : 'allInputs'}; ${invocation ? 'const [boundReceiver,boundCallable]=allInputs.slice(-2);' : ''} const observedRoot = this; return ${webExpression(action, ctx.webGuard.source, operation, true, !!invocation)}; }`,
-                arguments: [...(ctx.webGuard.arguments || []), ...(invocation ? [{ objectId: invocation.receiverId }, { objectId: invocation.callableId }] : [])],
-                returnByValue: true, awaitPromise: true,
-            });
-            if (response?.exceptionDetails)
-                throw Error('Guarded evaluation failed');
-            result = response?.result?.value;
-        }
-        else
-            result = await client.evaluate(webExpression(action));
+        result = await client.evaluate(webExpression(action));
     }
     catch (error) {
         throw sanitized(error, 'Web action failed');
     }
-    if (ctx.webGuard && result?.ok === false && result.guardRejected === true)
-        throw Object.assign(new Error('Semantic guard rejected'), { code: 'WEB_GUARD_REJECTED', notDispatched: true });
     if (result?.ok !== true) {
         const error = new Error('Web target unavailable');
-        if (!ctx.webGuard) {
-            error.code = 'WEB_ACTION_REJECTED';
-            if (['missing', 'ambiguous', 'unavailable', 'unsupported-type', 'focus-unconfirmed'].includes(result?.reason))
-                error.actionReason = result.reason;
-        }
-        // Only internal fixed categories reach the private Gameplay report; never
-        // forward a page-supplied message or arbitrary JS result as diagnostics.
-        if (operation?.name === 'native-passage')
-            error.operationReason = [
-                'navigation-phase-incomplete', 'navigation-final-state-unavailable', 'passage-phase-order', 'passage-identity',
-                'passage-content', 'passage-phase-threw', 'footer-save-intent', 'footer-threw', 'addon-phase-order',
-                'addon-phase-threw', 'addon-promise-unavailable', 'addon-promise-observer-unavailable', 'addon-phase-rejected',
-                'addon-phase-timeout', 'observer-ownership-conflict', 'original-navigation-threw', 'unreviewed-save-intent',
-                'native-lifecycle-tasks-changed', 'native-environment-changed', 'native-environment-unavailable', 'native-history-changed',
-                'native-time-witness-unavailable', 'native-time-unavailable'
-            ].includes(result?.reason) ? result.reason : 'native-operation-failed';
+        error.code = 'WEB_ACTION_REJECTED';
+        if (['missing', 'ambiguous', 'unavailable', 'unsupported-type', 'focus-unconfirmed'].includes(result?.reason))
+            error.actionReason = result.reason;
         throw error;
     }
-    if (operation)
-        return { status: 'completed', ...summary(action), execution: 'native-operation', operation: operation.name, receipt: result.receipt ?? null };
     return { status: 'completed', ...summary(action) };
 }
 async function execute(ctx, raw) {
@@ -263,29 +208,17 @@ async function execute(ctx, raw) {
     if (options.expectedUserId !== undefined && options.expectedUserId !== userId)
         throw Object.assign(new Error('Android user changed'), { code: 'TARGET_USER_CHANGED' });
     const packageInfo = (await adb('shell', 'dumpsys', 'package', options.package)).toString();
-    const authorization = options.authorization ?? options.projectGoal?.scope;
-    if (authorization)
-        require('./game-scope.cjs').assertTarget({ ...options, projectIntent: action.type === 'data-reset' ? 'data-reset' : options.projectIntent ?? 'debug' }, { scope: authorization }, userId, packageInfo);
     const packageBlock = packageInfo.split(`Package [${options.package}]`)[1]?.split(/\n\s*Package \[/)[0];
     if (!packageBlock ||
         !(/\bversionCode=\d+\b/.test(packageBlock) || /\bversionName=[0-9A-Za-z._()+-]{1,64}\b/.test(packageBlock)) ||
         !(new RegExp(`^\\s*User ${userId}:[^\\r\\n]*\\binstalled=true\\b`, 'm')).test(packageBlock))
         throw new Error('Package unavailable');
-    if (authorization && options.store && action.type !== 'data-reset') {
-        const r = require('./game-goal.cjs').open(options.store);
-        try {
-            const t = { serial: options.serial, package: options.package, userId }, k = createHash('sha256').update(JSON.stringify([t.serial, t.package, t.userId])).digest('hex'), record = r.resource(k);
-            if (record) {
-                const current = await require('./game-resource.cjs').snapshot(rawAdb, t, authorization, record);
-                if (record.status !== 'ready' || ctx.resourceGeneration && ctx.resourceGeneration !== current.id)
-                    throw Error('Debug context data generation changed');
-                ctx.resourceGeneration = current.id;
-            }
-        }
-        finally {
-            r.close();
-        }
-    }
+    const testApp = require('./test-app.cjs');
+    const selected = await testApp.verify(options, adb, options.testBuild);
+    if (selected.userId !== userId)
+        throw Object.assign(Error('Android user changed'), { code: 'TEST_APP_CHANGED' });
+    if (action.type.startsWith('web-') && !options.targetId)
+        throw Object.assign(Error('Choose a target'), { code: 'INVALID_TARGET' });
     const foreground = async () => {
         const activity = (await adb('shell', 'dumpsys', 'activity', 'activities')).toString();
         const window = (await adb('shell', 'dumpsys', 'window', 'displays')).toString();
@@ -360,18 +293,6 @@ async function execute(ctx, raw) {
             throw Error('Wake unconfirmed');
         return { status: 'completed', type: 'unlock', awake: true, keyguardShowing: false, appForeground: 'not inferred' };
     }
-    else if (action.type === 'data-reset') {
-        if (!authorization || !options.store)
-            throw Error('Data reset requires a host-granted scope and the original shared Store');
-        const r = require('./game-goal.cjs').open(options.store);
-        try {
-            const proof = await require('./game-resource.cjs').rebuild(r, rawAdb, { serial: options.serial, package: options.package, userId }, authorization, { record: (value) => { ctx.resourceEvidence ??= []; ctx.resourceEvidence.push(value); ctx.recordResource?.(value); ctx.markSideEffect?.(); } });
-            return { status: 'completed', type: action.type, resourceGeneration: proof.id, nativeEvidence: ctx.resourceEvidence };
-        }
-        finally {
-            r.close();
-        }
-    }
     else if (action.type === 'launch')
         await launch();
     else if (action.type === 'restart') {
@@ -437,5 +358,5 @@ async function execute(ctx, raw) {
     }
     return { status: 'completed', ...summary(action) };
 }
-const actionAPI = { validate, summary, execute, executeWeb, reviewedOperation };
+const actionAPI = { validate, summary, execute, executeWeb };
 module.exports = actionAPI;

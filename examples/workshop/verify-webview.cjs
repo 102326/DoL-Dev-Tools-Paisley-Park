@@ -15,7 +15,10 @@ async function main(){
  ctx={options:{serial,package:packageName},adb:collectors.android({serial}),cleanup:[]};
  await require('../../scripts/lib/action.cjs').execute(ctx,{type:'wake'});
  await collectors.device(ctx);await collectors.app(ctx);if(!ctx.appPid)throw Error('Unique target PID required');run.appPid=ctx.appPid;save();
- run.cleanup.forward='unknown; allocation may occur';save();await collectors.forward(ctx);run.cleanup.forward='allocated; cleanup pending';save();
+ run.cleanup.forward='unknown; allocation may occur';save();const testApp=require('../../scripts/lib/test-app.cjs');
+ const selected=await testApp.verify(ctx.options,ctx.adb);
+ await testApp.verifyProcess(ctx.adb,selected.package,selected.userId,ctx.appPid);
+ await collectors.forward(ctx);run.cleanup.forward='allocated; cleanup pending';save();
  client=await connect(ctx.endpoint,5000);ownedId='dol-dev-workshop-'+randomUUID();
  async function deploy(label){
   const phase={label,status:'unknown',captureStart:new Date().toISOString()};run.phases.push(phase);save();

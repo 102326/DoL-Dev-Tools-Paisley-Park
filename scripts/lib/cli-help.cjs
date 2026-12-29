@@ -1,4 +1,4 @@
-// Generated from cli-help.cts by TypeScript 6.0.2; source-lf-sha256=4be73cc5edd580f75d6775c67ee677bb6c25677127da5f99c3e3741584471568
+// Generated from cli-help.cts by TypeScript 6.0.2; source-lf-sha256=52207111abd02f495c5c6dbfd1d4fc26d7d525d37c670bfe81b8f04bde43809f
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.summary = exports.targetHelp = exports.usage = void 0;
@@ -18,8 +18,7 @@ function fixtureHelp(operation) {
         lines.push('  Only owned Chrome may omit --test-environment yes for save.');
     if (operation !== 'save')
         lines.push('  Loading replaces current progress. Inspect unknown results before any further input.');
-    const intent = operation ? cli_common_cjs_1.fixtureIntents[operation] : 'save / load-save';
-    lines.push('  Android: --test-environment yes --target-id ID --authorization-file SCOPE_JSON (' + intent + ').');
+    lines.push('  Android: --test-environment yes --target-id ID --test-app TEST_APP_JSON.');
     return lines.join('\n  ');
 }
 exports.usage = {
@@ -29,6 +28,8 @@ exports.usage = {
     host: `host start --file ABS_HTML --chrome ABS_CHROME --port PORT --mode visible|headless --out NEW_DIR
     [--resources ABS_MANIFEST] [--resume-from ABS_OLD_HOST_JSON] [--allow-resource-update yes]
     Keep running. Ctrl+C stops the owned browser and server. Profile retained.
+  host test-app --target android:SERIAL/PACKAGE --user USER_ID --apk DEDICATED_APK --dedicated-test-app yes --out NEW_JSON
+    Offline declaration for a reviewed single test APK. Use GE_TEST_APP or --test-app for Android input.
   host pages --target chrome:HOST_JSON
   host bind --target chrome:HOST_JSON --target-id ID --url EXACT_URL --out NEW_HOST_JSON
   host inspect --endpoint LOCAL_CDP [--out NEW_JSON]
@@ -82,8 +83,8 @@ exports.usage = {
     Prints up to five relative file locations. Add --out to keep matching source excerpts.
     Example QUERY_JSON: {"schemaVersion":1,"clues":[{"kind":"selector","value":"#passages"}]}
     Passage/widget/text/selector/event/symbol/path. Partial result exits 2. See schemas/source-find-query-v1.schema.json.`,
-    star: `star watch (--target TARGET | --goal DIR) [--test-environment yes] --out NEW_DIR [--seconds 60]
-    Owned Chrome needs no extra flags. Android and --goal require --test-environment yes.
+    star: `star watch --target TARGET [--test-environment yes] --out NEW_DIR [--seconds 60]
+    Owned Chrome needs no extra flags. Android requires --test-environment yes.
     Wait 1..3600 s. Quiet 0 (no files), first incident 2 (private evidence), interrupted capture 1.
     Inspect incident.json for focus, passage, center hits, mutation bursts or slow replies.
     A main-frame dialog leaves a partial incident without an answer or screenshot. Check the original page.
@@ -97,7 +98,7 @@ exports.usage = {
     Open compare.html locally. Revert only removes the exact style in the same document.`,
     project: 'project pack --file ge.json --out NEW_DIR · project verify --from DIR [--host HOST_JSON] · project live --help. project resume --receipt . [--format text] is read-only.',
     play: `play observe --target TARGET [--out NEW_DIR]
-    Center hit counts only. Optional --format text. For private details add --gameplay yes or --shop yes with --out (shop alone is JSON only).
+    Center hit counts only. Optional --format text. For private details add --gameplay yes with --out.
     With --gameplay yes, --format text shows labels, regions and blockers locally.
     Or use --run RUN_DIR [--screenshot yes] to record the endpoint of a loaded fixture once (JSON only).
   ${fixtureHelp()}
@@ -113,14 +114,9 @@ exports.usage = {
     Net state changes for bound web actions. Review coverage in state-diff.json or step-N-state-diff.json.
     Web diffs track focus and the selector match separately. A changed match alone cannot prove the cause.
     Chrome single actions accept optional --scope SELECTOR and --probe ABS_REVIEWED_JS.
-    Android protected steps use --authorization-file SCOPE_JSON --store ORIGINAL_SQLITE. No automatic replay.
+    Android writes need a matching --test-app TEST_APP_JSON or GE_TEST_APP. No automatic replay.
   play record --target TARGET --scope SELECTOR --milliseconds 1000 --out NEW_JSON
-  play matrix --file REVIEWED_JSON --out NEW_DIR --test-environment yes [--plan]
-  play start --file GOAL_JSON --target TARGET --out NEW_DIR --test-environment yes [--store ABS_SQLITE]
-  play step --goal DIR --test-environment yes [--file ACTION_JSON --intent INTENT] [--resume yes]
-  play status --goal DIR [--format text|json]
-  play request|propose|dispatch|resume|reconcile|checkpoint|cancel --goal DIR --test-environment yes
-    propose and checkpoint require --file JSON. Preserve original Store, target, budgets and unknown effects.`,
+  play matrix --file REVIEWED_JSON --out NEW_DIR --test-environment yes [--plan]`,
 };
 // Static discovery only. Do not load the doctor, an installed Skill or a live target.
 function capabilities() {
@@ -131,18 +127,17 @@ function capabilities() {
             observe: { quick: true, text: true, privateChoices: '--gameplay yes --out NEW_DIR', endpoint: '--run RUN_DIR' },
             fixture: {
                 chrome: { owned: true, loadRequiresTestEnvironment: true },
-                android: { requires: ['--target-id', '--authorization-file', '--test-environment yes'], intents: cli_common_cjs_1.fixtureIntents },
+                android: { requires: ['--target-id', '--test-app', '--test-environment yes'], identity: 'dedicated-apk-sha256' },
                 externalRollback: false,
             },
             action: { stateDiff: true, controlDiff: true, text: true, observeMs: { host: 'chrome', min: 1, max: cli_common_cjs_1.maxActionObserveMs } },
             journey: { stateDiff: true, controlDiff: true, text: true },
             compare: { offline: true, actionGaps: true, formats: ['text', 'json'] },
-            status: { formats: ['text', 'json'], originalGoalRequired: true },
         },
     };
 }
 exports.targetHelp = `TARGET = chrome:HOST_JSON or android:SERIAL/PACKAGE [--target-id ID] [--webview-socket VERIFIED_PID_SOCKET]
-Use authorized isolated targets. Keep screenshots, page state and logs private. Inspect before sharing.`;
+Android writes: --test-app TEST_APP_JSON or GE_TEST_APP. Use authorized isolated targets. Keep screenshots, page state and logs private. Inspect before sharing.`;
 exports.summary = `${displayName} ${version}
   环境与连接  doctor  install  host
   观察与质检  snapshot  evidence  diff  audit
@@ -150,8 +145,7 @@ exports.summary = `${displayName} ${version}
   试玩与恢复  play  star  inject
 
 <command> --help  ·  --help json  ·  --help all  ·  --version  ·  README.md  ·  README.en.md
-${exports.targetHelp}
-核对原任务的未决动作请用 play status --goal DIR`;
+${exports.targetHelp}`;
 // Extract the same syntax used in the grouped and full help. A nested
 // command must match a declared token, never a user's substring or regexp.
 function focusedHelp(group, body, sub) {
@@ -165,11 +159,6 @@ function focusedHelp(group, body, sub) {
         let text = block.replace(names[0], group + ' ' + sub + ' ');
         if (group === 'play' && sub === 'journey')
             text = text.replace(/\n    Chrome single actions[^\n]*/g, '');
-        if (group === 'play' && cli_common_cjs_1.sessions.includes(sub)) {
-            text = text.replace('propose and checkpoint require --file JSON. ', '');
-            if (sub === 'propose' || sub === 'checkpoint')
-                text = text.replace('--goal DIR', '--goal DIR --file JSON');
-        }
         return text;
     }
     throw (0, cli_common_cjs_1.invalid)();

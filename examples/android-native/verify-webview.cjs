@@ -84,7 +84,8 @@ async function run(args){
   const xml=(await execute(path.join(tool,'sdk/android-15/aapt.exe'),['dump','xmltree',apk,'AndroidManifest.xml'],{timeout:10000,windowsHide:true})).stdout;
   assert(badge.includes(`package: name='${PKG}' versionCode='${version}'`)&&badge.includes("launchable-activity: name='org.doldevtools.validation.ProbeActivity'")&&!xml.includes('E: uses-permission')&&!xml.includes('android:sharedUserId')&&!xml.includes(ORIGINAL)&&/android:allowBackup[^\n]*=\(type 0x12\)0x0\s/.test(xml)&&/android:debuggable[^\n]*=\(type 0x12\)0xffffffff\s/.test(xml),'isolation-invalid');
   report.build={apkSha256:build.apkSha256,probeSourceSha256:build.probeSourceSha256,certificateSha256:CERT};save();
-  await require('../../scripts/lib/action.cjs').execute(ctx,{type:'wake'});await shell('am','start','--user','0','-n',COMPONENT,'-a','android.intent.action.MAIN');await ready(baseVersion);
+  ctx.options.testBuild={schemaVersion:1,dedicatedTestApp:true,serial,package:PKG,userId:'0',apkSha256:baselineAPK};
+ await require('../../scripts/lib/action.cjs').execute(ctx,{type:'wake'});await shell('am','start','--user','0','-n',COMPONENT,'-a','android.intent.action.MAIN');await ready(baseVersion);
   report.baseline=await settings(baseVersion,'baseline');await release();await foreground();
   await checkOwnership([baselineAPK]);assert(sha(fs.readFileSync(apk))===build.apkSha256,'update-precondition-changed');
   report.phases.push({name:'update-owned-probe',versionCode:version,status:'dispatched'});save();
@@ -101,7 +102,7 @@ async function run(args){
   await foreground();report.phases.push({name:'stale-webview-token-rejected',status:'dispatched'});save();
   await shell('am','start','--user','0','-n',COMPONENT,'-a',PKG+'.WEBVIEW_RECREATE','--es','activityInstance',before.activityInstance,'--es','webViewInstance',before.webViewInstance);
   await pause();assert((await identity(version)).webViewInstance===after.webViewInstance,'stale-token-mutated-view');report.phases.at(-1).status='complete';save();
-  await release();await checkOwnership([build.apkSha256]);await foreground();report.phases.push({name:'app-restart-retention',status:'dispatched'});save();await require('../../scripts/lib/action.cjs').execute(ctx,{type:'restart'});
+  await release();await checkOwnership([build.apkSha256]);ctx.options.testBuild.apkSha256=build.apkSha256;await foreground();report.phases.push({name:'app-restart-retention',status:'dispatched'});save();await require('../../scripts/lib/action.cjs').execute(ctx,{type:'restart'});
   const restarted=await ready(version);assert(restarted.processSession!==after.processSession,'restart-generation-unconfirmed');report.afterRestart=restarted;report.afterRestartSettings=await settings(version,'after-restart');await sentinel();report.phases.at(-1).status='complete';report.status='verification-complete';save();
  } catch(error) {report.status='partial';report.reason=/^[a-z0-9-]+$/.test(error.message)?error.message:'operation-failed-raw-output-omitted';save();process.exitCode=1}
  finally {

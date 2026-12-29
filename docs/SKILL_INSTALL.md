@@ -2,7 +2,7 @@
 
 Tools保存采集器、CLI和格式；Skill选择诊断/复现/开发路径，调用同一份Tools与目标项目自己的构建部署命令。仓库内Skill可直接使用，也可装入本机Codex Skill目录，不复制Runtime或第三方项目。
 
-**8.5.0 正式版**　[讨论创意或给出试玩意见](CREATOR.md)无需安装 Skill。使用独立检出或解压目录。在工具根目录执行 `node scripts/dol-dev.cjs --version`，应显示 `8.5.0`。保留旧工具包与原任务记录，以便查阅旧证据。
+**9.0 研发版**　[讨论创意](CREATOR.md)无需安装 Skill。在独立工具目录执行 `node scripts/dol-dev.cjs --version`，确认显示 `9.0.0-dev.0`。
 
 **想先保留现有安装？** 在新解压目录中直接运行 CLI，或让 Agent 读取该目录的 `.agents/skills/dol-dev-tools-paisley-park/SKILL.md` 并运行 `node .agents/skills/dol-dev-tools-paisley-park/scripts/resolve.cjs`。核对 `version` 和 `root`。无需替换全局 Skill。
 
@@ -23,9 +23,9 @@ node "$skill/scripts/resolve.cjs"
 
 ## 从旧版升级
 
-从 8.1.2、8.1.1、8.1.0、8.1 测试版或 8.0 升级时，保留旧 Tools、原有 SQLite 任务库和执行记录。将旧 Skill 目录移到宿主不会扫描的备份位置，确认原安装路径已空出，再从新包运行上方安装命令。解压新包不会自动更新全局 Skill。
+从旧版升级时，保留旧 Tools、原有 SQLite 任务库和执行记录。将旧 Skill 目录移到宿主不会扫描的备份位置，确认原安装路径已空出，再从新包运行上方安装命令。解压新包不会自动更新全局 Skill。
 
-请用新包的安装器同时更新 Skill、解析器和位置记录。单改 `tool-location.json` 会使安装清单失效。核对解析结果的 `version` 为 `8.5.0`、`root` 为新包目录，`cli` 和 `docs` 都在该目录下。Windows 启动脚本为 `DoL-Dev.cmd`，跨平台入口为 `node scripts/dol-dev.cjs`。
+请用新包的安装器同时更新 Skill、解析器和位置记录。单改 `tool-location.json` 会使安装清单失效。核对解析结果的 `version` 为 `9.0.0-dev.0`、`root` 为新包目录，`cli` 和 `docs` 都在该目录下。Windows 启动脚本为 `DoL-Dev.cmd`，跨平台入口为 `node scripts/dol-dev.cjs`。
 
 如果路径不符，先检查当前进程的 `DOL_DEV_TOOLS_HOME`。它优先于安装记录。临时切换工具时，按解析结果中的 `docs` 找对应指南。已安装 Skill 正文里的链接仍指向安装时的目录。解析失败可按下方步骤运行 `--diagnose`。
 
@@ -74,9 +74,9 @@ node tools/typescript/build.cjs --write-production
 
 ## 运行前提
 
-8.1 工具包与维护源码要求 Node.js 26.0.0 或更新版本。一般诊断、帮助、Skill 安装、resolver 和独立 Chrome 观察无需 XState。持久任务（GER）还需要在实际工具根目录运行 `npm ci --ignore-scripts --no-audit --no-fund` 安装锁定的 XState 5.33.2，并使用 Node 内置的 SQLite。Windows 唯一启动器 `DoL-Dev.cmd` 仍向 Node 传递 `--experimental-sqlite`。安装不会迁移执行记录。
+运行 CLI 和安装 Skill 使用 Node.js 26.0.0 或更新版本。Windows 可用 `DoL-Dev.cmd`。不需要安装生产 npm 依赖。
 
-缺依赖拒绝不表示设备故障。只使用自有临时库做环境 smoke，不打开旧 Store 来测试是否加载成功。
+[交付打包](DEV_RECEIPT.md)使用 Python 3。
 
 当前源码的[九宫格](VIEWPORT.md#一张图检查九种布局)直接用独立 Chrome 拼图。两张 PNG 的像素比较需要带 Pillow 的 Python 3。`diff` 的 PNG 模式与 CE 定向验证默认在 Windows 调用 `python`，其他平台调用 `python3`。`doctor` 和 Perfetto 辅助调用默认使用 `python`。以上入口均优先使用当前进程设置的 `DOL_PYTHON`。建议设为已有解释器的绝对路径。终端和 Agent 宿主的 PATH 可能不同，请在实际调用进程确认。显式配置失效时请修正配置，工具不会安装依赖或切换到其他版本。
 
@@ -105,14 +105,10 @@ node tools/typescript/build.cjs --write-production
 
 ## 解压包的依赖隔离检查
 
-只在验证独立安装或缺依赖拒绝时使用。Node 会向祖先目录寻找依赖；解压包自身没有 `node_modules`，仍可能借到源码工作树的 XState。先用解压包 `package.json` 建立 `createRequire` 并检查实际 `resolve('xstate')`，记录执行进程的环境和解析位置；GUI/CLI 版本可运行不能替代这一检查。
-
-缺依赖试验应在确认没有祖先 XState 的独立目录执行，保留原失败和解析结果。正常安装按原锁文件进行，再核对依赖解析到候选包自己的目录。使用自有 smoke Store，成功或失败都先关闭句柄，再删除本轮拥有的文件；不改全局依赖、旧 Store 或原安装。
-
-5.0 RC.1 验货实际遇到这一问题：初次解压借到源码树依赖，改用独立目录后真正缺依赖的拒绝成立，安装后自有 Runtime smoke 通过。这是验货条件修正，不要求每个诊断任务额外测缺依赖，也未改 Runtime。关联与限制见 [C 后续记录](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/381cc56392f4d66b42a196be858a37a518f94edc/docs/PAISLEY_PARK_5_0_C_FOLLOWUP.md)。
+在独立解压目录运行 `npm run check`。检查版本和解析路径，单独测试安装，再用目标宿主检查真实发现。
 
 ## 升级前的执行记录
 
-保留原有 SQLite 库。首次使用原生重建前，按[数据重建与旧记录](RESOURCE_GENERATIONS.md#数据重建与旧记录)做一致备份。升级安装不会清除未决，也不能据此判定过去的操作成功。
+旧版记录按原版保留和解释。新安装不修改旧工具、数据库或记录。
 
 移动 Tools 时核对新根目录，再在当前进程设置 `DOL_DEV_TOOLS_HOME`。它优先于安装记录和仓库相对位置。搬迁后机器专属链接可能过期，以解析结果为准。需要[历史安装步骤](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/381cc56392f4d66b42a196be858a37a518f94edc/docs/SKILL_INSTALL.md)时请配合对应版本阅读。

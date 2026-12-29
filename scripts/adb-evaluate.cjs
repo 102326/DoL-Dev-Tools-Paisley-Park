@@ -1,4 +1,4 @@
-// Generated from adb-evaluate.cts by TypeScript 6.0.2; source-lf-sha256=c98dd039c610ff5c9977617f1fef51d69e9306b3481ca5242a6578d5b3afee77
+// Generated from adb-evaluate.cts by TypeScript 6.0.2; source-lf-sha256=0b70d28bca5a1f051644f6aa04a6f633745dd17f64a7eba5132b84bc4031c502
 "use strict";
 const fs = require('node:fs');
 const { connect } = require('./lib/cdp.cjs');
@@ -12,22 +12,26 @@ async function evaluate(endpoint, source, timeoutMs = 60000, targetId = null) {
     }
 }
 async function main() {
-    const [source, destination] = process.argv.slice(2);
+    const [source, destination, ...flags] = process.argv.slice(2);
     if (!source || source === '--help') {
-        console.log('Usage: node scripts/adb-evaluate.cjs <evaluation.js> [output.json]\nSet DOL_CDP_URL for a different forwarded port (default http://127.0.0.1:50806). Executes the supplied JavaScript in the game.');
+        console.log('Usage: node scripts/adb-evaluate.cjs reviewed.js NEW_JSON --target TARGET [--target-id ID --test-app FILE] (executes supplied JavaScript on an isolated test copy)');
         if (!source)
             process.exitCode = 1;
         return;
     }
-    if (process.argv.length > 4)
-        throw new Error('Unexpected arguments');
-    const value = await evaluate(process.env.DOL_CDP_URL || 'http://127.0.0.1:50806', fs.readFileSync(source, 'utf8'));
+    if (!destination || fs.existsSync(destination))
+        throw Object.assign(Error('Select new output'), { code: 'OUTPUT_EXISTS' });
+    const { parse, targetFlags } = require('./lib/cli-common.cjs');
+    const pages = require('./lib/bound-page.cjs');
+    const options = parse(flags, targetFlags);
+    const expression = fs.readFileSync(source, 'utf8');
+    const value = await pages.use({ ...options, 'test-environment': 'yes' }, page => page.evaluate(expression));
     const output = JSON.stringify(value ?? null, null, 2);
     if (destination)
         fs.writeFileSync(destination, output, { flag: 'wx' });
-    console.log(output);
+    console.log('Local probe saved.');
 }
 const api = { evaluate };
 if (require.main === module)
-    main().catch(error => { console.error(error?.message); process.exitCode = 1; });
+    main().catch(error => { console.error(require('./lib/cli-errors.cjs').errorMessage(error)); process.exitCode = 1; });
 module.exports = api;

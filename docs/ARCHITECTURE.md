@@ -1,17 +1,15 @@
 # DoL Dev Tools — Gold Experience 架构与验证边界
 
-8.1 的实际入口见[当前状态](CURRENT_STATUS.md)。[Chrome](PC_RUNTIME.md) 和 [Android](DIAGNOSTICS.md) 共享观察和操作能力，保留各自的目标与连接校验。[研发接手](DEV_RECEIPT.md) 以输入、制品、实载、行为的独立证据为准。[GER](GAMEPLAY.md) 持有业务账本与预算。[`star watch`](STAR.md) 在隔离试玩时记录首个异常和附近的操作，不恢复游戏状态，也不更改业务账本。
+## 9.0 的四项职责
 
-下文保留早期版本的设计背景。原计划、名称和验收仅适用于各自时期。
+- [工程交付](DEV_RECEIPT.md)把源码、构建结果、交付 ZIP、实载证据和行为结果分开。项目决定如何构建，Agent 负责创作和维护。
+- [执行](GAMEPLAY.md)核对[独立 Chrome](PC_RUNTIME.md)或专用 Android 测试构建。[Action 和 Journey](ACTIONS.md)共享输入，不判定游戏消费意图。
+- [观察](DIAGNOSTICS.md)按需采集。[异常监看](STAR.md)只关联当前文档。保留原始证据和缺失区间，终端摘要只提供定位线索。
+- [复验](REPLAY.md)核对起点、操作和终点，区分请求、派发、页面事件与可见结果。真实设备结论需要对应设备证据。
 
-2026-10-06更新：正式v3.0.0已撤为Foundation，最新Gameplay架构以[重新审计](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cf405fdf132468a8ca9dbb8a3a2c7efbf8e874b1/docs/GOLD_EXPERIENCE_REAUDIT.md)为准。保留通用诊断/业务真相/安全边界；原“只允许薄层、不建设Agent Runtime”的限制不再适用于新的正式3.0研发。能复用就复用，缺核心就设计，旧结构阻碍就重构。
+[当前状态](CURRENT_STATUS.md)记录升级差异。原有持久试玩系统已退出。8.5 的运行时设计和实验依据保留在[固定源码](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/ce22083fa382947ffc675b858ea46affeb77f255/docs/ARCHITECTURE.md)。
 
-2026-10-05。按最新公共开发定位与最终能力蓝图修订。完整需求、当前状态与后续批次见 [BLUEPRINT](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cf405fdf132468a8ca9dbb8a3a2c7efbf8e874b1/docs/BLUEPRINT.md)；当前可执行入口和验收以 DIAGNOSTICS / VALIDATION 为准。
-目标是面向整个 DoL Mod 生态的公共本地开发、调试、诊断与复现实验工具链。Android CLI、Chrome Inspect / CDP、ADB 构成 Live Device Access，支撑 Observe → Understand → Act → Modify → Deploy → Verify → Preserve Evidence。
-Android CLI看到真机画面；Chrome Inspect/CDP是Agent进入真实WebView内部的核心桥梁，提供限定范围DOM、CSS/Computed Style、Console/Exception、Network、Storage、Performance与页面状态观察，并连接可选项目Integration；ADB提供Android/App系统现场。Chrome DevTools也可用于交互式深入调查，CDP的定位不限于人工辅助入口。
-本文是能力边界。1.0交付诊断和证据基础，1.2能力实现与条件验收见[覆盖](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cf405fdf132468a8ca9dbb8a3a2c7efbf8e874b1/docs/CAPABILITY_COVERAGE.md)；蓝图、命令存在和业务通过分别判断。
-
-完成标准是能力闭环成立。1.5核心能力与约定场景已完成并验收；已实现但部分环境验证、可选Integration和后续按需覆盖不是当前产品未完成。Tools支持项目调查/验证问题，完整业务与存档回归由对应项目承担；状态定义见[正式收口](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cf405fdf132468a8ca9dbb8a3a2c7efbf8e874b1/docs/CLOSEOUT_1_5.md)。
+以下是早期通用诊断设计背景。历史名称、计划和验收对应各自版本。
 
 ## 三者职责
 
@@ -160,11 +158,3 @@ Inspect 默认只观察；明确测试环境中的任务相关普通游戏操作
 现有通用 CDP evaluator 可执行指定脚本，不能因此宣称工具从技术上禁止所有写入；增强采集只运行经过检查的只读探针，不扩大为新的脚本执行产品。
 
 目标：通用工具服务整个 DoL Mod 生态，项目专属诊断按需插入；Tools 获取现场并执行明确实验，Integration 提供自身解释，Skill 选择最便宜且充分的开发与验证路径。
-
-## 3.0 Foundation与正式Gold Experience研发
-
-[Foundation历史设计与实施](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cf405fdf132468a8ca9dbb8a3a2c7efbf8e874b1/docs/GOLD_EXPERIENCE_DESIGN.md)的有限语义、动作映射与原状态证明保留。其衣柜、单件购买/穿戴恢复、普通绕路和工具源码复验有效，但尚不是持续Gameplay核心。正式Release已撤为草稿；最新[重新审计](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cf405fdf132468a8ca9dbb8a3a2c7efbf8e874b1/docs/GOLD_EXPERIENCE_REAUDIT.md)建议重做Goal控制/持久与Semantic，正式建设Orchestrator、Working Memory、规划/事件/恢复，复用并按需要调整Action/Journey共享执行链。Working Memory不是第二业务真相，Generic Schema 1与Contract 1保持独立。
-
-Gameplay的最高层是Goal→Observe→Interpret→Act→Observe Again→Replan，Journey是可跨越/替换的执行片段。正常随机事件、分支、战斗、时间推进、买卖、穿脱、菜单与绕路默认由Agent自主处理；不能把固定路径偏离等同异常。禁止未授权删除/覆盖已有存档，允许列表读取和已允许测试档加载。可靠观察丢失、连续结果无法解释、明显损坏或真正高风险才暂停；开发验收仍可要求固定起点/检查点。显式`play observe --gameplay yes`提供有限私有选择标签用于理解，不加入Generic Evidence/Support，不把标签或Mod文本当作权限来源。
-
-早期的有限 Goal 日志跟踪跨片段预算与原状态谓词；显式选用的`integrations/soft-and-wet/gameplay.cjs`提供简单头饰原控件映射，与诊断Contract 1分离。`scripts/lib/game-shop.cjs`提供独立于SW的原商店简单头饰一件购买、数量输入、报价/资金/库存核对；消费差价必须经新鲜现场与Agent解释。业务原字段、UI解释、执行回执与目标完成分别记录；未知结果先核对，不重放。实际支持范围只限已审阅的映射；其它原动作仍可由当前Agent通过可靠底层工具理解和执行，不因未有专属映射把正常Gameplay列为异常。

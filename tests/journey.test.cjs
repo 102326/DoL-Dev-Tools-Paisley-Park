@@ -2,11 +2,16 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const journey=require('../scripts/lib/journey.cjs');
 const documentClient=require('./fixtures/document-client.cjs');
 function fixture(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'dol-journey-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));return root}
-const options=out=>({serial:'offline-device',package:'com.example.game',out,testEnvironment:true});
+const options=out=>({serial:'offline-device',package:'com.example.game',out,targetId:'page','test-app':require.resolve('./fixtures/journey-app.json'),testEnvironment:true});
 function adbFixture(){
   const calls=[];let forwarded=false;
   const adb=async(...args)=>{
     calls.push(args);const text=args.join(' ');
+    if(text==='shell am get-current-user')return Buffer.from('0');
+    if(text==='shell pm path --user 0 com.example.game')return Buffer.from('package:/data/app/test/base.apk');
+    if(text==='shell sha256sum /data/app/test/base.apk')return Buffer.from('a'.repeat(64)+'  /data/app/test/base.apk');
+    if(text==='shell pm list packages -U --user 0 com.example.game')return Buffer.from('package:com.example.game uid:10101');
+    if(text==='shell ps -p 123 -o UID,PID')return Buffer.from(' UID PID\n10101 123');
     if(text==='get-state')return Buffer.from('device');
     if(text.includes('ro.product.model'))return Buffer.from('test');
     if(text.includes('ro.build.version.release'))return Buffer.from('16');
@@ -201,7 +206,8 @@ function chromeFixture(t) {
   const root=fixture(t),profilePath=path.join(root,'profile');fs.mkdirSync(profilePath);const profile=fs.realpathSync(profilePath);
   const profileId=require('node:crypto').createHash('sha256').update(profile).digest('hex');
   const target={host:'chrome',profileId,browserId:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',processId:123,endpoint:'http://127.0.0.1:9222',targetId:'page',origin:'http://127.0.0.1:8000',profilePath:profile,document:{frameId:'frame',loaderId:'loader',url:'http://127.0.0.1:8000/index.html#scene',uniqueContextId:'context'}};
-  const file=path.join(root,'host.json');fs.writeFileSync(file,JSON.stringify({format:'paisley-owned-chrome',version:1,profilePath:profile,executable:'/chrome',resourceDigest:'a'.repeat(64),target}));
+  const isolationId='f'.repeat(32); fs.writeFileSync(path.join(profile,'.ge-test-profile'),isolationId);
+  const file=path.join(root,'host.json');fs.writeFileSync(file,JSON.stringify({format:'paisley-owned-chrome',version:1,isolationId,profilePath:profile,executable:'/chrome',resourceDigest:'a'.repeat(64),target}));
   return {root,file,target,options:out=>({host:'chrome','host-file':file,out,testEnvironment:true})};
 }
 function fakeChrome({evaluate=async()=>({ok:true}),send=async()=>({}),open=async()=>{}}={}) {

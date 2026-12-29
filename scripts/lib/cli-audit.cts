@@ -44,7 +44,7 @@ function inspectionSummary(mode: string, raw: unknown) {
 // Only the three local preview commands can infer test flags. Pin the same
 // record for execution. ChromeHost still verifies the live profile and document.
 function previewOptions(options: Options, sheet = false): Options {
-  if (options.host !== 'chrome' || !options['host-file'] || options.goal !== undefined || options.plan) {
+  if (options.host !== 'chrome' || !options['host-file'] || options.plan) {
     return options;
   }
   if (options['test-environment'] !== undefined && (!sheet || options['exclusive-metrics'] !== undefined)) {
@@ -66,7 +66,7 @@ function previewOptions(options: Options, sheet = false): Options {
 }
 export async function run(command: string, sub: string | undefined, args: string[]) {
   if (command === 'star' && sub === 'watch') {
-    const options = parse(args, [...targetFlags, '--goal', '--out', '--test-environment', '--seconds']);
+    const options = parse(args, [...targetFlags, '--out', '--test-environment', '--seconds']);
     const watch = require('./watch.cjs') as typeof import('./watch.cjs');
     const result = await watch.run(previewOptions(options), (status) => console.log(JSON.stringify(status)));
     console.log(JSON.stringify(result));
@@ -120,7 +120,7 @@ export async function run(command: string, sub: string | undefined, args: string
         'out',
         'mode',
         ...fields,
-        ...(target ? ['host', 'host-file', 'serial', 'package', 'webview-socket', 'target-id', 'endpoint'] : []),
+        ...(target ? ['host', 'host-file', 'test-app', 'serial', 'package', 'webview-socket', 'target-id', 'endpoint'] : []),
       ];
       if (Object.keys(options).some((k) => !allowed.includes(k))) throw invalid();
     };

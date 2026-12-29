@@ -1,4 +1,4 @@
-// Generated from cli-audit.cts by TypeScript 6.0.2; source-lf-sha256=992fd11906c62e5917f4573ac8527682dc5bd433a2d39ec698ca33b0b38ac0d9
+// Generated from cli-audit.cts by TypeScript 6.0.2; source-lf-sha256=77ca74804c947002a2e90464d4ce3f5a2f7e59f667fee30166e3297563d92f1c
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.run = run;
@@ -47,7 +47,7 @@ function inspectionSummary(mode, raw) {
 // Only the three local preview commands can infer test flags. Pin the same
 // record for execution. ChromeHost still verifies the live profile and document.
 function previewOptions(options, sheet = false) {
-    if (options.host !== 'chrome' || !options['host-file'] || options.goal !== undefined || options.plan) {
+    if (options.host !== 'chrome' || !options['host-file'] || options.plan) {
         return options;
     }
     if (options['test-environment'] !== undefined && (!sheet || options['exclusive-metrics'] !== undefined)) {
@@ -70,7 +70,7 @@ function previewOptions(options, sheet = false) {
 }
 async function run(command, sub, args) {
     if (command === 'star' && sub === 'watch') {
-        const options = (0, cli_common_cjs_1.parse)(args, [...cli_common_cjs_1.targetFlags, '--goal', '--out', '--test-environment', '--seconds']);
+        const options = (0, cli_common_cjs_1.parse)(args, [...cli_common_cjs_1.targetFlags, '--out', '--test-environment', '--seconds']);
         const watch = require('./watch.cjs');
         const result = await watch.run(previewOptions(options), (status) => console.log(JSON.stringify(status)));
         console.log(JSON.stringify(result));
@@ -125,7 +125,7 @@ async function run(command, sub, args) {
                 'out',
                 'mode',
                 ...fields,
-                ...(target ? ['host', 'host-file', 'serial', 'package', 'webview-socket', 'target-id', 'endpoint'] : []),
+                ...(target ? ['host', 'host-file', 'test-app', 'serial', 'package', 'webview-socket', 'target-id', 'endpoint'] : []),
             ];
             if (Object.keys(options).some((k) => !allowed.includes(k)))
                 throw (0, cli_common_cjs_1.invalid)();

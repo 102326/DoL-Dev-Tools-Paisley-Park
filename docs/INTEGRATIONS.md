@@ -53,7 +53,7 @@ manifest 的 observationsAreSequential、步骤时段与 incidentId 关联本次
 DOL_TEST_CHROME=/ABS/INSTALLED_CHROME node tests/integration-document.browser.cjs
 ```
 
-只读模块需要一致的关联字段时，尽量在一次已审查的同步探针中共同读取，并在自己的结果中保留实际适用范围；不要把 detect 的旧事实拼成当前 collect 的成功证明。需要生产操作连续性时按任务使用已有强绑定，不给普通观察增加 GER Goal。导航后读取失败保持可选失败，不抹掉已成功 Generic，不自动重试或悄悄换页。
+只读模块需要一致的关联字段时，尽量在一次已审查的同步探针中共同读取，并在自己的结果中保留实际适用范围；不要把 detect 的旧事实拼成当前 collect 的成功证明。需要生产操作连续性时按任务使用已有强绑定。导航后读取失败保持可选失败，不抹掉已成功 Generic，不自动重试或悄悄换页。
 
 ## Chrome 原文档绑定
 
@@ -63,7 +63,7 @@ Chrome worker用同一份owned record创建临时`ChromeHost`连接，固定原P
 
 已知原绑定检查失败为`integration-document-failed`，只保存失败摘要，不保存混合文档的成功正文。若导航与CDP错误竞争，也可能按实际失败钩子记录`integration-detect-failed`/`integration-collect-failed`；这些失败均不发布成功数据，不能仅从错误类别推断根因。新文档需显式`host bind`后发起新采集，不自动换页、重连或重试。
 
-10秒总时限包含主连接检查；超时返回可选失败。迟到的前检查不会再启动worker，后检查未完成不能先发布成功。终止worker不保证取消已提交页面求值，也不回滚副作用；本接口只用于已审查的只读诊断，不能代替受保护GER派发。
+10秒总时限包含主连接检查；超时返回可选失败。迟到的前检查不会再启动worker，后检查未完成不能先发布成功。终止worker不保证取消已提交页面求值，也不回滚副作用；本接口只用于已审查的只读诊断，输入操作走独立的 Action 入口。
 
 Chrome成功入口不表示所有第三方模块或其私有API已验收。模块缺失、unknown API、unavailable/unsupported/failed保持原有可选状态，不否定已成功的Generic采集。Android的原连接与顺序观察语义保持，不因Chrome接线宣称Android实机已验证。
 
@@ -79,7 +79,6 @@ Chrome成功入口不表示所有第三方模块或其私有API已验收。模�
 原有模块对象注入是内部测试钩子，不作为外部作者的公共主机 API。公共接入走 CLI 文件入口与 Contract 1。
 
 目标自有原生实例的只读例子见 [native-lifecycle.cjs](../integrations/examples/native-lifecycle.cjs) 与 [原生验收配方](NATIVE_RECREATE.md)。不存在该桥时跳过，未知契约拒绝；它不为通用 DOM 增加角色或指纹字段，也不通过桥派发动作。
-
 
 ## Agent task notes
 

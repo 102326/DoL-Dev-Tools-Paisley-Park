@@ -235,7 +235,8 @@ function chromeEvidenceFixture(t) {
   const root=fixture(t), profilePath=path.join(root,'profile'); fs.mkdirSync(profilePath); const profile=fs.realpathSync(profilePath);
   const profileId=require('node:crypto').createHash('sha256').update(profile).digest('hex');
   const target={host:'chrome',profileId,browserId:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',processId:123,endpoint:'http://127.0.0.1:9222',targetId:'page',origin:'http://127.0.0.1:8000',profilePath:profile,document:{frameId:'frame',loaderId:'loader',url:'http://127.0.0.1:8000/index.html',uniqueContextId:'context'}};
-  const file=path.join(root,'host.json'); fs.writeFileSync(file,JSON.stringify({format:'paisley-owned-chrome',version:1,profilePath:profile,executable:'/chrome',resourceDigest:'a'.repeat(64),target}));
+  const isolationId='f'.repeat(32); fs.writeFileSync(path.join(profile,'.ge-test-profile'),isolationId);
+  const file=path.join(root,'host.json'); fs.writeFileSync(file,JSON.stringify({format:'paisley-owned-chrome',version:1,isolationId,profilePath:profile,executable:'/chrome',resourceDigest:'a'.repeat(64),target}));
   let closed=0, invalid=false;
   const png=Buffer.alloc(24); Buffer.from([137,80,78,71,13,10,26,10]).copy(png); png.writeUInt32BE(1,16); png.writeUInt32BE(1,20);
   const host={capture:{snapshot:()=>({console:[],network:[],omittedConsole:0,omittedNetwork:0})},async open(){},async assertBound(){if(invalid)throw Error('identity changed')},async evaluate(){await this.assertBound();return {}},async send(method){await this.assertBound();if(method==='Page.captureScreenshot')return {data:png.toString('base64')};if(method==='Performance.getMetrics')return {metrics:[{name:'JSHeapUsedSize',value:1},{name:'Nodes',value:1},{name:'JSEventListeners',value:1}]};return {}},close(){closed++}};

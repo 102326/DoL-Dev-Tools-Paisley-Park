@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "dedicatedTestApp": true,
+  "serial": "offline-device",
+  "package": "com.example.game",
+  "userId": "0",
+  "apkSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+}

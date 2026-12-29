@@ -56,7 +56,7 @@ test('read-only diagnosis checks an old installation without executing its resol
   return JSON.parse(run.stdout);
  };
  assert.equal(inspect([],0).source,'project');
- for(const version of ['7.2.0','8.0.0-alpha.1','8.0.0-beta.2','8.0.0-rc.1','8.0.0-PRIVATE','8.0.0-alpha.1/PRIVATE']){
+ for(const version of ['7.2.0','9.0.0-dev.0','8.0.0-alpha.1','8.0.0-beta.2','8.0.0-rc.1','8.0.0-PRIVATE','8.0.0-alpha.1/PRIVATE']){
   const metadata=path.join(f.root,'package.json');
   fs.writeFileSync(metadata,JSON.stringify({...JSON.parse(fs.readFileSync(metadata)),version}));
   const result=inspect([],0,{...env,DOL_DEV_TOOLS_HOME:f.root});

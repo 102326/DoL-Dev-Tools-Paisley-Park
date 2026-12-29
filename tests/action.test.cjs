@@ -4,105 +4,6 @@ const vm = require('node:vm');
 const { validate, summary, execute } = require('../scripts/lib/action.cjs');
 
 const pkg = 'com.example.game';
-test('bound native callable and receiver reject replacement/getters before click and preserve post-start uncertainty',async()=>{
- const {reviewedOperation}=require('../scripts/lib/action.cjs');let calls=0,getters=0;const receivers=[];
- class Element{isConnected=true;matches(){return false}closest(){return null}getClientRects(){return[1]}click(){calls++;receivers.push(this)}}
- const node=new Element(),original=node.click,other=new Element();const globals={HTMLElement:Element,document:{querySelectorAll:()=>[node]},getComputedStyle:()=>({display:'block',visibility:'visible',opacity:'1'}),other};
- const {ctx}=fixture();ctx.webGuard={objectId:'root',source:'',invocation:{receiverId:'receiver',callableId:'click'}};
- ctx.ensureWebview=async()=>({evaluate(){throw Error('Unbound')},async send(method,p){const args=p.arguments.map(a=>a.objectId==='receiver'?node:original);return{result:{value:vm.runInNewContext(`(${p.functionDeclaration})`,globals).apply(node,args)}}}});
- const action={type:'web-click',selector:'#bound'};await execute(ctx,action);assert.equal(calls,1);assert.equal(receivers[0],node);
- node.click=function(){throw Error('Changed click must not run')};await assert.rejects(execute(ctx,action),e=>e.notDispatched===true);assert.equal(calls,1);
- Object.defineProperty(node,'click',{configurable:true,get(){getters++;throw Error('Getter must not run')}});await assert.rejects(execute(ctx,action),e=>e.notDispatched===true);assert.equal(getters,0);
- delete node.click;
- ctx.webGuard.operation=reviewedOperation('reviewed-call','markOperationDispatch();invokeBoundClick(other);return {ok:true};');
- await assert.rejects(execute(ctx,action),e=>e.notDispatched!==true);assert.equal(calls,1);
- ctx.webGuard.operation=reviewedOperation('reviewed-call','markOperationDispatch();invokeBoundClick(node);return {ok:false,guardRejected:true};');
- await assert.rejects(execute(ctx,action),e=>e.notDispatched!==true);assert.equal(calls,2);assert.equal(receivers[1],node);
-});
-test('reviewed start marker preserves truthful preflight rejection and never trusts arbitrary or post-start zero-effect claims',async()=>{
- const {reviewedOperation}=require('../scripts/lib/action.cjs');let effects=0;
- class Element{isConnected=true;matches(){return false}closest(){return null}getClientRects(){return[1]}}
- const node=new Element(),globals={HTMLElement:Element,document:{querySelectorAll:()=>[node]},getComputedStyle:()=>({display:'block',visibility:'visible',opacity:'1'}),remoteEffect:()=>effects++};
- const {ctx}=fixture();ctx.webGuard={objectId:'node',source:''};ctx.ensureWebview=async()=>({evaluate(){throw Error('Unbound evaluation')},async send(method,p){return {result:{value:await vm.runInNewContext(`(${p.functionDeclaration})`,globals).call(node)}}}});
- const action={type:'web-click',selector:'#reviewed'};
- ctx.webGuard.operation=reviewedOperation('reviewed-fixture','return {ok:false,guardRejected:true};');
- await assert.rejects(execute(ctx,action),e=>e.notDispatched===true);assert.equal(effects,0);
- for(const op of [
-  {name:'reviewed-fixture',source:'remoteEffect();return {ok:false,guardRejected:true};'},
-  {...reviewedOperation('reviewed-fixture','remoteEffect();return {ok:false,guardRejected:true};')},
-  reviewedOperation('reviewed-fixture','markOperationDispatch();remoteEffect();return {ok:false,guardRejected:true};'),
-  reviewedOperation('reviewed-fixture','markOperationDispatch();remoteEffect();return Promise.resolve({ok:false,guardRejected:true});'),
- ]){ctx.webGuard.operation=op;await assert.rejects(execute(ctx,action),e=>e.notDispatched!==true)}
- assert.equal(effects,4);
- ctx.webGuard.operation=reviewedOperation('reviewed-fixture','markOperationDispatch();remoteEffect();throw Error("after dispatch");');
- await assert.rejects(execute(ctx,action),e=>e.notDispatched!==true);assert.equal(effects,5);
-});
-test('reviewed guarded input shares the original setter/events and rejects a stale guard before changing the input',async()=>{
- let value='2',events=0,allowed=true,marked=0;
- class Element {isConnected=true;readOnly=false;type='range';matches(){return this.disabled===true}closest(){return null}getClientRects(){return[1]}dispatchEvent(){events++}}
- Object.defineProperty(Element.prototype,'value',{set(v){value=v}});
- const node=new Element(),globals={HTMLElement:Element,HTMLInputElement:Element,HTMLTextAreaElement:class {},Event:class {},
-   document:{querySelectorAll:()=>[node]},getComputedStyle:()=>({display:'block',visibility:'visible',opacity:'1'}),canAct:()=>allowed};
- const {ctx}=fixture();ctx.markSideEffect=()=>marked++;
- ctx.webGuard={objectId:'current-input',source:'if(node!==observedRoot||!canAct())return {ok:false,guardRejected:true};'};
- ctx.ensureWebview=async()=>({evaluate(){throw Error('Guard cannot use unbound evaluation')},async send(method,p){
-   assert.equal(method,'Runtime.callFunctionOn');return{result:{value:vm.runInNewContext(`(${p.functionDeclaration})`,globals).call(node)}}}});
- await execute(ctx,{type:'web-input',selector:'#quantity',value:'1'});assert.equal(value,'1');assert.equal(events,2);
- node.disabled=true;await assert.rejects(execute(ctx,{type:'web-input',selector:'#quantity',value:'3'}),e=>e.notDispatched===true);assert.equal(value,'1');assert.equal(events,2);
- node.disabled=false;
- node.readOnly=true;await assert.rejects(execute(ctx,{type:'web-input',selector:'#quantity',value:'3'}),e=>e.notDispatched===true);assert.equal(value,'1');assert.equal(events,2);node.readOnly=false;
- allowed=false;await assert.rejects(execute(ctx,{type:'web-input',selector:'#quantity',value:'3'}),e=>e.notDispatched===true);assert.equal(value,'1');assert.equal(events,2);
- const attempts=marked;await assert.rejects(execute(ctx,{type:'web-focus',selector:'#quantity'}),e=>e.notDispatched===true);assert.equal(marked,attempts);
-});
-test('reviewed guarded click runs one internal operation only after the guard and keeps partial failure uncertain',async()=>{
- let allowed=false,operations=0,clicks=0,marked=0;
- class Element {isConnected=true;matches(){return false}closest(){return null}getClientRects(){return[1]}click(){clicks++}}
- const node=new Element(),globals={HTMLElement:Element,document:{querySelectorAll:()=>[node]},getComputedStyle:()=>({display:'block',visibility:'visible',opacity:'1'}),canAct:()=>allowed,runOperation:()=>{operations++;return {ok:true,receipt:{source:'native'}}}};
- const {ctx}=fixture();ctx.markSideEffect=()=>marked++;
- ctx.webGuard={objectId:'selected-node',source:'if(node!==observedRoot||!canAct())return {ok:false,guardRejected:true};',operation:{name:'head-wear',source:'return runOperation();'}};
- ctx.ensureWebview=async()=>({evaluate(){throw Error('Unbound evaluation')},async send(method,p){assert.equal(method,'Runtime.callFunctionOn');return {result:{value:vm.runInNewContext(`(${p.functionDeclaration})`,globals).call(node)}}}});
- const action={type:'web-click',selector:'.head'};
- await assert.rejects(execute(ctx,action),e=>e.notDispatched===true);assert.equal(operations,0);assert.equal(clicks,0);
- ctx.webGuard.source='if(!canAct())return {ok:false};';
- await assert.rejects(execute(ctx,action),e=>e.notDispatched!==true);assert.equal(operations,0);assert.equal(clicks,0);
- ctx.webGuard.source='if(node!==observedRoot||!canAct())return {ok:false,guardRejected:true};';
- allowed=true;const result=await execute(ctx,action);
- assert.deepEqual(result,{status:'completed',...summary(action),execution:'native-operation',operation:'head-wear',receipt:{source:'native'}});
- assert.equal(operations,1);assert.equal(clicks,0);
- ctx.webGuard.operation.source='operationsNeverCalled();return {ok:false,guardRejected:true};';
- globals.operationsNeverCalled=()=>{operations++;};
- await assert.rejects(execute(ctx,action),e=>e.notDispatched!==true);
- assert.equal(operations,2);assert.equal(clicks,0);
- for(const bad of [{name:'Bad',source:'return {ok:true};'},{name:'head-wear',source:' '},{name:'head-wear',source:'x'.repeat(32769)},{name:'head-wear',source:'return {ok:true};',extra:1}]){
-   ctx.webGuard.operation=bad;const before=marked;
-   await assert.rejects(execute(ctx,action),e=>e.notDispatched===true);
-   assert.equal(marked,before);assert.equal(operations,2);assert.equal(clicks,0);
- }
- ctx.webGuard.operation={name:'native-passage',source:'return {ok:false,guardRejected:true,reason:"navigation-final-state-unavailable"};'};
- await assert.rejects(execute(ctx,action),e=>e.notDispatched!==true&&e.operationReason==='navigation-final-state-unavailable');
- for(const reason of ['native-time-witness-unavailable','native-time-unavailable']){
-   ctx.webGuard.operation.source=`return {ok:false,reason:${JSON.stringify(reason)}};`;
-   await assert.rejects(execute(ctx,action),e=>e.notDispatched!==true&&e.operationReason===reason);
- }
- ctx.webGuard.operation.source='return {ok:false,reason:"private-page-content"};';
- await assert.rejects(execute(ctx,action),e=>e.notDispatched!==true&&e.operationReason==='native-operation-failed'&&!e.message.includes('private-page-content'));
- assert.equal(clicks,0);
-});
-test('internal async operation awaits its terminal result without weakening synchronous guards or replaying',async()=>{
- let allowed=false,calls=0,finish;
- class Element {isConnected=true;matches(){return false}closest(){return null}getClientRects(){return[1]}click(){throw Error('Must not click')}}
- const node=new Element(),globals={HTMLElement:Element,document:{querySelectorAll:()=>[node]},getComputedStyle:()=>({display:'block',visibility:'visible',opacity:'1'}),canAct:()=>allowed,
-   operation:()=>{calls++;return new Promise(resolve=>{finish=resolve})}};
- const {ctx}=fixture();ctx.webGuard={objectId:'node',source:'if(!canAct())return {ok:false,guardRejected:true};',operation:{name:'async-native',source:'return operation();'}};
- ctx.ensureWebview=async()=>({evaluate(){throw Error('Unbound evaluation')},async send(method,p){assert.equal(p.awaitPromise,true);return{result:{value:await vm.runInNewContext(`(${p.functionDeclaration})`,globals).call(node)}}}});
- const action={type:'web-click',selector:'.head'};
- await assert.rejects(execute(ctx,action),e=>e.notDispatched===true);assert.equal(calls,0);
- allowed=true;let settled=false;const running=execute(ctx,action).then(r=>{settled=true;return r});
- await new Promise(resolve=>setImmediate(resolve));assert.equal(calls,1);assert.equal(settled,false);
- finish({ok:true,receipt:{status:'terminal'}});assert.equal((await running).receipt.status,'terminal');
- const partial=execute(ctx,action);await new Promise(resolve=>setImmediate(resolve));
- finish({ok:false,guardRejected:true});await assert.rejects(partial,e=>e.notDispatched!==true);assert.equal(calls,2);
-});
 function png(width = 20, height = 10) {
   const result = Buffer.alloc(24);
   Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(result);
@@ -146,6 +47,8 @@ function fixture(overrides = {}) {
   const settings = { accelerometer_rotation: '1', user_rotation: '0' };
   const values = {
     'get-state': 'device',
+    'shell pm path --user 10 com.example.game': 'package:/data/app/test/base.apk',
+    'shell sha256sum /data/app/test/base.apk': 'a'.repeat(64)+'  /data/app/test/base.apk',
     'shell am get-current-user': '10',
     [`shell dumpsys package ${pkg}`]: `Packages:\n  Package [${pkg}]\n    versionCode=1 versionName=1.0\n    User 10: installed=true hidden=false`,
     'shell dumpsys activity activities': `mResumedActivity: ActivityRecord{ u10 ${pkg}/.Main }`,
@@ -168,7 +71,7 @@ function fixture(overrides = {}) {
     const value = values[key];
     return Buffer.isBuffer(value) ? value : Buffer.from(value ?? '');
   };
-  const ctx = { options: { serial: 'selected', package: pkg }, cleanup,
+  const ctx = { options: { serial: 'selected', package: pkg, targetId:'page', 'test-app':require.resolve('./fixtures/test-app.json') }, cleanup,
     adb: (...args) => reply(args, calls), cleanupAdb: (...args) => reply(args, cleanupCalls) };
   return { ctx, calls, cleanupCalls, settings };
 }

@@ -4,7 +4,7 @@
 
 ## 使用
 
-8.5 在 Web 动作前后对照焦点、场景和报错。终端的焦点摘要只显示标签和节点变化，具体 ID 留在本地。Chrome 单步看 `diff.json`，Journey 和 Android Web 步骤看 `step-N-diff.json`。核对 `focus.before`、`focus.after` 和 `focus.fellBackToBody`，可以看出焦点是否退回页面。只观察动作窗口，异步结果要另行核对。独立 Chrome 单步可在首次执行时加 [`--observe-ms 650`](PC_RUNTIME.md#动作与结果) 复查。选定变量可加 [`--state-diff yes`](STATE_DIFF.md)。多轮对照见[同起点试玩](REPLAY.md)。
+在 Web 动作前后对照焦点、场景和报错。终端的焦点摘要只显示标签和节点变化，具体 ID 留在本地。Chrome 单步看 `diff.json`，Journey 和 Android Web 步骤看 `step-N-diff.json`。核对 `focus.before`、`focus.after` 和 `focus.fellBackToBody`，可以看出焦点是否退回页面。只观察动作窗口，异步结果要另行核对。独立 Chrome 单步可在首次执行时加 [`--observe-ms 650`](PC_RUNTIME.md#动作与结果) 复查。选定变量可加 [`--state-diff yes`](STATE_DIFF.md)。多轮对照见[同起点试玩](REPLAY.md)。
 
 **原焦点和操作控件可能不同。** 例如点击前焦点在 `body`，旧链接在重绘时被移除，新链接接到焦点。此时 `focus.previousDetached` 为 `false`，因为原焦点节点 `body` 仍在。用以下三个字段核对控件本身。
 
@@ -16,15 +16,15 @@
 
 只对比两次采样。无法据此证明派发瞬间命中了哪个节点、期间是否又重绘过或业务是否完成。旧记录缺少 `control` 时保留未知。首次采样和延迟复查的控件状态不同，简报会分别列出。
 
-8.5 的 `play action` 和 `play journey` 可以加 `--format text` 看中文简报。简报区分输入回执和观察结果，省略选择器、控件文案与变量值。Journey 列出前 12 步和失败步骤，编号对应本地文件。计划模式不执行动作。结果未知时先查原页面和 `manifest.json`，不要为补采而重复操作。省略格式参数可沿用原有输出。
+`play action` 和 `play journey` 可以加 `--format text` 看中文简报。简报区分输入回执和观察结果，省略选择器、控件文案与变量值。Journey 列出前 12 步和失败步骤，编号对应本地文件。计划模式不执行动作。结果未知时先查原页面和 `manifest.json`，不要为补采而重复操作。省略格式参数可沿用原有输出。
 
 ```powershell
-node scripts/dol-dev.cjs play journey --file docs/journey.example.json --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/plan-001 --plan
-node scripts/dol-dev.cjs play journey --file docs/journey.example.json --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/journey-001 --test-environment yes
-node scripts/dol-dev.cjs play action --file reviewed-action.json --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --out artifacts/action-001 --test-environment yes
+node scripts/dol-dev.cjs play journey --file docs/journey.example.json --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --test-app test-build.json --target-id PAGE_ID --out artifacts/plan-001 --plan
+node scripts/dol-dev.cjs play journey --file docs/journey.example.json --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --test-app test-build.json --target-id PAGE_ID --out artifacts/journey-001 --test-environment yes
+node scripts/dol-dev.cjs play action --file reviewed-action.json --target android:DEVICE_SERIAL/YOUR.APP.PACKAGE --test-app test-build.json --target-id PAGE_ID --out artifacts/action-001 --test-environment yes
 ```
 
-必须先核对目标测试环境和具体动作语义。`--test-environment yes` 只表达入口意图，不自行产生存档、数据清空、云端或凭据权限。本轮明确授权可覆盖指定测试数据的保存、覆盖、删除、重建及独立状态准备；范围内不逐操作重新询问。未获授权的目标/账户仍需对应范围。作者先检查实际按钮/输入目标；tap/click 不自动证明业务结果，也不能绕过同一历史未决副作用。
+运行前用 [host test-app](GAMEPLAY.md) 绑定专用测试 APK。示例中的 `PAGE_ID` 来自原设备的确切 WebView。`--test-environment yes` 单独不能证明环境身份。授权测试副本内的游戏操作无需逐步审批。
 
 `--plan` 只验证静态完整计划并保存脱敏摘要，不连接设备或执行动作。未来步骤的控件可能尚未出现，selector 的实际匹配/可用性在执行时重新检查；plan 不宣称所有 selector 已在现场唯一匹配。
 
@@ -56,7 +56,7 @@ Action 文件是单个对象，例如 `{"type":"web-focus","selector":"#your-tes
 - 选择器必须唯一。控件不可用、中心在屏外或被其他元素挡住时，停止并说明原因。用 [`audit --mode hitboxes`](INSPECTORS.md) 查中心命中情况。中心不通并不表示整个控件都不能操作。
 - 工具移入鼠标后，在连续两帧核对原节点、中心和命中情况。按下、松开后检查原控件是否收到对应的浏览器点击事件。动态页面仍可能在检查和派发之间变化。悬停、按下都可能触发页面代码。若结果不明，保留原记录并先查现场，不要自动补点。
 - `web-activate` 只用于明确获准的逻辑测试。它不会作为坐标点击失败后的后备动作。两种动作都要另查游戏状态。实际 Android 触摸请在设备上验证，不能从浏览器鼠标输入推断。
-- 本次改动覆盖普通动作和多步复现。持久任务里经审查的业务操作继续绑定原对象、调用方法和结果，不用普通输入替代。
+- 对照重复输入时分别记录请求次数、派发确认、页面接收和实际行为。
 
 ## Wait 与 checkpoint
 
@@ -104,7 +104,6 @@ home→launch表达后台返回；restart表达强制停止后重新启动，不
 锁屏生命周期可显式安排lock→unlock→页面就绪检查。凭据锁屏设备由本人认证后开始新的返回复验，不能把人工认证伪装成自动解锁成功。未识别的系统keyguard格式会停止；不从simSecure、trust状态或屏幕关闭推断凭据安全性。具体实机记录见[最终验收](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/cf405fdf132468a8ca9dbb8a3a2c7efbf8e874b1/docs/FINAL_ACCEPTANCE.md)。
 
 更多实体设备/版本/组合须逐个明确选择；标签、单设备运行或浏览器模拟均不代表完整兼容矩阵。构建部署闭环仍在开发清单。
-
 
 ## Agent task notes
 

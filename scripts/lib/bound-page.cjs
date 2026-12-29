@@ -1,6 +1,7 @@
-// Generated from bound-page.cts by TypeScript 6.0.2; source-lf-sha256=d035cb6a2c8025a824d6b97b03888b0e6c0a629ea78133e6cd798f2f61908371
+// Generated from bound-page.cts by TypeScript 6.0.2; source-lf-sha256=c9a963c9ef873f60cf94309812b3b0be520d2f82f67282bf109d9273c26263b7
 "use strict";
 const execution = require("./execution-context.cjs");
+const testApp = require("./test-app.cjs");
 const transport = require("./cdp.cjs");
 const node_crypto_1 = require("node:crypto");
 const invalid = () => Object.assign(Error('Select one bound test page'), { code: 'INVALID_TARGET' });
@@ -23,10 +24,16 @@ async function use(raw, run, settings = {}) {
         options.targetId !== undefined && !/^[A-Za-z0-9._:-]{1,128}$/.test(options.targetId) ||
         options.webviewSocket !== undefined && !/^(?:browser_)?webview_devtools_remote_[0-9]+$/.test(options.webviewSocket)))
         throw invalid();
-    if ((settings.allowMetrics || raw['test-environment'] === 'yes') && !chrome && !options.targetId)
+    const writes = settings.allowMetrics || settings.allowPointer || raw['test-environment'] === 'yes' ||
+        raw['observer-instrumentation'] === 'yes' || raw.recording === true;
+    if (writes && !chrome && !options.targetId)
         throw invalid();
     const ctx = execution.create(options, {}, settings);
     try {
+        if (writes && !chrome) {
+            const app = await testApp.verify(options, ctx.adb);
+            options.expectedUserId = app.userId;
+        }
         const client = await ctx.ensureWebview();
         const page = {
             context: ctx, host: chrome ? 'chrome' : 'android', documentHash: documentHash(ctx),

@@ -13,7 +13,7 @@
 | 需要实时镜像窗口 | `android device hub --device DEVICE_SERIAL` | 可交互窗口；只在需要人工查看时打开，不把默认自动选设备用于无人值守任务。 |
 | 有卡顿、内存或启动问题 | 官方 android-profiler Skill、`android profiler`、已有 Perfetto 工作流 | 先确认问题与采集成本；systemtrace 的 prepare 也可能改变设备/应用状态。读帮助不等于录制成功。 |
 | 查固定版本游戏源码 | `source` 与项目源码 | 保留固定 revision 和输入来源；不拿另一版本代替缺失的本地游戏。 |
-| 有持久业务副作用或需要恢复 | 现有 GER coordinator | 官方 input 的 ACK 不结清 GER Effect，不能用底层工具绕过未决业务动作。 |
+| 需要接手已执行的步骤 | 原操作记录与当前页面 | 分开查派发、实际接收与行为，不自动重放。 |
 
 较旧 CLI 没有 input/profiler/hub 时，按实际帮助选择已支持的 ADB/CDP 路径；不要仅为一次诊断自动更新环境。官方 Skill 的旧示例与当前 CLI 不一致时，以当前可执行文件的帮助核对语法，同时保留 Skill 的设备、数据和观察规则。
 
@@ -52,6 +52,6 @@ CLI 使用自选 SDK 时，还要在设备命令中传入 `--sdk=SDK_ABSOLUTE_PA
 
 更新后核对版本、help 和受影响路径。先跑离线合同检查；需要证明真机能力时，另用明确授权设备、App 和数据。帮助查询、模拟夹具、真实 Chrome、真实 Android 分别记录，历史证据不算本轮新实测。
 
-Node 仍要求 26.0.0+，SQLite 随 Node 提供，不单独替换 DLL。XState 按根锁文件安装；除非更新修复了实际使用的能力，否则可以继续保留锁定版本。Playwright 不是本项目生产依赖，已有 ChromeHost/CDP 不需要为版本同步引入它或下载浏览器。
+Node 需要 26.0.0+。生产 CLI 不需运行时 npm 依赖。开发构建使用 tools/typescript 内的锁文件。
 
 候选验货检查实际导出文件：当前项目 Skill 必须与候选源码对应；SDK、node_modules、.venv、回退副本、原始证据和过程报告不属于 payload。更新安装、候选验证、宿主发现 Skill 和公开发布分别成立，不自动互相证明。

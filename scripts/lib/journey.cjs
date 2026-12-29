@@ -1,4 +1,4 @@
-// Generated from journey.cts by TypeScript 6.0.2; source-lf-sha256=f6f17c0e729f429ebe18a43fa1774eaaa6bc2838813fcedbb35b1a2327f2cf28
+// Generated from journey.cts by TypeScript 6.0.2; source-lf-sha256=aa2f30872f299914dd84f9a595dd2bb14c9f18eb383baca148488528be4fbe44
 "use strict";
 const state = require("./state-diff.cjs");
 const pages = require("./bound-page.cjs");
@@ -71,7 +71,7 @@ function read(filename, oneAction = false) {
 async function run(options, loaded, overrides = {}) {
     const plan = validate(loaded.plan);
     if (options.host === 'chrome') {
-        options = { ...options, chromeRecord: require('./host-options.cjs').chrome(options, { gameplay: options.gameplay === true }) };
+        options = { ...options, chromeRecord: require('./host-options.cjs').chrome(options) };
         if (plan.steps.some(s => !['wait', 'checkpoint'].includes(s.type) && !s.type.startsWith('web-')))
             throw Object.assign(Error('Unsupported Chrome action'), { code: 'PC_ACTION_UNSUPPORTED' });
         if (!options.out)
@@ -86,6 +86,14 @@ async function run(options, loaded, overrides = {}) {
         throw local.fail('STATE_TARGET');
     if (!options.plan && options.testEnvironment !== true)
         throw Error('Execution requires explicit test environment');
+    const mutates = plan.steps.some(step => step.type === 'checkpoint' ? step.observerInstrumentation : step.type !== 'wait');
+    if (!options.plan && options.host !== 'chrome' && mutates) {
+        if (plan.steps.some(step => step.type.startsWith('web-') || (step.type === 'checkpoint' && step.observerInstrumentation))
+            && !options.targetId)
+            throw local.fail('INVALID_TARGET');
+        const app = require('./test-app.cjs').declaration(options);
+        options = { ...options, expectedUserId: app.userId, testBuild: app };
+    }
     const output = path.resolve(options.out);
     fs.mkdirSync(output);
     const incidentId = randomUUID(), started = Date.now();
@@ -186,6 +194,10 @@ async function run(options, loaded, overrides = {}) {
     checkpoint();
     try {
         if (options.host !== 'chrome') {
+            if (mutates) {
+                const selected = await require('./test-app.cjs').verify(options, ctx.adb, options.testBuild);
+                report.testApkSha256 = selected.apkSha256;
+            }
             ctx.deviceData = await collectors.device(ctx);
             ctx.appData = await collectors.app(ctx);
             report.device = redact(ctx.deviceData);
@@ -219,8 +231,7 @@ async function run(options, loaded, overrides = {}) {
                 else if (step.type === 'checkpoint')
                     await captureCheckpoint(step, index, entry);
                 else {
-                    ctx.recordResource = (value) => { entry.artifacts ??= []; entry.artifacts.push(save('resource-' + index + '-' + entry.artifacts.length, 'native App data generation proof', value)); };
-                    if (['launch', 'restart', 'data-reset'].includes(step.type))
+                    if (['launch', 'restart'].includes(step.type))
                         await ctx.closeTransport();
                     async function observeState() {
                         const client = await ctx.ensureWebview();
@@ -291,7 +302,10 @@ async function run(options, loaded, overrides = {}) {
         }
         report.status = 'complete';
     }
-    catch {
+    catch (error) {
+        const code = error?.code;
+        if (typeof code === 'string' && ['TEST_APP_CHANGED', 'TEST_APP_REQUIRED', 'TEST_APP_UNVERIFIED'].includes(code))
+            report.targetError = code;
         report.status = report.steps.some(s => s.status === 'completed' || s.artifacts?.length) ? 'partial' : 'failed';
     }
     finally {
