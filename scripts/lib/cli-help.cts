@@ -103,7 +103,7 @@ export const usage = {
     --current yes checks the original document. Android requires the exact --target and --target-id.
   play action | journey --file REVIEWED_JSON --target TARGET (--out NEW_DIR | --task DIR) --test-environment yes [--plan]
     --task appends numbered fragments. On an existing task omit --target to use its original Chrome binding. Optional --round SLUG, --delivery DIR (verify loaded Chrome script).
-    Use a fresh task or an open fixture run. --plan, --probe, --scope and --observe-ms need --out.
+    Use a fresh task or an open fixture run. --plan needs --out.
     web-click checks the center and sends CDP mouse input. web-activate calls DOM click even under a cover.
     Neither proves Android touch or a business result. Inspect the original receipt before any further input.
     Chrome single actions: --observe-ms 1..${maxActionObserveMs} saves the first diff and samples again after a delay.
@@ -111,7 +111,7 @@ export const usage = {
     Optional --state-diff yes [--paths '$money,$kit'] [--ignore '$clock'] [--show-strings yes]
     Net state changes for bound web actions. Review coverage in state-diff.json or step-N-state-diff.json.
     Web diffs track focus and the selector match separately. A changed match alone cannot prove the cause.
-    Chrome single actions accept optional --scope SELECTOR and --probe ABS_REVIEWED_JS.
+    Chrome single actions with --out accept --scope SELECTOR, --probe ABS_REVIEWED_JS and delayed observation.
     Android writes need a matching --test-app TEST_APP_JSON or GE_TEST_APP. No automatic replay.
   play record --target TARGET --scope SELECTOR --milliseconds 1000 --out NEW_JSON
   play matrix --file REVIEWED_JSON --out NEW_DIR --test-environment yes [--plan]`,
