@@ -82,3 +82,13 @@ node RESOLVED_CLI source --root REVIEWED_REPOSITORY_ROOT --revision REVIEWED_COM
 游戏源码不随Tools或Skill分发，第三方许可不由Tools的MIT覆盖。链接和引用核对不等于授权下载全部资源、构建、部署或执行游戏；源码获取仍遵守任务的数据范围与当前环境限制。禁止游戏内容的环境只做允许的元数据/文档工作，不以研究为由下载剧情、图片或存档。
 
 需要源码不能定位时，报告具体缺口及已查范围，不要求负责人反复搬日志或手工维护源码副本，也不以宽泛“请给更多信息”替代可由Agent完成的查找。
+
+## 已提供组件索引的 UI 项目
+
+需要把当前组件线索关联到源码时，先核对目标工程是否能提供对应版本的索引和现场线索。项目自己的 Component Lab 负责真实组件的开发预览。GE 仅带可选的索引读取器。
+
+```sh
+node integrations/soft-and-wet/source-link.cjs --root ABSOLUTE_UI_ROOT --index NEW_INDEX.json --clue CAPTURED_CLUE.json --out NEW_RESULT.json
+```
+
+目前只识别 `shop.toolbar` 的 `toolbar` 线索。`matched` 说明指定索引、项目和线索匹配。输入变化时重建索引，其他组件可按普通源码调查处理。要证明实际加载与行为，仍需[核对安装制品](DEV_RECEIPT.md)并操作验证。[旧版联合实验与前提](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/blob/ce22083fa382947ffc675b858ea46affeb77f255/docs/PAISLEY_PARK_5_0.md)保留在原提交。

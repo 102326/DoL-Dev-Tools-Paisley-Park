@@ -39,7 +39,7 @@ node scripts/dol-dev.cjs play history --task DIR --format text
 node scripts/dol-dev.cjs play history --task DIR --segment 1
 ```
 
-只读查询不连接设备。先读 `author.md`（作者原话）和 `notes.md`（Agent 判断，仅在存在时）。按片段找原始 manifest。`confirmed` 是最近完成步骤，不代表玩法通过。`lastInput` 区分操作尝试、通路确认及页面点击见证。`pointer=released` 只表示鼠标释放收到回应。页面见证另看 `page=click`。离线查询的 `documentNow` 始终未知。片段未结束、部分失败或证据校验失败时返回 2，仍可读取历史。
+默认离线查询不连接设备。先读 `author.md`（作者原话）和 `notes.md`（Agent 判断，仅在存在时）。按片段找原始 manifest。`confirmed` 是最近完成步骤，不代表玩法通过。`lastInput` 区分操作尝试、通路确认及页面点击见证。`pointer=released` 只表示鼠标释放收到回应。页面见证另看 `page=click`。离线查询的 `documentNow` 始终未知。片段未结束、部分失败或证据校验失败时返回 2，仍可读取历史。
 
 在原主机上，可用 `play history --task DIR --current yes` 核对原文档。需要简单数值时加 `--paths '$readings,$opens'`，最多选 12 个准确字段，省略字符串内容。Android 同时给出原设备目标、页面 ID 和专用测试声明（`--test-app` 或 `GE_TEST_APP`）。在线核对会复查原用户、APK 摘要、进程和文档。缺少原绑定的旧片段只能离线查阅，可另绑新片段。`current` 描述调用当时，不写入过去的事实。若 `chromeBinding` 存在，其他命令也可从任务目录解析该相对路径，以 `--target chrome:绑定文件` 检查原页面。不要从同名标签或截图猜目标。文件存在不保证浏览器还在线。只有确认是原文档，才可以把新的观察放入原轮次。开新轮不能倒填前面缺失的事实。Android 步骤里的 `document` 对应当时实际核对的页面。执行启动或重启后旧文档不再适用，后续首次访问 WebView 时重新绑定。没有新证据时文档未知。固定 Fixture 仍限原文档。
 

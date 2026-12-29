@@ -22,7 +22,7 @@
 
 先确认源码与目标合同，再看采集区间、截断数、未决摘要、卸载归属及实际调用层级。没有记录时优先检查是否未安装、未就绪、不在区间或已经截断，不直接推断没有执行。文档 nonce/timeOrigin 是采集标签；仍需原执行上下文验证当前读取属于哪个 Document，不能替代完整 CDP 绑定。
 
-源码原型在 [Patch 实验](../../examples/patch-provenance/README.md)。本地忽略目录 `phase2-startup-*` 保留构建、安装、重启、原始读回、移除与恢复证据；`phase2-patch-seam-clean-001` 保存无探针对照。原始 Mod 名称、运行日志和游戏资源不随 Tools 发布。该原型未成为默认启动项，没有增加 Runtime 或改动 GER/旧 Unknown。
+源码原型在 [Patch 实验](../../examples/patch-provenance/README.md)。本地忽略目录 `phase2-startup-*` 保留构建、安装、重启、原始读回、移除与恢复证据；`phase2-patch-seam-clean-001` 保存无探针对照。原始 Mod 名称、运行日志和游戏资源不随 Tools 发布。该原型未成为默认启动项，未改动当时的试玩运行时和原有未决记录。
 
 ## 修订2：按问题选择，保留未采集的区别
 

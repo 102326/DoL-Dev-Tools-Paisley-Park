@@ -40,3 +40,14 @@ if ($checkExit -ne 0) { throw "Candidate audit failed: $checkExit" }
 4. 发布后读回 Release/Tag/main 和资产字节。若一部分已完成，先核实实际状态，只补缺失部分，不重复创建、覆盖旧版或重写公开历史。
 
 更改源码或候选输入后，旧成功结果不能冒充新候选结果。文档之外的运行逻辑未变时可明确复用有效测试，但最终包内容、摘要及所需 CI 必须对应最终来源。后续规范补丁也不能悄悄移动已发布 Tag 或替换已验货资产。
+
+## 9.0 研发分支的本地复核
+
+在 Git checkout 中，使用包含 `git check-attr --source` 的 Git 和 Python 3.9 以上。用实际完整提交和新目录替换占位符，先在工作区完成测试。第一条命令只写本地目录，第二条只读复查。两条均核对标准 Git 归档、文件集合、成员 CRC、Git blob、版本和锁、项目 Skill、常见私密路径与凭据标记、当前文档内联链接及锚点。每次检查退出码和返回的提交身份。
+
+```sh
+python3 -B experiments/ge9/archive.py FULL_COMMIT NEW_DIR
+python3 -B experiments/ge9/archive.py FULL_COMMIT NEW_DIR --verify
+```
+
+脚本留在开发仓库。内容扫描仍需要配合人工审阅，不能判断每个样例的来源。研发包不构成正式发布许可。

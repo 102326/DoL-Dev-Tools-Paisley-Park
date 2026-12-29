@@ -2,6 +2,8 @@
 tests export-ignore
 experiments export-ignore
 docs/CLOSEOUT_4_0.md export-ignore
+docs/CLOSEOUT_7_0.md export-ignore
+docs/PAISLEY_PARK_5_0.md export-ignore
 docs/WINDOWS_5_1.md export-ignore
 docs/WINDOWS_6_1.md export-ignore
 docs/MAINTENANCE_5_1.md export-ignore
