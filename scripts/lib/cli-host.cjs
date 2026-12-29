@@ -1,4 +1,4 @@
-// Generated from cli-host.cts by TypeScript 6.0.2; source-lf-sha256=648add1ff7139dc244611cf2a6d297515c59057cdef06af790bb548cfb2e685e
+// Generated from cli-host.cts by TypeScript 6.0.2; source-lf-sha256=44dcbc70b7e64a4c8ec65cc69f69eb07fe2fb0280791321ec2574556719ddc8d
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.run = run;
@@ -33,6 +33,7 @@ async function run(command, sub, args) {
             '--mode',
             '--out',
             '--resources',
+            '--asset',
             '--resume-from',
             '--allow-resource-update',
         ]);
@@ -73,6 +74,8 @@ async function run(command, sub, args) {
                 processId: instance.record.target.processId,
                 mode: instance.record.mode,
                 viewport: instance.record.viewport,
+                resourceFiles: instance.resourceFiles,
+                missingAtReady: instance.missingAtReady,
                 profileRetained: true,
             }));
             await ended;

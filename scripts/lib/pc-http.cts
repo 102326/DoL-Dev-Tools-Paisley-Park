@@ -2,7 +2,7 @@ declare namespace pcHTTP {
  interface Resource {bytes:Buffer;type:string;sha256:string}
  interface Inventory {urlPath:string;sha256:string;bytes:number}
  interface Bundle {files:Map<string,Resource>;inventory:Inventory[];digest:string}
- interface StartupProgress {readonly connections:number;readonly requests:number;readonly mainGetRequests:number;readonly mainResponsesFinished:number;readonly mainResponsesClosedEarly:number;readonly truncated:boolean}
+ interface StartupProgress {readonly connections:number;readonly requests:number;readonly mainGetRequests:number;readonly mainResponsesFinished:number;readonly mainResponsesClosedEarly:number;readonly scriptOrStyle404s:number;readonly truncated:boolean}
  interface Hosted {url:string;setupUrl?:string;close():Promise<void>;startupProgress():StartupProgress}
 }
 'use strict';
@@ -26,8 +26,14 @@ function resourcePath(value:unknown):string{
     if(!decoded||decoded==='.'||decoded==='..'||/[\\/\u0000-\u001f\u007f]/.test(decoded))throw error();return decoded});
   return '/'+parts.join('/');
 }
-function load(html:string, manifest?:string):pcHTTP.Bundle {
+function load(html:string, manifest?:string, asset?:string):pcHTTP.Bundle {
   const entries:unknown[] = [{urlPath:'/index.html',file:html}];
+  if(asset!==undefined){
+    // Exactly one reviewed basename at the origin root. Continue through all
+    // normal resource validation, snapshot limits and inventory hashing.
+    if(manifest!==undefined || !path.isAbsolute(asset) || !fs.lstatSync(asset,{throwIfNoEntry:false})?.isFile())throw error();
+    entries.push({file:asset,urlPath:'/'+encodeURIComponent(path.basename(asset))});
+  }
   if (manifest !== undefined) {
     if (!path.isAbsolute(manifest) || fs.statSync(manifest).size > maxManifestBytes) throw error();
     const raw:unknown=JSON.parse(fs.readFileSync(manifest,'utf8'));
@@ -68,7 +74,7 @@ async function serve(bundle:pcHTTP.Bundle,port:number|'auto',prepareViewport=fal
   let authority:string;
   const setup=prepareViewport?'/ge-start-'+require('node:crypto').randomUUID()+'.html':null;
   if(setup && bundle.files.has(setup))throw error();
-  const progress={connections:0,requests:0,mainGetRequests:0,mainResponsesFinished:0,mainResponsesClosedEarly:0,truncated:false};
+  const progress={connections:0,requests:0,mainGetRequests:0,mainResponsesFinished:0,mainResponsesClosedEarly:0,scriptOrStyle404s:0,truncated:false};
   const increment=(key:Exclude<keyof typeof progress,'truncated'>)=>{if(progress[key]<65535)progress[key]++;else progress.truncated=true};
   const server=http.createServer((req,res)=>{
     if (req.headers.host !== authority || !['GET','HEAD'].includes(req.method as string)) { res.writeHead(403); return res.end(); }
@@ -79,9 +85,15 @@ async function serve(bundle:pcHTTP.Bundle,port:number|'auto',prepareViewport=fal
         'Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'"});
       return res.end('<!doctype html><title>GE</title>');
     }
-    let key;try{key=url.pathname==='/'?'/index.html':resourcePath(url.pathname)}catch{res.writeHead(404);return res.end()}
+    const missing=()=>{
+      const dest=req.headers['sec-fetch-dest'];
+      if(req.method==='GET'&&(dest==='script'||dest==='style'))increment('scriptOrStyle404s');
+      res.writeHead(404);
+      return res.end();
+    };
+    let key;try{key=url.pathname==='/'?'/index.html':resourcePath(url.pathname)}catch{return missing()}
     const file=bundle.files.get(key);
-    if (!file || url.origin!=='http://'+authority) { res.writeHead(404); return res.end(); }
+    if (!file || url.origin!=='http://'+authority) return missing();
     res.writeHead(200,{'Content-Type':file.type,'Content-Length':file.bytes.length,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
     res.end(req.method==='HEAD'?undefined:file.bytes);
   });

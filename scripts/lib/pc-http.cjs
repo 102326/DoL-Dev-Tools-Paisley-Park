@@ -1,4 +1,4 @@
-// Generated from pc-http.cts by TypeScript 6.0.2; source-lf-sha256=3deeb0d99d5edea45133efb7e51916bb92511cdbc6344b6ab0058f184c24221b
+// Generated from pc-http.cts by TypeScript 6.0.2; source-lf-sha256=858f3969f9e7a0b708672742927062cc100b862cdd2955b3a74b3e5a827e4527
 "use strict";
 'use strict';
 const fs = require('node:fs');
@@ -32,8 +32,15 @@ function resourcePath(value) {
     });
     return '/' + parts.join('/');
 }
-function load(html, manifest) {
+function load(html, manifest, asset) {
     const entries = [{ urlPath: '/index.html', file: html }];
+    if (asset !== undefined) {
+        // Exactly one reviewed basename at the origin root. Continue through all
+        // normal resource validation, snapshot limits and inventory hashing.
+        if (manifest !== undefined || !path.isAbsolute(asset) || !fs.lstatSync(asset, { throwIfNoEntry: false })?.isFile())
+            throw error();
+        entries.push({ file: asset, urlPath: '/' + encodeURIComponent(path.basename(asset)) });
+    }
     if (manifest !== undefined) {
         if (!path.isAbsolute(manifest) || fs.statSync(manifest).size > maxManifestBytes)
             throw error();
@@ -89,7 +96,7 @@ async function serve(bundle, port, prepareViewport = false) {
     const setup = prepareViewport ? '/ge-start-' + require('node:crypto').randomUUID() + '.html' : null;
     if (setup && bundle.files.has(setup))
         throw error();
-    const progress = { connections: 0, requests: 0, mainGetRequests: 0, mainResponsesFinished: 0, mainResponsesClosedEarly: 0, truncated: false };
+    const progress = { connections: 0, requests: 0, mainGetRequests: 0, mainResponsesFinished: 0, mainResponsesClosedEarly: 0, scriptOrStyle404s: 0, truncated: false };
     const increment = (key) => { if (progress[key] < 65535)
         progress[key]++;
     else
@@ -113,19 +120,23 @@ async function serve(bundle, port, prepareViewport = false) {
                 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'none'" });
             return res.end('<!doctype html><title>GE</title>');
         }
+        const missing = () => {
+            const dest = req.headers['sec-fetch-dest'];
+            if (req.method === 'GET' && (dest === 'script' || dest === 'style'))
+                increment('scriptOrStyle404s');
+            res.writeHead(404);
+            return res.end();
+        };
         let key;
         try {
             key = url.pathname === '/' ? '/index.html' : resourcePath(url.pathname);
         }
         catch {
-            res.writeHead(404);
-            return res.end();
+            return missing();
         }
         const file = bundle.files.get(key);
-        if (!file || url.origin !== 'http://' + authority) {
-            res.writeHead(404);
-            return res.end();
-        }
+        if (!file || url.origin !== 'http://' + authority)
+            return missing();
         res.writeHead(200, { 'Content-Type': file.type, 'Content-Length': file.bytes.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
         res.end(req.method === 'HEAD' ? undefined : file.bytes);
     });

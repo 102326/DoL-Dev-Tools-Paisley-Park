@@ -8,7 +8,7 @@ async function check({read, click, expect}) {
   expect((await read('#count')).text === '1', 'retain-count');
 }
 
-// node check-session.cjs CLI CHROME HTML NEW_DIR [--viewport 390x844] [--resources FILE] [--delivery DIR]
+// node check-session.cjs CLI CHROME HTML NEW_DIR [--viewport 390x844] [--asset FILE | --resources JSON] [--delivery DIR]
 // Uses only the public CLI. Files, bindings and task data stay in the new private directory.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -51,7 +51,7 @@ async function withCli(cli, args, use) {
 
 async function main() {
   const {positionals, values} = parseArgs({allowPositionals:true, options:{
-    viewport:{type:'string'}, resources:{type:'string'}, delivery:{type:'string'}
+    viewport:{type:'string'}, asset:{type:'string'}, resources:{type:'string'}, delivery:{type:'string'}
   }});
   expect(positionals.length === 4 && [...positionals,...Object.values(values)].every(v=>v.trim()), 'CLI CHROME HTML NEW_DIR');
   const [cli, chrome, file, out] = positionals.map(p=>path.resolve(p));
@@ -59,8 +59,10 @@ async function main() {
   const host = ['host','start','--file',file,'--chrome',chrome,'--out',path.join(out,'host'),
     '--mode','headless','--port','auto','--stop-on-eof','yes'];
   if (values.resources) host.push('--resources',path.resolve(values.resources));
+  if (values.asset) host.push('--asset',path.resolve(values.asset));
   if (values.viewport) host.push('--viewport',values.viewport);
-  const proof = await withCli(cli, host, async ({hostFile}) => {
+  const proof = await withCli(cli, host, async ({hostFile,missingAtReady}) => {
+    expect(!missingAtReady, missingAtReady?.hint);
     expect(hostFile && path.isAbsolute(hostFile), 'host-binding');
     const args = ['play','session','--target','chrome:'+hostFile,'--test-environment','yes','--task',path.join(out,'task')];
     if (values.delivery) args.push('--delivery',path.resolve(values.delivery));

@@ -63,7 +63,7 @@ async function bind(file:string|undefined,targetId:string,url:string,out:string)
 async function start(options:pcSession.Options,prepared?:ReturnType<typeof import('./pc-http.cjs').load>){
  const auto=options.port==='auto';
  if(!options.out||!path.isAbsolute(options.file||'')||!path.isAbsolute(options.chrome||'')||!['headless','visible'].includes(options.mode as string)||
-    (!auto&&!/^[0-9]{4,5}$/.test(options.port||''))||(auto&&options['resume-from'])||
+    (!auto&&(!/^[0-9]{4,5}$/.test(options.port||'')||Number(options.port)<1024||Number(options.port)>65535))||(auto&&options['resume-from'])||
     options['allow-resource-update']!==undefined&&(options['allow-resource-update']!=='yes'||!options['resume-from']))throw invalid();
  let dimensions:{width:number;height:number}|undefined;
  if(options.viewport!==undefined){
@@ -72,12 +72,22 @@ async function start(options:pcSession.Options,prepared?:ReturnType<typeof impor
     throw Object.assign(Error('Use a fresh profile for a fixed viewport'),{code:'PC_VIEWPORT_INVALID'});
   dimensions={width:Number(spec[1]),height:Number(spec[2])};
  }
- const bundle=prepared??(require('./pc-http.cjs') as typeof import('./pc-http.cjs')).load(options.file!,options.resources);
+ if(options.asset!==undefined&&(prepared||typeof options.asset!=='string'))throw invalid();
+ const bundle=prepared??(require('./pc-http.cjs') as typeof import('./pc-http.cjs')).load(options.file!,options.resources,options.asset);
  const resume=options['resume-from']?record(options['resume-from']):undefined;
  if(resume&&(resume.resourceDigest!==bundle.digest&&options['allow-resource-update']!=='yes'||resume.target.origin!=='http://127.0.0.1:'+Number(options.port)))throw Object.assign(Error('Keep the original origin and review resource changes for a retained profile'),{code:'PC_RESUME_IDENTITY_CHANGED'});
  const output=path.resolve(options.out);fs.mkdirSync(output,{mode:0o700});
  save(path.join(output,'resources.json'),{schemaVersion:1,resourceDigest:bundle.digest,inventory:bundle.inventory});
- const server=await (require('./pc-http.cjs') as typeof import('./pc-http.cjs')).serve(bundle,auto?'auto':Number(options.port),!!dimensions);let browser;
+ const server=await (require('./pc-http.cjs') as typeof import('./pc-http.cjs'))
+  .serve(bundle,auto?'auto':Number(options.port),!!dimensions).catch((cause:unknown)=>{
+   // Only classify failures from opening the loopback server. A filesystem
+   // permission error or a later Chrome launch failure needs different advice.
+   const code=(cause as {code?:unknown}|null)?.code;
+   if(code==='EPERM'||code==='EACCES')throw Object.assign(Error('Loopback listen refused'),{code:'PC_LOOPBACK_DENIED'});
+   if(code==='EADDRINUSE')throw Object.assign(Error('Loopback address busy'),{code:'PC_LOOPBACK_BUSY'});
+   throw cause;
+  });
+ let browser;
  try{browser=await (require('./chrome-launch.cjs') as typeof import('./chrome-launch.cjs')).launch({
    out:path.join(output,'chrome'),executable:options.chrome!,url:server.url,mode:options.mode as 'headless'|'visible',
    resourceDigest:bundle.digest,resume,allowResourceUpdate:options['allow-resource-update']==='yes',
@@ -91,7 +101,10 @@ async function start(options:pcSession.Options,prepared?:ReturnType<typeof impor
    http:server.startupProgress?.()??null,httpDoesNotProveDocumentCommit:true})}catch{/* Original failure and owned cleanup take precedence. */}
   try{await server.close()}catch(cleanup){throw pcCleanup([e,cleanup])}throw e;
  }
- return {...browser,url:server.url,async stop(){let failed=false,failure:unknown;try{await browser!.stop()}catch(e){failed=true;failure=e}
+ const misses=server.startupProgress?.().scriptOrStyle404s;
+ return {...browser,url:server.url,resourceFiles:bundle.inventory.length-1,
+  ...(misses?{missingAtReady:{scriptOrStyle404s:misses,hint:'Map the installed file with --asset ABS_FILE, or use --resources ABS_MANIFEST for custom paths or multiple files.'}}:{}),
+  async stop(){let failed=false,failure:unknown;try{await browser!.stop()}catch(e){failed=true;failure=e}
   try{await server.close()}catch(cleanup){throw pcCleanup([...(failed?[failure]:[]),cleanup])}if(failed)throw failure}};
 }
 async function capture(options:pcSession.Options,act=false,onFailure?:(report:pcSession.CaptureReport)=>void){

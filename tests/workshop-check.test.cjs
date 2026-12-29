@@ -9,6 +9,9 @@ const script = example('check-session.cjs');
 
 test('a supervised host opts in to pipe shutdown; reusable checks are discoverable offline',()=>{
   assert.match(run(['host','start','--help']).stdout,/stop-on-eof/);
+  assert.match(run(['host','start','--help']).stdout,/--asset/);
+  assert.match(run(['host','stop','--help'],1).stderr,/stop-on-eof/);
+  assert.match(JSON.parse(run(['--help','json']).stdout).host.start,/--asset/);
   assert.match(run(['play','session','--help']).stdout,/check-session\.cjs/);
   run(['host','start','--stop-on-eof','INVALID'],1);
   assert.equal(spawnSync(process.execPath,['--check',script]).status,0);
@@ -47,6 +50,18 @@ test('a relocated CLI-only check uses an installed ZIP, catches behavior drift, 
   const summary=JSON.parse(run(['play','history','--task',file('good','task'),'--summary','yes']).stdout).tasks[0];
   assert.equal(summary.loadCheckedSegments,2);
   assert.equal(summary.document,proof.document);
+  const asset=spawnSync(process.execPath,[check,cli,process.env.GE_TEST_CHROME,file('index.html'),file('one'),
+    '--asset',file('installed','entry.js'),'--delivery',delivery],{cwd:root,timeout:45000,encoding:'utf8'});
+  assert.equal(asset.status,0,asset.stderr);
+  assert.equal(JSON.parse(asset.stdout).summary.pageClicks,2);
+  assert.equal(json(file('good','host','resources.json')).resourceDigest,json(file('one','host','resources.json')).resourceDigest);
+  const omitted=spawnSync(process.execPath,[check,cli,process.env.GE_TEST_CHROME,file('index.html'),file('omitted'),
+    '--delivery',delivery],{cwd:root,timeout:45000,encoding:'utf8'});
+  assert.equal(omitted.status,1,omitted.stderr);
+  assert.match(omitted.stderr,/--asset .*--resources/);
+  assert(!omitted.stderr.includes(root));
+  assert(!fs.existsSync(file('omitted','task')));
+  assert(!fs.existsSync(file('omitted','check.json')));
   const collision=attempt('good');
   assert.equal(collision.status,1);
   assert.match(collision.stderr,/EEXIST/);
@@ -63,7 +78,7 @@ test('a relocated CLI-only check uses an installed ZIP, catches behavior drift, 
   assert.match(mismatch.stderr,/PLAY_DELIVERY_MISMATCH/);
   assert(!mismatch.stderr.includes(root));
   assert(!fs.existsSync(file('drift','task','history.sqlite')));
-  for(const label of ['good','bad','drift']){
+  for(const label of ['good','bad','drift','one','omitted']){
     const record=json(file(label,'host','chrome','host.json'));
     assert(fs.existsSync(record.target.profilePath));
     await assert.rejects(fetch(record.target.document.url,{signal:AbortSignal.timeout(3000)}),{name:'TypeError'});

@@ -1,4 +1,4 @@
-// Generated from cli-errors.cts by TypeScript 6.0.2; source-lf-sha256=d76fbfe372f551924f40ff1e339f267f1ad91c900eab1a80377359202a63b4f0
+// Generated from cli-errors.cts by TypeScript 6.0.2; source-lf-sha256=361795a169ee848526dc7e01ace9ff19321406a5a09dc5bb2e1249f776222664
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.snapshotHint = snapshotHint;
@@ -251,9 +251,12 @@ function errorMessage(value) {
         ],
         PC_VIEWPORT_INVALID: ['pc.viewport', 'Use --viewport 390x844 (CSS width x height, 240..2560) on a new host without --resume-from. Use a separate host without --viewport for viewport or contact-sheet audits.'],
         PC_VIEWPORT_UNCONFIRMED: ['pc.viewport', 'The requested initial viewport or exact navigation was not confirmed. Check the owned startup record. Do not assume the page was unused.'],
+        PC_HOST_STOP: ['pc.stop', 'Stop only the owning host start process with Ctrl+C. For scripted starts use --stop-on-eof yes and close the child stdin pipe. No process was stopped.'],
+        PC_LOOPBACK_DENIED: ['pc.listen', 'Permission to listen on loopback was denied. Check local network permissions in the authorized environment and use a fresh --out. Chrome was not started.'],
+        PC_LOOPBACK_BUSY: ['pc.listen', 'field=port: address already in use. Use --port auto for a fresh profile. To resume, keep the original port and verify its owner. Use a new --out. Chrome was not started.'],
         PC_RESOURCES_INVALID: [
             'pc.resources',
-            'Select reviewed HTML and a bounded explicit resource manifest; see docs/PC_RUNTIME.md.',
+            'Use --asset ABS_FILE for one reviewed file by basename, or --resources ABS_MANIFEST for explicit mappings. Do not combine them. See docs/PC_RUNTIME.md.',
         ],
         PC_LAUNCH_INVALID: [
             'pc.launch',

@@ -10,7 +10,7 @@ function fixture(t){
   fs.writeFileSync(index,`<!doctype html><script>
     const initial=[innerWidth,innerHeight,devicePixelRatio,localStorage.count||'fresh'];
     localStorage.count=String(1+Number(localStorage.count||0));
-    </script><output id="selected" style="display:block"></output>
+    </script><script src="/private-file.js?private-query"></script><output id="selected" style="display:block"></output>
     <button onclick="show('selected')">Choose</button>
     <button onclick="window.open(location.pathname+'#extra')">Extra tab</button><script>
     function show(s){document.getElementById('selected').textContent=initial.join(' ')+ ' '+localStorage.count+' '+s}
@@ -54,6 +54,10 @@ test('fresh narrow and wide Chrome see the correct viewport on first execution, 
       assert.equal(done.code,0,done.errors);
     });
     info=await host.ready();
+    assert.equal(info.resourceFiles,0);
+    assert.equal(info.missingAtReady.scriptOrStyle404s,1);
+    assert.match(info.missingAtReady.hint,/--asset/);
+    assert.doesNotMatch(JSON.stringify(info),/private-file|private-query/);
     assert.deepEqual(info.viewport,{width:w,height:h,deviceScaleFactor:1,mobile:false});
     const record=json(info.hostFile);
     assert.equal(record.target.document.url,info.url);

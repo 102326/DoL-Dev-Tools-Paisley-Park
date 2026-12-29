@@ -29,13 +29,19 @@ node "$CLI" project verify --from v1 --host "$HOST_JSON"
 
 在 `README.md` 写出安装、正常入口、检查命令和预期现象。让检查脚本接受这次解析出的 CLI、本次 `hostFile` 和新输出目录。不要写死端口、路径或旧引用。核对后审阅脚本，再对原版运行。保留原来的断言，给反馈中新增的现象补一条能区分旧版与修复版的检查。
 
-如果还没有验证脚本，可以从 [check-session.cjs](../examples/workshop/check-session.cjs) 复制一份。先试自带的中性样页，再只改顶部 `check` 的操作和断言。下面的 `HTML` 是隔离安装后的页面，`RESOURCES` 用[资源清单](PC_RUNTIME.md#资源清单)逐个映射从本次 ZIP 解出的文件。第二条命令假定项目声明了 `"checks":["checks/verify.cjs"]`，脚本已随源码复制到 `v1/source`。
+如果还没有验证脚本，可以从 [check-session.cjs](../examples/workshop/check-session.cjs) 复制一份。先试自带的中性样页，再改顶部 `check` 的操作和断言。下面的 `HTML` 是隔离安装后的页面。项目声明 `"checks":["checks/verify.cjs"]` 后，脚本会随源码复制到 `v1/source`。按页面选一种运行方式。
+
+- 只加载 `/entry.js` 时，`INSTALLED_JS` 指向从本次 ZIP 解出的该文件。只把它放在 HTML 旁边不会自动开放。
+- 需要其他路径或多个文件时，`RESOURCES` 指向[资源清单](PC_RUNTIME.md#资源清单)。把每个 URL 映射到实际安装的文件。
 
 ```sh
 node examples/workshop/check-session.cjs "$CLI" "$CHROME" examples/workshop/panel.html run-sample --viewport 390x844
+node v1/source/checks/verify.cjs "$CLI" "$CHROME" "$HTML" run-single --asset "$INSTALLED_JS" --delivery v1
 node v1/source/checks/verify.cjs "$CLI" "$CHROME" "$HTML" run-v1 --resources "$RESOURCES" --delivery v1 --viewport 1100x820
 node "$CLI" play history --task run-v1/task --summary yes --format text
 ```
+
+`host start` 提供的文件使用 `Cache-Control: no-store`。如果浏览器读不到缓存的 HTML，先按 `hostFile` 的 `resourceDigest` 核对宿主 `resources.json` 和安装文件摘要。这只能说明服务器提供了哪些字节。再用 `project verify --host` 或下述带 `--delivery` 的点击，核对绑定文档实际执行的代表脚本。
 
 示例每次启动独立 Chrome，从首行取绑定，结束时关闭管道并等自己的两个进程退出。`read(selector)` 返回一次完整读数，`click(label, resultSelector, optionalScope)` 用本次唯一控件点击，核对接收并返回即时读数。结果延迟时可在 `check` 里用 `send({op:'events',waitMs:500})` 后再读。不要为了读数重复点击。可选 `--delivery` 在**每次点击前**核对代表脚本，没有点击时另做 `project verify --host`。脚本末尾的 250 ms 只覆盖这段观察窗口。失败保留本地记录，只有断言和退出都成功才写 `check.json`。新一轮另选目录，不分发运行目录。
 

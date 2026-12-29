@@ -1,4 +1,4 @@
-// Generated from pc-session.cts by TypeScript 6.0.2; source-lf-sha256=2b6b132a18d2a89b65f8387177b3410f3c97e6dd7d0dee43a5bedf81e51cabde
+// Generated from pc-session.cts by TypeScript 6.0.2; source-lf-sha256=053bf5c54903ba6f26d44db227cf15e779c01144d1a5bde4546b67041e6d77b8
 "use strict";
 const cli_common_cjs_1 = require("./cli-common.cjs");
 const stepDiff = require("./step-diff.cjs");
@@ -75,7 +75,7 @@ async function bind(file, targetId, url, out) {
 async function start(options, prepared) {
     const auto = options.port === 'auto';
     if (!options.out || !path.isAbsolute(options.file || '') || !path.isAbsolute(options.chrome || '') || !['headless', 'visible'].includes(options.mode) ||
-        (!auto && !/^[0-9]{4,5}$/.test(options.port || '')) || (auto && options['resume-from']) ||
+        (!auto && (!/^[0-9]{4,5}$/.test(options.port || '') || Number(options.port) < 1024 || Number(options.port) > 65535)) || (auto && options['resume-from']) ||
         options['allow-resource-update'] !== undefined && (options['allow-resource-update'] !== 'yes' || !options['resume-from']))
         throw invalid();
     let dimensions;
@@ -85,14 +85,26 @@ async function start(options, prepared) {
             throw Object.assign(Error('Use a fresh profile for a fixed viewport'), { code: 'PC_VIEWPORT_INVALID' });
         dimensions = { width: Number(spec[1]), height: Number(spec[2]) };
     }
-    const bundle = prepared ?? require('./pc-http.cjs').load(options.file, options.resources);
+    if (options.asset !== undefined && (prepared || typeof options.asset !== 'string'))
+        throw invalid();
+    const bundle = prepared ?? require('./pc-http.cjs').load(options.file, options.resources, options.asset);
     const resume = options['resume-from'] ? record(options['resume-from']) : undefined;
     if (resume && (resume.resourceDigest !== bundle.digest && options['allow-resource-update'] !== 'yes' || resume.target.origin !== 'http://127.0.0.1:' + Number(options.port)))
         throw Object.assign(Error('Keep the original origin and review resource changes for a retained profile'), { code: 'PC_RESUME_IDENTITY_CHANGED' });
     const output = path.resolve(options.out);
     fs.mkdirSync(output, { mode: 0o700 });
     save(path.join(output, 'resources.json'), { schemaVersion: 1, resourceDigest: bundle.digest, inventory: bundle.inventory });
-    const server = await require('./pc-http.cjs').serve(bundle, auto ? 'auto' : Number(options.port), !!dimensions);
+    const server = await require('./pc-http.cjs')
+        .serve(bundle, auto ? 'auto' : Number(options.port), !!dimensions).catch((cause) => {
+        // Only classify failures from opening the loopback server. A filesystem
+        // permission error or a later Chrome launch failure needs different advice.
+        const code = cause?.code;
+        if (code === 'EPERM' || code === 'EACCES')
+            throw Object.assign(Error('Loopback listen refused'), { code: 'PC_LOOPBACK_DENIED' });
+        if (code === 'EADDRINUSE')
+            throw Object.assign(Error('Loopback address busy'), { code: 'PC_LOOPBACK_BUSY' });
+        throw cause;
+    });
     let browser;
     try {
         browser = await require('./chrome-launch.cjs').launch({
@@ -118,7 +130,10 @@ async function start(options, prepared) {
         }
         throw e;
     }
-    return { ...browser, url: server.url, async stop() {
+    const misses = server.startupProgress?.().scriptOrStyle404s;
+    return { ...browser, url: server.url, resourceFiles: bundle.inventory.length - 1,
+        ...(misses ? { missingAtReady: { scriptOrStyle404s: misses, hint: 'Map the installed file with --asset ABS_FILE, or use --resources ABS_MANIFEST for custom paths or multiple files.' } } : {}),
+        async stop() {
             let failed = false, failure;
             try {
                 await browser.stop();

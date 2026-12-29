@@ -32,6 +32,7 @@ export async function run(command: string, sub: string | undefined, args: string
       '--mode',
       '--out',
       '--resources',
+      '--asset',
       '--resume-from',
       '--allow-resource-update',
     ]);
@@ -69,6 +70,8 @@ export async function run(command: string, sub: string | undefined, args: string
           processId: instance.record.target.processId,
           mode: instance.record.mode,
           viewport: instance.record.viewport,
+          resourceFiles: instance.resourceFiles,
+          missingAtReady: instance.missingAtReady,
           profileRetained: true,
         })
       );

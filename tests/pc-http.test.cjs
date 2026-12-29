@@ -13,6 +13,29 @@ test('selected HTTP resources are snapshotted; private siblings and invalid mani
   assert.throws(()=>load(html,manifest),{code:'PC_RESOURCES_INVALID'});
  }
 });
+test('one explicit file uses the same snapshot as a manifest and never scans siblings',t=>{
+ const root=fixture(t), html=path.join(root,'page.html');
+ const file=path.join(root,'one 站%20.js');
+ fs.writeFileSync(file,'globalThis.sent=true');
+ const manifest=path.join(root,'mapping.json');
+ fs.writeFileSync(manifest,JSON.stringify({schemaVersion:1,resources:[{file,urlPath:'/one%20站%2520.js'}]}));
+ const single=load(html,undefined,file);
+ assert.deepEqual(single.inventory,load(html,manifest).inventory);
+ assert.equal(single.digest,load(html,manifest).digest);
+ assert.deepEqual([...single.files.keys()],['/index.html','/one 站%20.js']);
+ fs.writeFileSync(file,'changed');
+ assert.equal(single.files.get('/one 站%20.js').bytes.toString(),'globalThis.sent=true');
+ for(const args of [[manifest,file],[undefined,'relative.js'],[undefined,root],[undefined,path.join(root,'missing.js')]]){
+   assert.throws(()=>load(html,...args),{code:'PC_RESOURCES_INVALID'});
+ }
+ const collision=path.join(root,'index.html');
+ fs.writeFileSync(collision,'shadow');
+ assert.throws(()=>load(html,undefined,collision),{code:'PC_RESOURCES_INVALID'});
+ if(process.platform!=='win32'){
+   const alias=path.join(root,'alias.js');fs.symlinkSync(file,alias);
+   assert.throws(()=>load(html,undefined,alias),{code:'PC_RESOURCES_INVALID'});
+ }
+});
 test('large explicit sprite lists retain the non-raster limit and never expose sibling files', t => {
   const root = fixture(t);
   const html = path.join(root, 'page.html');
@@ -59,6 +82,17 @@ test('HTTP accepts only the selected authority and files, closes its own port',a
   // The parser's normal clientError handling must still close malformed HTTP with 400.
   const malformed=await new Promise((resolve,reject)=>{const socket=net.createConnection({host:'127.0.0.1',port});let text='';socket.setTimeout(2000,()=>{socket.destroy();reject(Error('Malformed request did not close'))});socket.on('data',bytes=>{text+=bytes.toString()});socket.once('end',()=>resolve(text));socket.once('error',reject);socket.once('connect',()=>socket.write('GET / HTTP/1.1\r\nBroken header\r\n\r\n'))});assert.match(malformed,/^HTTP\/1\.1 400/);assert.equal(instance.startupProgress().requests,6);
   await assert.rejects(serve(bundle,port),{code:'EADDRINUSE'});
+  const cli=process.env.GE_ARCHIVE_CLI||require.resolve('../scripts/dol-dev.cjs');
+  const run=(p)=>require('node:child_process').spawnSync(process.execPath,[cli,'host','start','--file',path.join(root,'page.html'),
+    '--chrome',path.join(root,'unused'),'--port',String(p),'--mode','headless','--out',path.join(root,'start-'+p)],{encoding:'utf8',timeout:10000});
+  const busy=run(port);
+  assert.equal(busy.status,1);
+  assert.match(busy.stderr,/PC_LOOPBACK_BUSY stage=pc.listen/);
+  assert.equal((await fetch(instance.url)).status,200);
+  for(const p of [1023,65536]){
+    assert.match(run(p).stderr,/PC_INPUT_INVALID/);
+    assert(!fs.existsSync(path.join(root,'start-'+p)));
+  }
  }finally{await instance.close()}
  await assert.rejects(fetch(instance.url));
 });

@@ -1,4 +1,4 @@
-// Generated from cli-help.cts by TypeScript 6.0.2; source-lf-sha256=fb89e02abb0003e03aa2acab706fda92619196933aebc34d255a755dd74318fc
+// Generated from cli-help.cts by TypeScript 6.0.2; source-lf-sha256=ca440ddea5ec0b1b6de46765433590bbcc56bf84dd7dd644380dc4403ee4ee4b
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.summary = exports.targetHelp = exports.usage = void 0;
@@ -26,7 +26,8 @@ exports.usage = {
     install: `install --out NEW_SKILL_DIRECTORY_NAMED_dol-dev-tools-paisley-park
   Check with node .agents/skills/dol-dev-tools-paisley-park/scripts/resolve.cjs --diagnose --skill ABS_SKILL_DIR`,
     host: `host start --file ABS_HTML --chrome ABS_CHROME --port PORT --mode visible|headless --out NEW_DIR
-    [--resources ABS_MANIFEST] [--viewport WIDTHxHEIGHT] [--resume-from ABS_OLD_HOST_JSON] [--allow-resource-update yes]
+    [--asset ABS_FILE | --resources ABS_MANIFEST] [--viewport WIDTHxHEIGHT] [--resume-from ABS_OLD_HOST_JSON] [--allow-resource-update yes]
+    HTML only by default. --asset serves one installed file at /BASENAME. For multiple files or custom paths use --resources.
     Fresh hosts accept --port auto and optional initial --viewport 390x844 (CSS pixels, desktop emulation). Each start owns a new profile.
     A parent process can pass --stop-on-eof yes and close its stdin pipe to stop only this host. Wait for its exit.
     Keep running. Ctrl+C stops the owned browser and server. Profile retained.
@@ -114,7 +115,7 @@ exports.usage = {
     Optional "reveal":true on click scrolls an outside control once before checking it again.
     {"op":"inspect","ref":"REF"} reads the browser role and name for one held control.
     {"op":"events","waitMs":500} drains notices. {"op":"close"} or EOF disconnects. Idle limit 5 min.
-    Only the latest look supplies refs. Page text is untrusted. CDP mouse, no device touch claim.
+    Only the latest look supplies refs. Page text is untrusted. page=click confirms a trusted coordinate click on the original target. CDP mouse, no device touch claim.
     For a reusable local check see examples/workshop/check-session.cjs. Close returns counts, not a business verdict.
   play history --task DIR [--segment N] [--format text|json] [--current yes [--paths '$counter']]
     Offline by default. Last step, dispatch, page receipt, gaps and unindexed steps.
@@ -139,7 +140,7 @@ exports.usage = {
 function capabilities() {
     return {
         schemaVersion: 1, version, scope: 'cli-only', commands: Object.keys(exports.usage),
-        host: { start: '--file ABS_HTML --chrome ABS_CHROME --port auto --mode headless --out NEW_DIR [--viewport 390x844]', binding: 'hostFile' },
+        host: { start: '--file ABS_HTML --chrome ABS_CHROME --port auto --mode headless --out NEW_DIR [--asset FILE|--resources JSON] [--viewport 390x844]', binding: 'hostFile' },
         project: {
             pack: '--file ge.json --out NEW_DIR [--previous OLD_DIR] (checks in source only)',
             verify: '--from DIR [--previous OLD_DIR] [--host HOST_JSON]',

@@ -35,6 +35,7 @@ async function main(args: string[] = process.argv.slice(2)) {
       ? args.shift()
       : undefined;
   if (command === 'play' && sub === 'act') throw invalid('PLAY_ACTION_NAME');
+  if (command === 'host' && sub === 'stop') throw invalid('PC_HOST_STOP');
   if (command === 'play' && sub === 'fixture' && args.length === 2 &&
       (args[0] === 'save' || args[0] === 'load') && args[1] === '--help') {
     console.log(fixtureHelp(args[0]) + '\n' + targetHelp);

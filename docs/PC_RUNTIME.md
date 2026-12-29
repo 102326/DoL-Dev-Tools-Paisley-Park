@@ -23,6 +23,8 @@ node scripts/dol-dev.cjs host start --file "$HTML" --resources "$RESOURCES" --ch
 
 `--port auto` 直接占用系统分配的回环端口，实际地址看 `url`。`--viewport` 的宽高各为 240–2560 CSS 像素。两项都仅用于新 Profile。需要同一 Origin、恢复旧 Profile 或核对原有存储时，使用原端口和原绑定流程。
 
+手动指定端口的范围为 1024–65535。若收到 `PC_LOOPBACK_DENIED`，先核对当前环境是否允许本地监听。`PC_LOOPBACK_BUSY` 表示端口已占用。新实例可用 `--port auto`，恢复原实例时先核对端口归属，不要结束无关进程。这两种错误都发生在启动 Chrome 前，目录已保存资源清单。重试时另给 `--out`。
+
 从脚本启动时可加 `--stop-on-eof yes`，为子进程保留独立的标准输入管道。用完调用 `child.stdin.end()`，等 `host start` 正常退出。过早关闭管道可能拿不到就绪记录。默认启动不受输入结束影响。只关闭这个进程托管的 Chrome 和本地服务，保留 Profile。参见[可复用的检查脚本](DEV_RECEIPT.md#把可复跑的检查交给接手者)。
 
 固定视口从同源的空白准备页面开始。确认进程、Profile 和目标后设置浏览器尺寸，加载一次项目入口，核对新文档和可见尺寸，通过后才返回 `viewport`。这是桌面 Chrome 的 CSS 视口，缩放系数 1，没有模拟系统触摸或移动浏览器。首行只描述启动时的核对，后续可用 `read` 查看当时的宽高。需要改动尺寸的 `audit --mode contact-sheet` 和 `audit --mode viewport` 请另开不带 `--viewport` 的实例。切换同一文档的宽度会保留选择、焦点和进度。
@@ -31,7 +33,15 @@ node scripts/dol-dev.cjs host start --file "$HTML" --resources "$RESOURCES" --ch
 
 ### 资源清单
 
-`--mode headless` 用于自动验证。`--resources` 可省略（只提供 HTML），清单格式如下；资源 file 是本机绝对路径，示例路径需替换：
+**只给 `--file` 时只提供 HTML。** 把文件放在同一目录里不会自动开放。要让页面引用从 ZIP 解出的一个文件，例如 `/entry.js`，可加 `--asset` 和该文件的绝对路径。工具用文件名作为根路径，仍检查类型、符号链接、大小和内容摘要。与 `--resources` 互斥。
+
+```sh
+node scripts/dol-dev.cjs host start --file "$HTML" --asset "$INSTALLED_JS" --chrome "$CHROME" --port auto --mode headless --out "$NEW_INSTANCE"
+```
+
+首行 `resourceFiles` 是除 HTML 外纳入本次快照的文件数。若本轮服务器在就绪前收到标为脚本或样式的 GET 并返回 404，会附 `missingAtReady` 和排查方法。只统计 HTTP 请求头中对应的类型，不显示哪些路径被请求。不覆盖迟到请求、其他请求类型或脚本执行错误。没有提示时仍需核对实际加载与行为。多个文件或自定义 URL 用下面的清单。
+
+`--mode headless` 用于自动验证。`--resources` 指向以下格式的清单。把示例的 `file` 换成本机绝对路径。
 
 ```json
 {"schemaVersion":1,"resources":[

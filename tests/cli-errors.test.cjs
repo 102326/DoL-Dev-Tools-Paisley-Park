@@ -6,6 +6,31 @@ const cli=process.env.GE_ARCHIVE_CLI||path.resolve(__dirname,'../scripts/dol-dev
 const fromCLI=require('node:module').createRequire(path.resolve(cli));
 const run=(args,extra=[])=>spawnSync(process.execPath,[...extra,cli,...args],{encoding:'utf8',windowsHide:true});
 
+test('only known loopback startup failures get a local listen hint, before browser launch',t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'ge listen '));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const html=path.join(root,'PRIVATE_SOURCE.html');
+  fs.writeFileSync(html,'<!doctype html><title>Test</title>');
+  for(const [code,expected] of [
+    ['EPERM',/PC_LOOPBACK_DENIED stage=pc.listen.*loopback/i],
+    ['EACCES',/PC_LOOPBACK_DENIED stage=pc.listen.*loopback/i],
+    ['EADDRINUSE',/PC_LOOPBACK_BUSY stage=pc.listen.*--port auto.*resume/i],
+    ['EUNKNOWN',/COMMAND_FAILED/]
+  ]){
+    const shim=path.join(root,code+'.cjs'),out=path.join(root,code);
+    fs.writeFileSync(shim,`require('node:http').Server.prototype.listen=function(){
+      this.emit('error',Object.assign(Error('PRIVATE_SOCKET'),{code:${JSON.stringify(code)}}));
+    }`);
+    const r=run(['host','start','--file',html,'--chrome',path.join(root,'PRIVATE_CHROME'),
+      '--port','17173','--mode','headless','--out',out],['--require',shim]);
+    assert.equal(r.status,1,r.stderr);
+    assert.match(r.stderr,expected);
+    assert.doesNotMatch(r.stderr,/PRIVATE|ge listen/);
+    assert.equal(r.stdout,'');
+    assert.deepEqual(fs.readdirSync(out),['resources.json']);
+  }
+});
+
 test('focused help recognizes shared syntax and leaves project help with its own command',()=>{
   for(const [cmd,pattern] of [['evidence',/--css yes/],['evidence reference',/--snapshots/],['play journey',/--plan/],
     ['diff',/BEFORE AFTER/],['install',/--diagnose/],['project',/prepare-handoff/],['source',/"kind":"selector"/]]){
