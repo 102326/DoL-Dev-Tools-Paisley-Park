@@ -55,6 +55,7 @@ function project(summary:List,labels:boolean,prefix:string) {
 }
 
 function operator(page:pages.Page,o:Options) {
+  const verify:Parameters<typeof tasks.begin>[2]=o.delivery ? require('./dev-delivery.cjs').sessionVerifier() : undefined;
   let held:string|undefined;
   let refs:string[]=[];
   async function read(scope:string,limit=1024) {
@@ -125,7 +126,7 @@ function operator(page:pages.Page,o:Options) {
     const context=page.context;
     const report=await tasks.exclusive(o,async()=>{
       await page.assertBound();
-      const taskLog=o.task===undefined?undefined:await tasks.begin(o,1);
+      const taskLog=o.task===undefined?undefined:await tasks.begin(o,1,verify);
       try {
         return await journey.run({...o,out:taskLog?.out,taskLog},loaded,{session:context});
       } finally {taskLog?.close()}

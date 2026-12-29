@@ -6,7 +6,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { isDeepStrictEqual } = require('node:util');
 const { readBytes, readStage, digest, failure, append } = require('./dev-receipt-store.cjs');
-const { archiveIdentity, hostRecord, inspect } = require('./dev-receipt-load.cjs');
+const { archiveIdentity, archiveReader, hostRecord, inspect } = require('./dev-receipt-load.cjs');
 
 const MiB = 1024 * 1024;
 const python = () => process.env.DOL_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
@@ -92,13 +92,13 @@ function fromBuild(root, plan, args, file, api) {
   fs.writeFileSync(file, bytes, {flag:'wx', mode:0o600});
   return { driver, graph:built.graph, inputSha256:built.inputs.sha256, recipeSha256:built.sourceProof.recipeSha256 };
 }
-function inventory(root, compareMembers = false) {
+function inventory(root, compareMembers = false, readArchive = archiveIdentity) {
   const source = path.join(root, 'source');
   need(fs.realpathSync(source) === source, 'source');
   const {plan,names,hash} = readPlan(source);
   const inputs = sources(source, names);
   need(hash===inputs[0].sha256,'file','The selected ge.json changed during verification.');
-  const archive = archiveIdentity(path.join(root, 'mod.zip'), plan.scriptMember, python(), plan.transformation ?? 'utf8');
+  const archive = readArchive(path.join(root, 'mod.zip'), plan.scriptMember, python(), plan.transformation ?? 'utf8');
   if (!plan.build && compareMembers) {
     const expected = inputs.slice(2,2+plan.files.length).sort((a,b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
     need(isDeepStrictEqual(expected, [...archive.members].sort((a,b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
@@ -162,11 +162,11 @@ function pack(args, api) {
   return {status:'packed', source:'source/ge.json', ...links(identity), previous:previous && {...previous,status:'matched'},
     sha256:identity.archive.sha256, members:identity.archive.members.length, load:'not-checked', behavior:'not-checked'};
 }
-async function verify(args) {
+async function verify(args, readArchive = archiveIdentity) {
   const dir = fs.realpathSync(args.from);
   const saved = readStage(dir,'delivery');
   need(saved?.schemaVersion === 1, 'delivery.json', 'Use a finished delivery. A directory without delivery.json may be interrupted.');
-  const current = inventory(dir);
+  const current = inventory(dir, false, readArchive);
   const source = sameSources(saved,current) ? 'matched' : 'changed';
   const artifact = isDeepStrictEqual(saved.archive,current.archive) ? 'matched' : 'changed';
   const previous=previousStatus(saved.previous,args.previous);
@@ -176,7 +176,7 @@ async function verify(args) {
     const host = hostRecord(path.resolve(args.host));
     const observed = await inspect(host,current.scriptPath,current.archive.representative.comparableTextSha256);
     // CDP collection is asynchronous. A replacement on disk cannot inherit this observation.
-    const after = inventory(dir);
+    const after = inventory(dir, false, readArchive);
     if (!isDeepStrictEqual(after.inputs,current.inputs)) result.source = 'changed';
     if (!isDeepStrictEqual(after.archive,current.archive)) result.artifact = 'changed';
     result.load = observed.status;
@@ -191,4 +191,8 @@ async function verify(args) {
   if (wrongPrevious || result.source !== 'matched' || result.artifact !== 'matched' || (args.host && result.load !== 'matched')) process.exitCode = 2;
   return result;
 }
-module.exports = {pack,verify};
+function sessionVerifier() {
+  const readArchive=archiveReader();
+  return args=>verify(args,readArchive);
+}
+module.exports = {pack,verify,sessionVerifier};

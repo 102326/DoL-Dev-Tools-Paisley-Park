@@ -1,4 +1,4 @@
-// Generated from play-session.cts by TypeScript 6.0.2; source-lf-sha256=9a2796327583f7545b1deb83d1e7da83056dce778790b3282233bf81da2ab43c
+// Generated from play-session.cts by TypeScript 6.0.2; source-lf-sha256=4a2bb36fac3525325dbd5d71efe30a2cd8d7f5e6d5baed71e31f5902d4a93905
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.inbox = inbox;
@@ -58,6 +58,7 @@ function project(summary, labels, prefix) {
     return { controls, more: summary.more, bounded: summary.bounded };
 }
 function operator(page, o) {
+    const verify = o.delivery ? require('./dev-delivery.cjs').sessionVerifier() : undefined;
     let held;
     let refs = [];
     async function read(scope, limit = 1024) {
@@ -141,7 +142,7 @@ function operator(page, o) {
         const context = page.context;
         const report = await tasks.exclusive(o, async () => {
             await page.assertBound();
-            const taskLog = o.task === undefined ? undefined : await tasks.begin(o, 1);
+            const taskLog = o.task === undefined ? undefined : await tasks.begin(o, 1, verify);
             try {
                 return await journey.run({ ...o, out: taskLog?.out, taskLog }, loaded, { session: context });
             }

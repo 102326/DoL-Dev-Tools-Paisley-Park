@@ -97,11 +97,13 @@ export interface Task {
   close():void;
 }
 
-async function verifiedDelivery(dir:string,record:pc.OwnedRecord,hostFile:string):Promise<Header['loaded']> {
+type Verify=(args:{from:string;host:string})=>Promise<Record<string,unknown>>;
+async function verifiedDelivery(dir:string,record:pc.OwnedRecord,hostFile:string,verify?:Verify):Promise<Header['loaded']> {
   const {targetIdentity}=require('./dev-receipt-store.cjs');
   const expected=targetIdentity(record.target).documentSha256;
   try {
-    const result=await require('./dev-delivery.cjs').verify({from:dir,host:hostFile});
+    const check:Verify=verify??require('./dev-delivery.cjs').verify;
+    const result=await check({from:dir,host:hostFile});
     const hash=token(result.sha256);
     if(hash && result.source==='matched' && result.artifact==='matched' && result.load==='matched' &&
         result.document===pages.digest(record.target) && result.documentSha256===expected && result.coverage==='representative-script-only')
@@ -112,7 +114,7 @@ async function verifiedDelivery(dir:string,record:pc.OwnedRecord,hostFile:string
 
 // Only optional multi-fragment work uses this journal. It records observations,
 // cannot authorize an input, and contains no executable plan or financial state.
-export async function begin(o:Options, requestedSteps:number):Promise<Task> {
+export async function begin(o:Options, requestedSteps:number, verify?:Verify):Promise<Task> {
   if(typeof o.task!=='string'||!o.task.trim()||o.out!==undefined||o.plan||
      o.round!==undefined&&(typeof o.round!=='string'||!/^[\w.-]{1,48}$/.test(o.round))||
      o.delivery!==undefined&&(o.host!=='chrome'||typeof o.delivery!=='string'||!o.delivery.trim()))
@@ -134,7 +136,7 @@ export async function begin(o:Options, requestedSteps:number):Promise<Task> {
     const document=record?pages.digest(record.target):null;
     if(fixture && (fixture.host!==(record?'chrome':'android')||document && fixture.state.documentHash!==document))
       throw fail('PLAY_RUN_CHANGED');
-    const loaded=o.delivery&&record?await verifiedDelivery(o.delivery,record,o['host-file']!):null;
+    const loaded=o.delivery&&record?await verifiedDelivery(o.delivery,record,o['host-file']!,verify):null;
     const journal=db=open(dir,true);
     const next=journal.prepare('SELECT coalesce(max(segment),0)+1 AS segment, coalesce(max(step),0)+1 AS first FROM facts').get()!;
     let segment=Number(next.segment);

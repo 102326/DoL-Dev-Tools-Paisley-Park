@@ -5,13 +5,35 @@ const { ChromeHost } = require('./chrome-host.cjs');
 const { record } = require('./pc-session.cjs');
 const { digest, failure, readBytes, targetIdentity } = require('./dev-receipt-store.cjs');
 
-function archiveIdentity(file, member, python, transformation) {
-  const bytes = readBytes(file, 64 * 1024 * 1024);
+function inspectZip(bytes, member, python) {
   const run = spawnSync(python, [path.join(__dirname, 'dev-receipt-zip.py'), member], {
     input: bytes, timeout: 20000, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024, windowsHide: true,
   });
   if (run.status !== 0) throw failure('ZIP_INSPECTION_FAILED', 'artifact', 'Check Python and the reviewed ZIP/member name and size.');
-  const { members, selected } = JSON.parse(run.stdout);
+  return run.stdout;
+}
+
+// A single live session may reuse one successful small ZIP parse. Both disk
+// reads still happen. Keep no path, source, CDP result, or mutable return value.
+function archiveReader(reuse = true) {
+  let previous;
+  return function read(file, member, python, transformation) {
+    const last = previous;
+    previous = undefined;
+    const bytes = readBytes(file, 64 * 1024 * 1024);
+    const output = last && last.python === python && last.member === member &&
+      last.transformation === transformation && last.bytes.equals(bytes)
+      ? last.output : inspectZip(bytes, member, python);
+    const result = identity(bytes, member, transformation, output);
+    if (reuse && bytes.length <= 1024 * 1024 && Buffer.byteLength(output) <= 2 * 1024 * 1024)
+      previous = {bytes, member, python, transformation, output};
+    return result;
+  };
+}
+const archiveIdentity = archiveReader(false);
+
+function identity(bytes, member, transformation, output) {
+  const { members, selected } = JSON.parse(output);
   const memberBytes = Buffer.from(selected, 'base64');
   let text;
   // Preserve a UTF-8 BOM unless a reviewed loader transformation explicitly drops it.
@@ -95,4 +117,4 @@ async function inspect(host, scriptPath, expectedHash) {
   } finally { binding.close(); }
 }
 
-module.exports = { archiveIdentity, hostRecord, inspect, scriptObserver };
+module.exports = { archiveIdentity, archiveReader, hostRecord, inspect, scriptObserver };

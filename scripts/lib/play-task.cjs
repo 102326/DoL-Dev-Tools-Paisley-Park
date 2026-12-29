@@ -1,4 +1,4 @@
-// Generated from play-task.cts by TypeScript 6.0.2; source-lf-sha256=732e6b8cc8fc4e0d54a5a078f9d2019cf46741dc63349582a7402c8616cf443a
+// Generated from play-task.cts by TypeScript 6.0.2; source-lf-sha256=cb3165d03e8322fd3c1165902aba331bb1dd51bcb207c30f341aa4d7d6bc3183
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.exclusive = exclusive;
@@ -108,11 +108,12 @@ function open(dir, create) {
         throw fail('PLAY_TASK_INVALID');
     }
 }
-async function verifiedDelivery(dir, record, hostFile) {
+async function verifiedDelivery(dir, record, hostFile, verify) {
     const { targetIdentity } = require('./dev-receipt-store.cjs');
     const expected = targetIdentity(record.target).documentSha256;
     try {
-        const result = await require('./dev-delivery.cjs').verify({ from: dir, host: hostFile });
+        const check = verify ?? require('./dev-delivery.cjs').verify;
+        const result = await check({ from: dir, host: hostFile });
         const hash = token(result.sha256);
         if (hash && result.source === 'matched' && result.artifact === 'matched' && result.load === 'matched' &&
             result.document === pages.digest(record.target) && result.documentSha256 === expected && result.coverage === 'representative-script-only')
@@ -123,7 +124,7 @@ async function verifiedDelivery(dir, record, hostFile) {
 }
 // Only optional multi-fragment work uses this journal. It records observations,
 // cannot authorize an input, and contains no executable plan or financial state.
-async function begin(o, requestedSteps) {
+async function begin(o, requestedSteps, verify) {
     if (typeof o.task !== 'string' || !o.task.trim() || o.out !== undefined || o.plan ||
         o.round !== undefined && (typeof o.round !== 'string' || !/^[\w.-]{1,48}$/.test(o.round)) ||
         o.delivery !== undefined && (o.host !== 'chrome' || typeof o.delivery !== 'string' || !o.delivery.trim()))
@@ -154,7 +155,7 @@ async function begin(o, requestedSteps) {
         const document = record ? pages.digest(record.target) : null;
         if (fixture && (fixture.host !== (record ? 'chrome' : 'android') || document && fixture.state.documentHash !== document))
             throw fail('PLAY_RUN_CHANGED');
-        const loaded = o.delivery && record ? await verifiedDelivery(o.delivery, record, o['host-file']) : null;
+        const loaded = o.delivery && record ? await verifiedDelivery(o.delivery, record, o['host-file'], verify) : null;
         const journal = db = open(dir, true);
         const next = journal.prepare('SELECT coalesce(max(segment),0)+1 AS segment, coalesce(max(step),0)+1 AS first FROM facts').get();
         let segment = Number(next.segment);
