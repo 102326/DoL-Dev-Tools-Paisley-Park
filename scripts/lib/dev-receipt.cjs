@@ -9,6 +9,8 @@ const { archiveIdentity, hostRecord, inspect } = require('./dev-receipt-load.cjs
 const now = () => new Date().toISOString();
 
 const commands = {
+  pack: ['file','out'],
+  verify: ['from'],
   live: ['recipe','probe','expect','chrome','port','mode','test-environment','out'],
   resume: ['receipt'],
   'prepare-handoff': ['receipt', 'recipe', 'host', 'probe', 'expect'],
@@ -29,7 +31,7 @@ function dirAbsent(file) {
   try { fs.lstatSync(file); return false; } catch (error) { if (error.code === 'ENOENT') return true; throw error; }
 }
 
-const optional = { live:['watch'], resume: ['format'], 'prepare-handoff': ['script-path'], continue: ['evidence'], 'verify-current': ['script-path'], 'deploy-begin': ['artifact', 'script-path'], 'check-load': ['script-path'] };
+const optional = { pack:['receipt','recipe'], verify:['host'], live:['watch'], resume: ['format'], 'prepare-handoff': ['script-path'], continue: ['evidence'], 'verify-current': ['script-path'], 'deploy-begin': ['artifact', 'script-path'], 'check-load': ['script-path'] };
 
 function recipe(file) {
   return parseRecipe(readBytes(file, 65536));
@@ -296,6 +298,12 @@ async function main(argvInput) {
     console.log('Gold Experience project for authorized builds and isolated local Chrome targets');
     for (const [name, fields] of Object.entries(commands)) {
       if (command && command !== '--help' && command !== name) continue;
+      if (name === 'pack' || name === 'verify') {
+        console.log(name === 'pack'
+          ? '  project pack --file ge.json --out NEW_DIR [--receipt DIR --recipe JSON] (sources, notes and ZIP)'
+          : '  project verify --from DIR [--host HOST_JSON] (read-only, optional loaded script check)');
+        continue;
+      }
       if (name === 'live') {
         console.log('  project live --recipe ABS_TEMPLATE --probe ABS_JS --expect ABS_JSON --chrome ABS_CHROME --port PORT --mode visible|headless --test-environment yes --out NEW_ABS_DIR [--watch SECONDS]');
         console.log('    Build into @out and check an isolated Chrome page. Watch 1..3600 s for declared input saves. See docs/DEV_RECEIPT.md.');
@@ -304,7 +312,7 @@ async function main(argvInput) {
       const option = field => `--${field} ${field === 'format' ? 'json|text' : field === 'step' ? 'STEP_FROM_RESUME' : field === 'script-path' ? 'OWNED_URL_PATH' : 'ABS_PATH'}`;
       console.log(`  project ${name} ${[...fields.map(option), ...(optional[name] ?? []).map(field => `[${option(field)}]`)].join(' ')}`);
     }
-    if (command === 'live') return;
+    if (['live','pack','verify'].includes(command)) return;
     console.log('Start in the receipt directory: project resume --receipt . (read-only). Continue only with the step suggested by resume.');
     console.log('Verify operations exit 2 for drift, mismatch, or incomplete comparisons. Status is historical. See docs/DEV_RECEIPT.md.');
     return;
@@ -317,6 +325,13 @@ async function main(argvInput) {
     if (flags.length !== new Set(flags).size) throw failure('RECEIPT_USAGE', 'options', 'Supply each option once.');
     ({ values } = parseArgs({ args: argv, options: Object.fromEntries([...fields, ...(optional[command] ?? [])].map(k => [k, { type: 'string' }])) })); }
   catch { throw failure('RECEIPT_USAGE', 'options', 'Supply the exact fields listed in --help.'); }
+  if (command === 'pack' || command === 'verify') {
+    required([...fields, ...Object.keys(values)].every(k => values[k]?.trim()), 'RECEIPT_USAGE', command, 'Supply nonempty local paths. See project --help.');
+    const delivery = require('./dev-delivery.cjs');
+    const result = command === 'pack' ? delivery.pack(values, {recipe,compareSource}) : await delivery.verify(values);
+    console.log(JSON.stringify(result));
+    return;
+  }
   if (command === 'live') {
     required(fields.every(k => typeof values[k] === 'string') && ['recipe','out','chrome','expect','probe'].every(k=>abs(values[k])) &&
       values['test-environment']==='yes' && ['headless','visible'].includes(values.mode) &&

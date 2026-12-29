@@ -88,7 +88,7 @@ export const usage = {
     Android requires --target-id ID and --test-environment yes.
     Open compare.html locally. Revert only removes the exact style in the same document.`,
   project:
-    'project live --help for build, preview and verification. project resume --receipt . [--format text] is read-only.',
+    'project pack --file ge.json --out NEW_DIR · project verify --from DIR [--host HOST_JSON] · project live --help. project resume --receipt . [--format text] is read-only.',
   play: `play observe --target TARGET [--out NEW_DIR]
     Center hit counts only. Optional --format text. For private details add --gameplay yes or --shop yes with --out (shop alone is JSON only).
     With --gameplay yes, --format text shows labels, regions and blockers locally.

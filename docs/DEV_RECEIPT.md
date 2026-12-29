@@ -1,6 +1,30 @@
-# 研发回执
+# 工程交付与研发回执
 
-Gold Experience 8.1 在随包提供的 `scripts/dol-dev.cjs` 中提供 `project`。用于在本地负责源码、制品和独立 Chrome 的开发者或 Codex，将构建、派发、实载和行为留在同一个回执目录。
+## 从空目录交付，换目录接手
+
+已有项目优先沿用自己的打包、依赖安装和验证入口。没有构建器，且项目文件可以直接作为 ZIP 成员时，在工程根写一份 `ge.json`。只列经审查的相对文件名。示例假定隔离宿主以同源外部脚本加载 `entry.js`。实际 Mod 要按其加载器要求补齐元数据和资源。
+
+```json
+{"schemaVersion":1,"files":["entry.js"],"notes":"README.md","scriptMember":"entry.js","scriptPath":"/entry.js"}
+```
+
+在 `README.md` 写明作者希望保留的行为、依赖、重建命令、入口、重试方法、已测范围和遗留问题。仅把准备安装的成员放入 `files`。不要收录账号、存档、Profile、本机绑定或运行证据。用 Node 26 和 Python 3，可用 `DOL_PYTHON` 指定解释器。下列命令从项目目录运行，CLI 取 Skill resolver 返回的绝对路径。
+
+```sh
+node "$CLI" project pack --file ge.json --out v1
+node "$CLI" project verify --from v1
+node "$CLI" project pack --file v1/source/ge.json --out rebuilt
+node "$CLI" project verify --from v1 --host "$HOST_JSON"
+```
+
+- 交付目录含可编辑的 `source/`、安装包 `mod.zip` 和最后写入的 `delivery.json`。只把安装包交给对应加载器。保留旧目录再做下一版。缺少清单的输出视为未完成。检查限定为列出的文件，无法发现漏列的依赖或证明来源可信。手工核对交付目录中的额外文件。
+- `verify` 只读核对交付副本与清单。用新目录独立安装。需要核对浏览器实载时，使用 [host start](PC_RUNTIME.md) **首行 JSON 返回的 hostFile**，不拼接路径。只比较当前绑定文档的一个代表脚本。页面未提供可比较映射时保留未知。结果不匹配或未知退出 2，输入无效退出 1。脚本匹配后仍需实际进入功能、操作、检查结果。
+- 对已有编译流程，可在清单加入 `"build":"receipt"`，用 `--recipe` 和 `--receipt` 选择原始单包构建。此时 `files` 列的是交付源码，须包含驱动与配方声明的所有输入。脚本成员、URL 和转换要与构建一致。打包仅复制已核对的 ZIP，不执行驱动。将可移植的重建方法写入说明，在另一台机器上生成本地配方，不带原机器的路径和凭据。多包项目继续使用下方成对构建。
+- 只支持普通文件，最多 512 个声明项，单文件 64 MiB、合计 256 MiB，ZIP 不超过 64 MiB，代表脚本不超过 1 MiB。直接打包可比较成员字节。不同压缩器的 ZIP 摘要可能不同。
+
+## 现有工程的构建与部署
+
+Gold Experience 在随包提供的 `scripts/dol-dev.cjs` 中提供 `project`。用于在本地负责源码、制品和独立 Chrome 的开发者或 Codex，将构建、派发、实载和行为留在同一个回执目录。
 
 ```sh
 node scripts/dol-dev.cjs --help

@@ -1,4 +1,4 @@
-// Generated from cli-help.cts by TypeScript 6.0.2; source-lf-sha256=5a3aedffd2d37363bbd04a6f169e5d14ccde6dbebcafaf643f31dada2bc35e4e
+// Generated from cli-help.cts by TypeScript 6.0.2; source-lf-sha256=4be73cc5edd580f75d6775c67ee677bb6c25677127da5f99c3e3741584471568
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.summary = exports.targetHelp = exports.usage = void 0;
@@ -95,7 +95,7 @@ exports.usage = {
     An asset can override an existing token without a CSS file. No extra flags on owned Chrome.
     Android requires --target-id ID and --test-environment yes.
     Open compare.html locally. Revert only removes the exact style in the same document.`,
-    project: 'project live --help for build, preview and verification. project resume --receipt . [--format text] is read-only.',
+    project: 'project pack --file ge.json --out NEW_DIR · project verify --from DIR [--host HOST_JSON] · project live --help. project resume --receipt . [--format text] is read-only.',
     play: `play observe --target TARGET [--out NEW_DIR]
     Center hit counts only. Optional --format text. For private details add --gameplay yes or --shop yes with --out (shop alone is JSON only).
     With --gameplay yes, --format text shows labels, regions and blockers locally.
