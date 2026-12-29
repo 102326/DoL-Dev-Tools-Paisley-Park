@@ -162,3 +162,31 @@ test('outside controls require explicit reveal, which keeps identity across a sc
   await a.request({op:'close'});
   assert.equal((await a.done)[0],0);
 });
+
+test('a trusted document click and a closed drawer do not prove the outside button received the release',options,async t=>{
+  const f=await browser(t,'<!doctype html><main style="min-height:320px"><aside style="height:150px"></aside>'+
+    '<button>Outside</button></main><script>window.seen=[];const drawer=document.querySelector("aside");'+
+    'const outside=document.querySelector("button");document.addEventListener("click",e=>seen.push([e.isTrusted,e.target===outside]),true);'+
+    'outside.addEventListener("pointerdown",()=>{drawer.hidden=true},{once:true});</script>');
+  const a=await open(f,fn=>t.after(fn),[...f.isolated,'--task',f.file('task')]);
+  const click=async()=>a.request({op:'click',ref:(await a.request({op:'look'})).controls[0].ref});
+  const missed=await click();
+  assert.equal(missed.ok,false);
+  assert.equal(missed.receipt,'release');
+  assert.equal(missed.reason,'pointer-unconfirmed');
+  assert.equal(missed.page,'unknown');
+  assert.equal(missed.automaticReplay,false);
+  assert.equal(await f.evaluate('drawer.hidden'),true);
+  assert.deepEqual(await f.evaluate('seen'),[[true,false]]);
+  const gap=json(f.file('task','step-000001','manifest.json')).steps[0];
+  assert.equal(gap.status,'failed');
+  assert.equal(gap.dispatch,'acknowledged');
+  assert.notEqual(gap.page,'click');
+  await f.evaluate('(drawer.hidden=false,outside.onclick=()=>{drawer.hidden=true},true)');
+  const corrected=await click();
+  assert.equal(corrected.page,'click');
+  assert.deepEqual(await f.evaluate('seen'),[[true,false],[true,true]]);
+  assert.equal(await f.evaluate('drawer.hidden'),true);
+  await a.request({op:'close'});
+  assert.equal((await a.done)[0],0);
+});
