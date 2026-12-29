@@ -1,5 +1,10 @@
 function waitProbe(scope:string, condition:'exists'|'visible'|'hidden'|'absent') {
-  const nodes = document.querySelectorAll<HTMLElement>(scope);
+  let nodes: NodeListOf<HTMLElement>;
+  try { nodes=document.querySelectorAll<HTMLElement>(scope); }
+  catch(error){
+    if ((error as Error)?.name==='SyntaxError') return { invalidSelector:true };
+    throw error;
+  }
   if (condition === 'absent') return { satisfied: nodes.length === 0, matches: nodes.length };
   if (nodes.length !== 1) return { satisfied: false, matches: nodes.length };
   const n = nodes[0], rect = n.getBoundingClientRect(), style = getComputedStyle(n);

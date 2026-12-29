@@ -17,6 +17,8 @@ const initialDocumentReasons = new Set(['initial-empty-document','initial-url-mi
 
 
 const entries = {
+  WAIT_CONDITION_TIMEOUT: ['journey.wait','The selected condition was not confirmed within its window. Check lastMatches, the intended selector and page state before continuing.'],
+  WAIT_SELECTOR_INVALID: ['journey.wait','Fix the CSS selector in this wait step. Inspect previous steps before starting another run.'],
   TEST_APP_CHANGED: ['target.test-app','Confirm the dedicated APK, selected user and foreground process. Check the original target before sending input.'],
   TEST_APP_UNVERIFIED: ['target.test-app','Check installed APK bytes, Android user and matching process UID. Split APKs are not supported.'],
   PC_TEST_PROFILE_REQUIRED: ['target.profile','Use host start with a new isolated profile. Keep any previous profile separate.'],

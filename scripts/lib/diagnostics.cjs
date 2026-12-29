@@ -1,4 +1,4 @@
-// Generated from diagnostics.cts by TypeScript 6.0.2; source-lf-sha256=5443f2ec7b5c95cc247c3f519ebc0797f11ef8f34de093a5e756d206856d0457
+// Generated from diagnostics.cts by TypeScript 6.0.2; source-lf-sha256=d9095e2fcc588023cc9debc7d6fa982536a6807eaed7f163b34a7a7d07b1a690
 "use strict";
 // Public diagnostic metadata is finite; page messages, input and paths never pass through.
 const methods = new Set(['Input.dispatchMouseEvent', 'Runtime.evaluate', 'Runtime.callFunctionOn', 'Runtime.getProperties', 'Runtime.enable',
@@ -8,6 +8,8 @@ const cdpStages = ['cdp.discovery', 'cdp.connect', 'cdp.command'];
 const fields = ['action', 'type', 'selector', 'value', 'x', 'y', 'degrees'];
 const initialDocumentReasons = new Set(['initial-empty-document', 'initial-url-mismatch', 'initial-context-unavailable', 'initial-loader-unavailable']);
 const entries = {
+    WAIT_CONDITION_TIMEOUT: ['journey.wait', 'The selected condition was not confirmed within its window. Check lastMatches, the intended selector and page state before continuing.'],
+    WAIT_SELECTOR_INVALID: ['journey.wait', 'Fix the CSS selector in this wait step. Inspect previous steps before starting another run.'],
     TEST_APP_CHANGED: ['target.test-app', 'Confirm the dedicated APK, selected user and foreground process. Check the original target before sending input.'],
     TEST_APP_UNVERIFIED: ['target.test-app', 'Check installed APK bytes, Android user and matching process UID. Split APKs are not supported.'],
     PC_TEST_PROFILE_REQUIRED: ['target.profile', 'Use host start with a new isolated profile. Keep any previous profile separate.'],

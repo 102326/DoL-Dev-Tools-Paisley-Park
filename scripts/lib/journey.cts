@@ -232,9 +232,13 @@ async function run(options:journeyAPI.Options, loaded:journeyAPI.Loaded, overrid
             const until=Date.now()+step.timeoutMs;
             while(true) {
               const c=await ctx.ensureWebview();const result=await c.evaluate(`(${waitProbe.toString()})(${JSON.stringify(step.selector)},${JSON.stringify(step.condition)})`);
-              if(Date.now()>until) throw Error('Wait condition not satisfied');
+              const sample=result as {matches?:unknown;invalidSelector?:unknown}|null;
+              if(sample?.invalidSelector===true) throw local.fail('WAIT_SELECTOR_INVALID');
+              if(typeof sample?.matches==='number' && Number.isSafeInteger(sample.matches) && sample.matches>=0)
+                entry.lastMatches=sample.matches;
+              if(Date.now()>until) throw local.fail('WAIT_CONDITION_TIMEOUT');
               if((result as {satisfied?:unknown}|null|undefined)?.satisfied===true) break;
-              if(Date.now()>=until) throw Error('Wait condition not satisfied');
+              if(Date.now()>=until) throw local.fail('WAIT_CONDITION_TIMEOUT');
               await ctx.pause(Math.min(100,Math.max(1,until-Date.now())));
             }
           }
@@ -280,7 +284,8 @@ async function run(options:journeyAPI.Options, loaded:journeyAPI.Loaded, overrid
       } catch(error) {
         entry.status='failed';
         const timeout=ctx.timedOut||(error as ErrorView|null|undefined)?.code==='ETIMEDOUT'||(error as ErrorView|null|undefined)?.killed;
-        entry.reason=timeout?'deadline-or-command-timeout':'step-failed';entry.errorContent='omitted';
+        entry.reason=timeout?'deadline-or-command-timeout':
+          (error as ErrorView|null)?.code==='WAIT_CONDITION_TIMEOUT'?'condition-timeout':'step-failed';entry.errorContent='omitted';
         const detail = require('./diagnostics.cjs').describe(error);
         if (detail) entry.diagnostic = detail;
         if(options.host==='chrome' && !ctx.actionDispatched)delete entry.outcome;

@@ -86,6 +86,8 @@ Action 文件是单个对象，例如 `{"type":"web-focus","selector":"#your-tes
 
 ## Wait 与 checkpoint
 
+`WAIT_CONDITION_TIMEOUT` 表示本步在等待窗口内未能确认条件。查 `lastMatches` 区分未出现、命中多项和单项仍不可见。未获得可用样本时此字段缺失。`WAIT_SELECTOR_INVALID` 表示页面报告选择器语法错误。两种情况都停止该片段。先查前面已做的操作，不能推断设备损坏或后端取消。
+
 Wait 支持 `milliseconds=1..2000`，或 selector + condition（exists/visible/hidden/absent）+ timeoutMs=1..10000。唯一性/可见性按实时 DOM 判断，不读取 input 值或业务状态。
 
 Checkpoint 显式选择 screenshot/dom/css/environment/console/network/performance，以及 storage/timeline 和六种 DOM Inspector mode（见 [INSPECTORS](INSPECTORS.md)）；DOM/CSS/Timeline/Inspector 必须给本步 scope 或顶层 scope。Timeline 额外要求 timelineMs=1..10000，可选择布尔 observerInstrumentation。Screenshot 是当前设备屏幕，不承诺一定是目标 App；Android performance 不依赖 CDP。其余来源要求重新核对目标 PID/socket/target，失效则停止并保留此前制品。

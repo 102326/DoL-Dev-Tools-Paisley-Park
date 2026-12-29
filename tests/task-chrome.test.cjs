@@ -23,6 +23,10 @@ test('one task preserves the current attempt, confirmed step, target, local note
   const first=history(f,2);
   assert.equal(first.last.step,2);
   assert.equal(first.last.state,'failed');
+  assert.equal(first.last.diagnostic,'WAIT_CONDITION_TIMEOUT');
+  const failed=json(f.file('task','step-000001','manifest.json')).steps[1];
+  assert.equal(failed.reason,'condition-timeout');
+  assert.equal(failed.lastMatches,0);
   assert.equal(first.confirmed.step,1);
   assert.equal(first.lastInput.dispatch,'acknowledged');
   assert.equal(first.lastInput.page,'click');
@@ -111,4 +115,15 @@ test('process death before input, between press and release, and after acknowled
     assert.deepEqual(history(f,2),item);
     assert.equal(await f.evaluate('calls'),count);
   }
+});
+
+test('an invalid selector stops a wait with a specific diagnostic and no later input',options,async t=>{
+  const f=await browser(t,html);
+  const steps=f.write('invalid.json',{schemaVersion:1,steps:[
+    {type:'wait',selector:'[PRIVATE?',condition:'visible',timeoutMs:1000},{type:'web-click',selector:'#send'}]});
+  const result=f.run(task(f,steps),1);
+  assert.doesNotMatch(result.stdout+result.stderr,/PRIVATE/);
+  assert.equal(JSON.parse(result.stdout).diagnostic.code,'WAIT_SELECTOR_INVALID');
+  assert.equal(history(f,2).lastInput,null);
+  assert.equal(await f.evaluate('calls'),0);
 });

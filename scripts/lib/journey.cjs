@@ -1,4 +1,4 @@
-// Generated from journey.cts by TypeScript 6.0.2; source-lf-sha256=802f1df3e1723c48dff11299c6aafa4002330fcf8295cadde1e2c88953d145aa
+// Generated from journey.cts by TypeScript 6.0.2; source-lf-sha256=6203212d3189f7e87b36319c0b9b3a4e9fc757d6c9767f6a5f5adbfc246b3d19
 "use strict";
 const state = require("./state-diff.cjs");
 const pages = require("./bound-page.cjs");
@@ -274,12 +274,17 @@ async function run(options, loaded, overrides = {}) {
                         while (true) {
                             const c = await ctx.ensureWebview();
                             const result = await c.evaluate(`(${waitProbe.toString()})(${JSON.stringify(step.selector)},${JSON.stringify(step.condition)})`);
+                            const sample = result;
+                            if (sample?.invalidSelector === true)
+                                throw local.fail('WAIT_SELECTOR_INVALID');
+                            if (typeof sample?.matches === 'number' && Number.isSafeInteger(sample.matches) && sample.matches >= 0)
+                                entry.lastMatches = sample.matches;
                             if (Date.now() > until)
-                                throw Error('Wait condition not satisfied');
+                                throw local.fail('WAIT_CONDITION_TIMEOUT');
                             if (result?.satisfied === true)
                                 break;
                             if (Date.now() >= until)
-                                throw Error('Wait condition not satisfied');
+                                throw local.fail('WAIT_CONDITION_TIMEOUT');
                             await ctx.pause(Math.min(100, Math.max(1, until - Date.now())));
                         }
                     }
@@ -333,7 +338,8 @@ async function run(options, loaded, overrides = {}) {
             catch (error) {
                 entry.status = 'failed';
                 const timeout = ctx.timedOut || error?.code === 'ETIMEDOUT' || error?.killed;
-                entry.reason = timeout ? 'deadline-or-command-timeout' : 'step-failed';
+                entry.reason = timeout ? 'deadline-or-command-timeout' :
+                    error?.code === 'WAIT_CONDITION_TIMEOUT' ? 'condition-timeout' : 'step-failed';
                 entry.errorContent = 'omitted';
                 const detail = require('./diagnostics.cjs').describe(error);
                 if (detail)

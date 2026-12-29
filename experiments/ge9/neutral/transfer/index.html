@@ -1,0 +1,42 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>换乘站</title>
+<style>
+body { font: 18px/1.5 system-ui; color: #203546; background:#eef2f4; margin: 16px }
+main { max-width:45rem; margin:auto; padding:16px; background: white; border-radius:12px }
+h1 {font-size:1.35rem}
+button, input {font:inherit; border:1px solid #276a75; padding:9px; border-radius:4px; max-width:95% }
+button { color:white; background:#276a75 }
+button:focus, input:focus {outline:3px solid #fcad5e}
+#drawer { margin-top:1em; padding:1em; background:#e2f4f5 }
+#drawer button {display:block; margin-top:.5em}
+#lamp {display:inline-block; width:.5em; height:.5em; border-radius:50%; background:#008668; animation:pulse .6s infinite alternate}
+@keyframes pulse {to {opacity:.3}}
+</style></head>
+<body><main>
+<h1>换乘站 <span id="lamp"></span></h1>
+<div id="passages"><div class="passage" data-passage="Station"><div id="outlet"></div></div></div>
+<p><button id="outside">站台公告</button></p>
+</main>
+<script>
+  const State = {passage:'Station',turns:1,variables:{visits:0,route:0}};
+  window.StartConfig = {version:'neutral-1'};
+  window.SugarCube = {
+    State,version:'neutral-test',Story:{domId:'station',ifId:'transfer'},
+    Config:{saves:{id:'transfer',isAllowed:()=>true}},Engine:{isIdle:()=>true},
+    Save:{
+      serialize(metadata){return btoa(JSON.stringify({metadata,values:State.variables}))},
+      deserialize(data){
+        const {values,metadata}=JSON.parse(atob(data));
+        State.variables={...values,saveDetails:{loadTime:new Date()}};
+        const old=document.querySelector('.passage'), next=old.cloneNode(false);
+        next.append(document.getElementById('outlet'));
+        old.replaceWith(next);
+        window.dispatchEvent(new Event('rebuild'));
+        return metadata;
+      }
+    }
+  };
+</script>
+<script src="/entry.js"></script>
+</body></html>

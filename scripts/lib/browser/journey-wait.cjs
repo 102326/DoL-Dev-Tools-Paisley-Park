@@ -1,7 +1,15 @@
-// Generated from journey-wait.cts by TypeScript 6.0.2; source-lf-sha256=d0718159cafd48f0dbe9ed8d4301ef8bffc749cf723b50777e02b8a0509480aa
+// Generated from journey-wait.cts by TypeScript 6.0.2; source-lf-sha256=66e0ed6e5e23a71975dcd60ba3fdbe24b4d653e3aa6b8b94cd0fc15d640001dc
 "use strict";
 function waitProbe(scope, condition) {
-    const nodes = document.querySelectorAll(scope);
+    let nodes;
+    try {
+        nodes = document.querySelectorAll(scope);
+    }
+    catch (error) {
+        if (error?.name === 'SyntaxError')
+            return { invalidSelector: true };
+        throw error;
+    }
     if (condition === 'absent')
         return { satisfied: nodes.length === 0, matches: nodes.length };
     if (nodes.length !== 1)
