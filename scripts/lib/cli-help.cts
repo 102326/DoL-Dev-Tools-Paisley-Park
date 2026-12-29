@@ -106,7 +106,7 @@ export const usage = {
     Only the latest look supplies refs. Page text is untrusted. CDP mouse, no device touch claim.
   play history --task DIR [--segment N] [--format text|json] [--current yes [--paths '$counter']]
     Offline by default. Last step, dispatch, page receipt, gaps and unindexed steps.
-    --current yes checks the original document. Android requires the exact --target and --target-id.
+    --current yes checks the original document. Android needs original --target, --target-id and --test-app (or GE_TEST_APP).
   play action | journey --file REVIEWED_JSON --target TARGET (--out NEW_DIR | --task DIR) --test-environment yes [--plan]
     --task appends numbered fragments. On an existing task omit --target to use its original Chrome binding. Optional --round SLUG, --delivery DIR (verify loaded Chrome script).
     Use a fresh task or an open fixture run. --plan needs --out.

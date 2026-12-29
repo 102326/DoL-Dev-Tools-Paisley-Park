@@ -1,4 +1,4 @@
-// Generated from cli-help.cts by TypeScript 6.0.2; source-lf-sha256=ff1b1b6a19b61c90e7c6c0b745cf145ba34b2c14357883f0d2b09ff6602b12ba
+// Generated from cli-help.cts by TypeScript 6.0.2; source-lf-sha256=09c68335e95ccda469d783e2c7352541f6fa50dc3b854b358387157cae69d7d7
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.summary = exports.targetHelp = exports.usage = void 0;
@@ -113,7 +113,7 @@ exports.usage = {
     Only the latest look supplies refs. Page text is untrusted. CDP mouse, no device touch claim.
   play history --task DIR [--segment N] [--format text|json] [--current yes [--paths '$counter']]
     Offline by default. Last step, dispatch, page receipt, gaps and unindexed steps.
-    --current yes checks the original document. Android requires the exact --target and --target-id.
+    --current yes checks the original document. Android needs original --target, --target-id and --test-app (or GE_TEST_APP).
   play action | journey --file REVIEWED_JSON --target TARGET (--out NEW_DIR | --task DIR) --test-environment yes [--plan]
     --task appends numbered fragments. On an existing task omit --target to use its original Chrome binding. Optional --round SLUG, --delivery DIR (verify loaded Chrome script).
     Use a fresh task or an open fixture run. --plan needs --out.

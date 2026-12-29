@@ -1,4 +1,4 @@
-// Generated from play-task.cts by TypeScript 6.0.2; source-lf-sha256=82553139c3a4bc0e81f888065304d8cf4354298f1cb42648e393eaf7a0755054
+// Generated from play-task.cts by TypeScript 6.0.2; source-lf-sha256=732e6b8cc8fc4e0d54a5a078f9d2019cf46741dc63349582a7402c8616cf443a
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.exclusive = exclusive;
@@ -187,14 +187,14 @@ async function begin(o, requestedSteps) {
         let previous = '', previousDocument = document;
         return { out, segment, first, fixture, close,
             checkpoint(report, bytes) {
-                if (report.documentHash && report.documentHash !== previousDocument || info.apk !== report.testApkSha256 && report.testApkSha256) {
+                if (report.documentHash !== undefined && report.documentHash !== previousDocument || info.apk !== report.testApkSha256 && report.testApkSha256) {
                     previousDocument = token(report.documentHash);
                     info.apk = token(report.testApkSha256);
-                    add(null, 'binding', { document: previousDocument, apk: info.apk });
+                    add(null, 'binding', { document: previousDocument, apk: info.apk, testBuild: token(report.testBuildIdentity) });
                 }
                 const entry = report.steps.at(-1);
                 if (entry) {
-                    const item = { type: entry.type, dispatch: entry.dispatch ?? 'not-applicable', page: entry.page ?? 'unknown',
+                    const item = { type: entry.type, document: token(entry.document), dispatch: entry.dispatch ?? 'not-applicable', page: entry.page ?? 'unknown',
                         pointer: entry.pointer ?? null, receipt: entry.receipt ?? null, observed: !!entry.diff,
                         diagnostic: entry.diagnostic?.code ?? null };
                     const seq = first + report.steps.length - 1;
@@ -230,7 +230,7 @@ function summary(row) {
         return null;
     const m = data(row);
     return { step: Number(row.step), segment: Number(row.segment), type: field(m.type),
-        state: field(row.phase), dispatch: field(m.dispatch), page: field(m.page), pointer: field(m.pointer),
+        state: field(row.phase), document: token(m.document), dispatch: field(m.dispatch), page: field(m.page), pointer: field(m.pointer),
         receipt: field(m.receipt), observed: m.observed === true, diagnostic: field(m.diagnostic),
         evidence: pathFor(Number(row.segment)) + '/manifest.json' };
 }
@@ -324,7 +324,7 @@ function inspect(input, selected) {
             catch { /* A missing or edited binding must not replace the journal target. */ }
         }
         return { schemaVersion: 1, segment, totalSegments: total, round: field(header.round), host: field(header.host),
-            target: token(header.target), document, resources: token(header.resources), apk: token(binding.apk),
+            target: token(header.target), document, resources: token(header.resources), apk: token(binding.apk), testBuild: token(binding.testBuild),
             fixture: token(header.fixture), fixtureStart: token(header.start), loaded: loaded ? { sha256: token(loaded.sha256),
                 documentSha256: token(loaded.documentSha256), coverage: field(loaded.coverage) } : null,
             status: field(close.status) ?? 'unfinished', requestedSteps: Number(header.requestedSteps),
@@ -357,6 +357,13 @@ function fromTask(o, info = inspect(o.task)) {
 async function observeNow(o, info) {
     if (!o.serial && !o.host)
         fromTask(o, info);
+    // Historical Android tasks must not validate an updated APK or another
+    // Android user as the old test copy even when CDP still looks identical.
+    if (info.host === 'android' && (!info.testBuild || !info.document || !o['target-id'] ||
+        info.target !== pages.digest([o.serial, o.package, o['target-id']])))
+        throw fail('PLAY_TASK_BINDING');
+    if (info.host !== (o.host === 'chrome' ? 'chrome' : 'android'))
+        throw fail('PLAY_TASK_BINDING');
     const selection = state.selection({ paths: o.paths });
     if (selection.paths.length > 12)
         throw fail('STATE_PATH');
@@ -370,7 +377,7 @@ async function observeNow(o, info) {
             .map(([key, value]) => [key, value === null || typeof value === 'number' || typeof value === 'boolean' ? value : 'omitted']);
         return { at: new Date().toISOString(), domAgrees: snapshot.domAgrees, controls: snapshot.controls,
             blockingSurface: snapshot.blockingSurface, values, complete: selected?.complete ?? null };
-    });
+    }, info.host === 'android' ? { expectedBuild: info.testBuild } : {});
 }
 async function print(o) {
     if (o.format !== undefined && o.format !== 'text' && o.format !== 'json')

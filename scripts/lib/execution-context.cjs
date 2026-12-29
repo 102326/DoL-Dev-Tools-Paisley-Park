@@ -1,4 +1,4 @@
-// Generated from execution-context.cts by TypeScript 6.0.2; source-lf-sha256=07056f29e026eb56a247146c6f800f1f4b215c7b5ca43e41f1a3501adf90fe62
+// Generated from execution-context.cts by TypeScript 6.0.2; source-lf-sha256=98bcc53e92fe5a96b56898e92bdfd14dc45be0e3ae58010ede7960807891f476
 "use strict";
 const collectors = require('./collectors.cjs');
 const { connect } = require('./cdp.cjs');
@@ -115,6 +115,7 @@ function create(options, overrides = {}, settings = {}) {
             }
             client = undefined;
             ctx.client = undefined;
+            ctx.boundDocument = undefined;
             if (ctx.forwardPort)
                 await collectors.removeForward(ctx);
             ctx.appPid = undefined;
@@ -321,7 +322,7 @@ function create(options, overrides = {}, settings = {}) {
                 throw error;
             }
         };
-        ctx.closeTransport = async () => { client?.close(); client = undefined; ctx.client = undefined; };
+        ctx.closeTransport = async () => { client?.close(); client = undefined; ctx.client = undefined; ctx.boundDocument = undefined; };
     }
     return ctx;
 }

@@ -5,8 +5,8 @@ const {createInterface}=require('node:readline');
 const assert=require('node:assert/strict');
 const cli=process.env.GE_ARCHIVE_CLI||require.resolve('../scripts/dol-dev.cjs');
 
-async function open(f,after,args=f.isolated){
-  const child=spawn(process.execPath,[cli,'play','session',...args],{windowsHide:true,stdio:'pipe'});
+async function open(f,after,args=f.isolated,{nodeArgs=[],env=process.env}={}){
+  const child=spawn(process.execPath,[...nodeArgs,cli,'play','session',...args],{windowsHide:true,stdio:'pipe',env});
   let stderr='';
   child.stderr.on('data',chunk=>{stderr+=chunk});
   const lines=createInterface({input:child.stdout})[Symbol.asyncIterator]();

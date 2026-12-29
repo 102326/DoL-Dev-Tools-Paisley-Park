@@ -1,4 +1,4 @@
-// Generated from test-app.cts by TypeScript 6.0.2; source-lf-sha256=6f5c10ef6af4f70ea5f54e681ea4a483994ee81cd57d15b47ebec93fe80bbfe3
+// Generated from test-app.cts by TypeScript 6.0.2; source-lf-sha256=b425df671cbc692d1bf2fcad433a7fd623a2a6b4f7488542cd7aa60f2a62c7ee
 "use strict";
 const fs = require("node:fs");
 const node_crypto_1 = require("node:crypto");
@@ -74,5 +74,10 @@ async function verifyProcess(adb, pkg, user, pid) {
     if (current[1] !== matches[0][2] || current[2] !== pid)
         invalid('TEST_APP_CHANGED');
 }
-const testApp = { declaration, declare, verify, verifyProcess };
+// Bind a session to the reviewed declaration, including the Android user.
+// File paths and JSON key order have no role in this identity.
+function identity(app) {
+    return (0, node_crypto_1.createHash)('sha256').update(JSON.stringify([app.serial, app.package, app.userId, app.apkSha256])).digest('hex');
+}
+const testApp = { declaration, declare, verify, verifyProcess, identity };
 module.exports = testApp;

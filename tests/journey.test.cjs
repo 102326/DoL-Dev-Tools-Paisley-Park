@@ -266,3 +266,46 @@ test('CLI Chrome plan accepts the owned host and rejects mixed Android options',
  const result=run(process.execPath,args,{encoding:'utf8'});assert.equal(result.status,0,result.stderr);assert.equal(JSON.parse(fs.readFileSync(path.join(f.root,'plan/manifest.json'))).status,'planned');
  const mixed=run(process.execPath,[...args,'--serial','device'],{encoding:'utf8'});assert.notEqual(mixed.status,0);
 });
+
+test('a task records each Android document, retires the old binding on restart and binds on demand',async t=>{
+  const tasks=require('../scripts/lib/play-task.cjs');
+  const pages=require('../scripts/lib/bound-page.cjs');
+  const root=fixture(t);
+  const web={type:'web-activate',selector:'#drawer'},restart={type:'restart'};
+  for(const [name,steps] of [['reopen',[web,restart,web]],['closed',[web,restart]],['cold',[restart,web]]]){
+    const f=adbFixture(),task=path.join(root,name);
+    const o={...options(undefined),task};
+    const log=await tasks.begin(o,steps.length);
+    const seen=[];
+    let generation=0,connects=0;
+    try{
+      const report=await journey.run({...o,out:log.out,taskLog:log},load(steps),{
+        adb:f.adb,
+        connect:async(_endpoint,_ms,onEvent,target)=>{
+          assert.equal(target,'page');
+          connects++;
+          const n=generation;
+          return {close(){},async send(method){
+            if(method==='Runtime.enable')onEvent('Runtime.executionContextCreated',{context:{id:1,uniqueId:'ctx-'+n,auxData:{isDefault:true,frameId:'page'}}});
+            if(method==='Page.getFrameTree')return {frameTree:{frame:{id:'page',loaderId:'loader-'+n,url:'https://fixture.invalid/',urlFragment:''}}};
+            return {};
+          }};
+        },
+        executeAction:async(ctx,step)=>{
+          if(step.type==='restart')generation++;
+          else{await ctx.ensureWebview();seen.push(pages.documentHash(ctx))}
+          ctx.markSideEffect();
+        }
+      });
+      assert.equal(report.status,'complete');
+      assert.equal(connects,seen.length);
+      assert.equal(seen.length,steps.length-1);
+      if(seen.length===2)assert.notEqual(seen[0],seen[1]);
+      const expected=name==='closed'?null:seen.at(-1);
+      const history=tasks.inspect(task);
+      assert.equal(history.document,expected);
+      assert.deepEqual(report.steps.filter(s=>s.type===web.type).map(s=>s.document),seen);
+      assert.equal(history.lastInput.document,expected);
+    }finally{log.close()}
+  }
+});

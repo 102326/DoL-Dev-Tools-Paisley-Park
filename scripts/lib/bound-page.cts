@@ -24,7 +24,7 @@ function documentHash(ctx:execution.Context){
 
 // Use the same ownership and post-call binding checks as Action/Journey.
 // A digest is for matching records. It cannot substitute for a live check.
-async function use<T>(raw:pages.Options,run:(page:pages.Page)=>Promise<T>,settings:execution.Settings={}):Promise<T>{
+async function use<T>(raw:pages.Options,run:(page:pages.Page)=>Promise<T>,settings:execution.Settings & {expectedBuild?:string}={}):Promise<T>{
   const options={...raw,targetId:raw['target-id'],webviewSocket:raw['webview-socket']};
   const chrome=options.host==='chrome';
   if(options.endpoint!==undefined || !chrome&&(
@@ -35,12 +35,17 @@ async function use<T>(raw:pages.Options,run:(page:pages.Page)=>Promise<T>,settin
   ))throw invalid();
   const writes = settings.allowMetrics || settings.allowPointer || raw['test-environment']==='yes' ||
     raw['observer-instrumentation']==='yes' || raw.recording===true;
-  if(writes&&!chrome&&!options.targetId)throw invalid();
+  if((writes||settings.expectedBuild)&&!chrome&&!options.targetId)throw invalid();
   const ctx=execution.create(options,{},settings);
   try{
-    if (writes && !chrome) {
-      const app = await testApp.verify(options,ctx.adb);
+    if ((writes || settings.expectedBuild) && !chrome) {
+      const app = testApp.declaration(options);
+      const digest = testApp.identity(app);
+      if(settings.expectedBuild && settings.expectedBuild!==digest)
+        throw Object.assign(Error('Test build changed'),{code:'TEST_APP_CHANGED'});
+      await testApp.verify(options,ctx.adb,app);
       options.expectedUserId = app.userId;
+      options.verifiedBuild = digest;
     }
     const client=await ctx.ensureWebview();
     const page:pages.Page={

@@ -1,4 +1,4 @@
-// Generated from bound-page.cts by TypeScript 6.0.2; source-lf-sha256=a35979b4b8c3b3fa275ad74e1fe3ddf0a6a0f24becb2994813b4422a9ec102f2
+// Generated from bound-page.cts by TypeScript 6.0.2; source-lf-sha256=72f5ed53714c682e2c8c1cb03d667c07ce13c1fda4b8de763c07b6962d7032b1
 "use strict";
 const execution = require("./execution-context.cjs");
 const testApp = require("./test-app.cjs");
@@ -26,13 +26,18 @@ async function use(raw, run, settings = {}) {
         throw invalid();
     const writes = settings.allowMetrics || settings.allowPointer || raw['test-environment'] === 'yes' ||
         raw['observer-instrumentation'] === 'yes' || raw.recording === true;
-    if (writes && !chrome && !options.targetId)
+    if ((writes || settings.expectedBuild) && !chrome && !options.targetId)
         throw invalid();
     const ctx = execution.create(options, {}, settings);
     try {
-        if (writes && !chrome) {
-            const app = await testApp.verify(options, ctx.adb);
+        if ((writes || settings.expectedBuild) && !chrome) {
+            const app = testApp.declaration(options);
+            const digest = testApp.identity(app);
+            if (settings.expectedBuild && settings.expectedBuild !== digest)
+                throw Object.assign(Error('Test build changed'), { code: 'TEST_APP_CHANGED' });
+            await testApp.verify(options, ctx.adb, app);
             options.expectedUserId = app.userId;
+            options.verifiedBuild = digest;
         }
         const client = await ctx.ensureWebview();
         const page = {

@@ -9,7 +9,7 @@ interface AndroidBinding {frameId:string;loaderId:string;url:string;documentURL:
 type Transport=collectionTypes.Transport;
 interface ChromeReader extends execution.BoundClient {open():Promise<unknown>;close():void;capture:Capture}
 declare namespace execution {
- interface Options extends collectionTypes.Options {host?:unknown;package?:string;expectedUserId?:string;targetId?:unknown;gameplay?:boolean;chromeRecord?:{target:targets.Chrome};[key:string]:unknown}
+ interface Options extends collectionTypes.Options {host?:unknown;package?:string;expectedUserId?:string;verifiedBuild?:string;targetId?:unknown;gameplay?:boolean;chromeRecord?:{target:targets.Chrome};[key:string]:unknown}
  interface CommandSettings {timeout?:number;signal?:AbortSignal;[key:string]:unknown}
  interface Settings {onDocumentEvent?:cdp.OnEvent;timeoutMs?:number;allowMetrics?:boolean;allowPointer?:boolean;started?:number;captureEvents?:boolean;connectTimeoutMs?:number}
  interface Adb {(...args:string[]):Promise<Buffer>;execute?:(args:string[],settings?:CommandSettings)=>Promise<Buffer>}
@@ -109,7 +109,7 @@ function create(options:execution.Options, overrides:execution.Overrides = {}, s
     async closeTransport() {
       let closeFailed = false;
       try { client?.close(); } catch { closeFailed = true; }
-      client = undefined; ctx.client = undefined;
+      client = undefined; ctx.client = undefined; ctx.boundDocument=undefined;
       if (ctx.forwardPort) await collectors.removeForward(ctx);
       ctx.appPid = undefined;
       if (closeFailed) throw Error('Transport close failed');
@@ -242,7 +242,7 @@ function create(options:execution.Options, overrides:execution.Overrides = {}, s
         return chrome;
       } catch (error) { client?.close(); client = undefined; throw error; }
     };
-    ctx.closeTransport = async () => { client?.close(); client = undefined; ctx.client = undefined; };
+    ctx.closeTransport = async () => { client?.close(); client = undefined; ctx.client = undefined; ctx.boundDocument=undefined; };
   }
   return ctx;
 }

@@ -70,5 +70,10 @@ async function verifyProcess(adb:Adb, pkg:string, user:string, pid:string) {
   if(!current)invalid('TEST_APP_UNVERIFIED');
   if(current[1]!==matches[0]![2]||current[2]!==pid)invalid('TEST_APP_CHANGED');
 }
-const testApp = {declaration,declare,verify,verifyProcess};
+// Bind a session to the reviewed declaration, including the Android user.
+// File paths and JSON key order have no role in this identity.
+function identity(app:Readonly<TestApp>) {
+  return createHash('sha256').update(JSON.stringify([app.serial,app.package,app.userId,app.apkSha256])).digest('hex');
+}
+const testApp = {declaration,declare,verify,verifyProcess,identity};
 export = testApp;

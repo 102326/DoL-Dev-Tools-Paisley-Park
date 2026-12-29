@@ -1,4 +1,4 @@
-// Generated from journey.cts by TypeScript 6.0.2; source-lf-sha256=227d57de40dd21c1ec26c98d1dba11a6e0469c52bc3c12649808debf0cf05de6
+// Generated from journey.cts by TypeScript 6.0.2; source-lf-sha256=e4d7c862bdb8a7e90d2f563108a9c867d91eed886dfb42282985a6b90c2899f2
 "use strict";
 const state = require("./state-diff.cjs");
 const pages = require("./bound-page.cjs");
@@ -100,7 +100,10 @@ async function run(options, loaded, overrides = {}) {
         if (plan.steps.some(step => step.type.startsWith('web-') || (step.type === 'checkpoint' && step.observerInstrumentation))
             && !options.targetId)
             throw local.fail('INVALID_TARGET');
-        const app = require('./test-app.cjs').declaration(options);
+        const tests = require('./test-app.cjs');
+        const app = tests.declaration(options);
+        if (live && live.options.verifiedBuild !== tests.identity(app))
+            throw local.fail('TEST_APP_CHANGED');
         options = { ...options, expectedUserId: app.userId, testBuild: app };
     }
     const output = options.out ? path.resolve(options.out) : '';
@@ -144,6 +147,25 @@ async function run(options, loaded, overrides = {}) {
     // must not retain marks/closures from previous fragments or reset identity.
     const ctx = live ? Object.assign(Object.create(live), { options }) : execution.create(options, overrides, { started, timeoutMs: plan.timeoutMs, captureEvents: true, allowPointer: plan.steps.some(step => step.type === 'web-click') });
     const { assertActive } = ctx;
+    if (journal) {
+        // Bind when a step actually uses the page. Launch/restart can run while
+        // there is no WebView, and the next document may have the same URL.
+        const ensure = ctx.ensureWebview.bind(ctx);
+        ctx.ensureWebview = async () => {
+            const client = await ensure();
+            const document = pages.documentHash(ctx);
+            if (journal.fixture && document !== journal.fixture.state.documentHash)
+                throw local.fail('PLAY_RUN_CHANGED');
+            const entry = report.steps.at(-1);
+            if (report.documentHash !== document || entry && entry.document !== document) {
+                report.documentHash = document;
+                if (entry)
+                    entry.document = document;
+                checkpoint();
+            }
+            return client;
+        };
+    }
     const mark = ctx.markSideEffect.bind(ctx);
     ctx.markSideEffect = () => {
         const current = report.steps.at(-1);
@@ -248,19 +270,16 @@ async function run(options, loaded, overrides = {}) {
             if (mutates) {
                 const selected = await require('./test-app.cjs').verify(options, ctx.adb, options.testBuild);
                 report.testApkSha256 = selected.apkSha256;
+                report.testBuildIdentity = require('./test-app.cjs').identity(selected);
             }
             ctx.deviceData = await collectors.device(ctx);
             ctx.appData = await collectors.app(ctx);
             report.device = redact(ctx.deviceData);
             report.app = redact(ctx.appData);
         }
-        if (journal && (journal.fixture || plan.steps.some(step => step.type.startsWith('web-')))) {
+        if (journal?.fixture) {
             const client = await ctx.ensureWebview();
-            const document = pages.documentHash(ctx);
-            report.documentHash = document;
-            checkpoint();
-            if (journal.fixture)
-                await require('./fixture.cjs').assertRun(client, document, journal.fixture);
+            await require('./fixture.cjs').assertRun(client, pages.documentHash(ctx), journal.fixture);
         }
         for (const [index, step] of plan.steps.entries()) {
             const begin = Date.now(), entry = { index, ...summarize(step), captureStart: new Date().toISOString(), status: 'in-progress',
@@ -296,8 +315,13 @@ async function run(options, loaded, overrides = {}) {
                 else if (step.type === 'checkpoint')
                     await captureCheckpoint(step, index, entry);
                 else {
-                    if (['launch', 'restart'].includes(step.type))
+                    if (['launch', 'restart'].includes(step.type)) {
+                        if (journal && report.documentHash) {
+                            report.documentHash = null;
+                            checkpoint();
+                        }
                         await ctx.closeTransport();
+                    }
                     async function observeState() {
                         const client = await ctx.ensureWebview();
                         return state.capture(client, pages.documentHash(ctx), options.stateSelection);
