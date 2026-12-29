@@ -39,6 +39,8 @@ node scripts/dol-dev.cjs project pack --file path/to/ge.json --out v1
 node scripts/dol-dev.cjs project verify --from v1
 ```
 
+还没有可复跑的页面检查时，复制[验证示例](examples/workshop/check-session.cjs)，替换顶部的操作与预期。[启动和交接方法](docs/DEV_RECEIPT.md#把可复跑的检查交给接手者)
+
 在 `ge.json` 的 `checks` 里列出可复跑的检查脚本，随源码交付，留在安装包外。下一版打包和核对时加 `--previous v1` 可确认回退副本。命令需要 Python 3，见[工程交付](docs/DEV_RECEIPT.md)。拿到工程回执时，可用 `project resume --receipt DIR --format text` 先查状态。实载和玩法需要分别验证。
 
 ## 从旧版升级

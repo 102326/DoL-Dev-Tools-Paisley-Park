@@ -16,6 +16,8 @@ Use Node.js 26 or later. Run `node scripts/dol-dev.cjs --help` or `DoL-Dev.cmd -
 
 ### Play twice from the same starting point
 
+For a reusable [CLI check](examples/workshop/check-session.cjs), adapt the first function and [ship it with your sources](docs/DEV_RECEIPT.md#把可复跑的检查交给接手者). Run each copy in a fresh output directory.
+
 [Save once and restore separately for each run](docs/REPLAY.md). Match relevant UI settings and external data too. Report missing observations separately from measured differences.
 
 ## Upgrade or connect Codex

@@ -23,6 +23,8 @@ node scripts/dol-dev.cjs host start --file "$HTML" --resources "$RESOURCES" --ch
 
 `--port auto` 直接占用系统分配的回环端口，实际地址看 `url`。`--viewport` 的宽高各为 240–2560 CSS 像素。两项都仅用于新 Profile。需要同一 Origin、恢复旧 Profile 或核对原有存储时，使用原端口和原绑定流程。
 
+从脚本启动时可加 `--stop-on-eof yes`，为子进程保留独立的标准输入管道。用完调用 `child.stdin.end()`，等 `host start` 正常退出。过早关闭管道可能拿不到就绪记录。默认启动不受输入结束影响。只关闭这个进程托管的 Chrome 和本地服务，保留 Profile。参见[可复用的检查脚本](DEV_RECEIPT.md#把可复跑的检查交给接手者)。
+
 固定视口从同源的空白准备页面开始。确认进程、Profile 和目标后设置浏览器尺寸，加载一次项目入口，核对新文档和可见尺寸，通过后才返回 `viewport`。这是桌面 Chrome 的 CSS 视口，缩放系数 1，没有模拟系统触摸或移动浏览器。首行只描述启动时的核对，后续可用 `read` 查看当时的宽高。需要改动尺寸的 `audit --mode contact-sheet` 和 `audit --mode viewport` 请另开不带 `--viewport` 的实例。切换同一文档的宽度会保留选择、焦点和进度。
 
 ### 资源清单

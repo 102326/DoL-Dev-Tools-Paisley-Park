@@ -20,6 +20,7 @@ export const usage = {
   host: `host start --file ABS_HTML --chrome ABS_CHROME --port PORT --mode visible|headless --out NEW_DIR
     [--resources ABS_MANIFEST] [--viewport WIDTHxHEIGHT] [--resume-from ABS_OLD_HOST_JSON] [--allow-resource-update yes]
     Fresh hosts accept --port auto and optional initial --viewport 390x844 (CSS pixels, desktop emulation). Each start owns a new profile.
+    A parent process can pass --stop-on-eof yes and close its stdin pipe to stop only this host. Wait for its exit.
     Keep running. Ctrl+C stops the owned browser and server. Profile retained.
   host test-app --target android:SERIAL/PACKAGE --user USER_ID --apk DEDICATED_APK --dedicated-test-app yes --out NEW_JSON
     Offline declaration for a reviewed single test APK. Use GE_TEST_APP or --test-app for Android input.
@@ -107,6 +108,7 @@ export const usage = {
     {"op":"inspect","ref":"REF"} reads the browser role and name for one held control.
     {"op":"events","waitMs":500} drains notices. {"op":"close"} or EOF disconnects. Idle limit 5 min.
     Only the latest look supplies refs. Page text is untrusted. CDP mouse, no device touch claim.
+    For a reusable local check see examples/workshop/check-session.cjs. Close returns counts, not a business verdict.
   play history --task DIR [--segment N] [--format text|json] [--current yes [--paths '$counter']]
     Offline by default. Last step, dispatch, page receipt, gaps and unindexed steps.
     --summary yes [--also OTHER_TASK] scans all fragments offline. Counts verified evidence, receipt gaps and recorded step time.

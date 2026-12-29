@@ -1,4 +1,4 @@
-// Generated from cli-host.cts by TypeScript 6.0.2; source-lf-sha256=618f34058475605a36129eab7b89fba04e8888ee733bd572450042ddfce68306
+// Generated from cli-host.cts by TypeScript 6.0.2; source-lf-sha256=648add1ff7139dc244611cf2a6d297515c59057cdef06af790bb548cfb2e685e
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.run = run;
@@ -29,6 +29,7 @@ async function run(command, sub, args) {
             '--chrome',
             '--port',
             '--viewport',
+            '--stop-on-eof',
             '--mode',
             '--out',
             '--resources',
@@ -39,7 +40,23 @@ async function run(command, sub, args) {
         const ended = new Promise((resolve) => {
             finish = resolve;
         });
-        const signal = () => finish();
+        const piped = options['stop-on-eof'] === 'yes';
+        if (options['stop-on-eof'] !== undefined && !piped)
+            throw (0, cli_common_cjs_1.invalid)();
+        let stopping = false;
+        const signal = () => { stopping = true; finish(); };
+        // When supervised, the parent's private pipe owns this host's lifetime.
+        // A normal interactive start must not stop just because stdin is closed.
+        if (piped) {
+            process.stdin.once('end', signal);
+            process.stdin.once('close', signal);
+            process.stdin.once('error', signal);
+            process.stdout.once('error', signal);
+            if (process.stdin.readableEnded || process.stdin.destroyed)
+                signal();
+            else
+                process.stdin.resume();
+        }
         process.once('SIGINT', signal);
         process.once('SIGTERM', signal);
         let instance;
@@ -48,6 +65,8 @@ async function run(command, sub, args) {
             instance.browser.once('close', signal);
             if (instance.isClosed() || instance.browser.exitCode !== null || instance.browser.signalCode !== null)
                 signal();
+            if (piped && stopping)
+                return;
             console.log(JSON.stringify({
                 url: instance.url,
                 hostFile: instance.hostFile,
@@ -59,6 +78,13 @@ async function run(command, sub, args) {
             await ended;
         }
         finally {
+            if (piped) {
+                process.stdin.pause();
+                process.stdin.off('end', signal);
+                process.stdin.off('close', signal);
+                process.stdin.off('error', signal);
+                process.stdout.off('error', signal);
+            }
             process.removeListener('SIGINT', signal);
             process.removeListener('SIGTERM', signal);
             if (instance)

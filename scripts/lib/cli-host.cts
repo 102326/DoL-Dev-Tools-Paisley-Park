@@ -28,6 +28,7 @@ export async function run(command: string, sub: string | undefined, args: string
       '--chrome',
       '--port',
       '--viewport',
+      '--stop-on-eof',
       '--mode',
       '--out',
       '--resources',
@@ -38,7 +39,20 @@ export async function run(command: string, sub: string | undefined, args: string
     const ended = new Promise<void>((resolve) => {
       finish = resolve;
     });
-    const signal = () => finish();
+    const piped = options['stop-on-eof'] === 'yes';
+    if (options['stop-on-eof'] !== undefined && !piped) throw invalid();
+    let stopping = false;
+    const signal = () => { stopping = true; finish(); };
+    // When supervised, the parent's private pipe owns this host's lifetime.
+    // A normal interactive start must not stop just because stdin is closed.
+    if (piped) {
+      process.stdin.once('end', signal);
+      process.stdin.once('close', signal);
+      process.stdin.once('error', signal);
+      process.stdout.once('error', signal);
+      if (process.stdin.readableEnded || process.stdin.destroyed) signal();
+      else process.stdin.resume();
+    }
     process.once('SIGINT', signal);
     process.once('SIGTERM', signal);
     let instance;
@@ -47,6 +61,7 @@ export async function run(command: string, sub: string | undefined, args: string
       instance.browser.once('close', signal);
       if (instance.isClosed() || instance.browser.exitCode !== null || instance.browser.signalCode !== null)
         signal();
+      if (piped && stopping) return;
       console.log(
         JSON.stringify({
           url: instance.url,
@@ -59,6 +74,13 @@ export async function run(command: string, sub: string | undefined, args: string
       );
       await ended;
     } finally {
+      if (piped) {
+        process.stdin.pause();
+        process.stdin.off('end', signal);
+        process.stdin.off('close', signal);
+        process.stdin.off('error', signal);
+        process.stdout.off('error', signal);
+      }
       process.removeListener('SIGINT', signal);
       process.removeListener('SIGTERM', signal);
       if (instance) await instance.stop();

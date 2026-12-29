@@ -4,6 +4,8 @@
 
 ## 连续探索
 
+想把本次检查交给下一个人复跑，可复制[独立验证示例](../examples/workshop/check-session.cjs)，只改顶部的操作与预期。[运行方式](DEV_RECEIPT.md#把可复跑的检查交给接手者)
+
 在隔离页面边看边试时，用 `play session`。它在当前 CLI 进程复用一条连接和最新一组控件。普通查询、一次动作和已写好的 Journey 各自可以单独用。
 
 ```sh
