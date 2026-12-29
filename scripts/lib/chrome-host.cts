@@ -109,6 +109,7 @@ class ChromeHost {
    this.globalId=global.result.objectId;this.objects.clear();this.releasedObjects.clear();this.groups.clear();this.client=client;await this.assertBound();return this;
   }catch(error){client.close();throw error}
  }
+ interrupted(){return !!this.invalid||!this.client?.isOpen()}
  async assertBound(){
   this.assertActive();
   if(!this.client?.isOpen())throw failure('CDP_CONNECTION_CLOSED');
@@ -132,7 +133,9 @@ class ChromeHost {
   const pointer=this.allowPointer&&method==='Input.dispatchMouseEvent'&&
     ['mouseMoved','mousePressed','mouseReleased'].includes(params.type as string)&&
     [params.x,params.y].every(n=>Number.isSafeInteger(n)&&(n as number)>=0&&(n as number)<65536);
-  if(!pointer&&!(this.allowMetrics&&['Emulation.setDeviceMetricsOverride','Emulation.clearDeviceMetricsOverride'].includes(method))&&
+  const singleName=method==='Accessibility.getPartialAXTree' && params.fetchRelatives===false &&
+    this.objects.has(params.objectId) && Object.keys(params).length===2;
+  if(!pointer&&!singleName&&!(this.allowMetrics&&['Emulation.setDeviceMetricsOverride','Emulation.clearDeviceMetricsOverride'].includes(method))&&
      !['DOM.enable','DOM.getDetachedDomNodes','DOM.disable','Page.captureScreenshot','Runtime.evaluate','Runtime.callFunctionOn','Runtime.getProperties','DOM.scrollIntoViewIfNeeded','Runtime.releaseObjectGroup','Runtime.releaseObject','Performance.enable','Performance.getMetrics','Performance.disable','Memory.getDOMCounters','Browser.getVersion'].includes(method))throw Error('Unsupported bound Chrome operation');
   await this.assertBound();
   if(method==='Runtime.releaseObject'&&this.releasedObjects.has(params.objectId))return {};
@@ -155,6 +158,9 @@ class ChromeHost {
   }else remember(result.result);
   if(method==='Runtime.releaseObject'){this.objects.delete(params.objectId);this.releasedObjects.add(params.objectId)}
   if(method==='Runtime.releaseObjectGroup')for(const [id,g]of this.objects)if(g===params.objectGroup){this.objects.delete(id);this.releasedObjects.add(id)}
+  // Bound memory for long lived sessions. An older duplicate release
+  // that falls outside this cache is rejected, never sent to another node.
+  while(this.releasedObjects.size>256)this.releasedObjects.delete(this.releasedObjects.values().next().value);
   return result;
  }
  expression(source:unknown){return `(()=>{if(location.href!==${JSON.stringify(this.binding!.url)})throw Error('Bound URL changed');return (${source});})()`}

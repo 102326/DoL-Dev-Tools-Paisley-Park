@@ -79,6 +79,7 @@ test('a lost click after pointer down is uncertain and never replays',options,as
   assert.doesNotMatch(r.stderr,/#sample|Private sample/);
   const report=json(f.file('run','manifest.json'));
   assert.equal(report.status,'dispatching-unknown');assert.equal(report.automaticReplay,false);
+  assert.equal(report.pointer,'released');assert.equal(report.page,undefined);
   assert.equal(await f.evaluate('window.down'),1);
 });
 

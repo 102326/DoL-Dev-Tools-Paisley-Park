@@ -1,4 +1,4 @@
-// Generated from action.cts by TypeScript 6.0.2; source-lf-sha256=3e2d04ec387bf49b126c25c0e8f326e8c81daf5d26f19bba7ea543ec7eb4474b
+// Generated from action.cts by TypeScript 6.0.2; source-lf-sha256=a00f3c32b90f576e08d5a80fe4d1062941a14188bea3ba1e32bcfea775870692
 "use strict";
 const { createHash } = require('node:crypto');
 const { android } = require('./collectors.cjs');
@@ -25,7 +25,15 @@ function sanitized(raw, message) {
     }
     return result;
 }
+const receivers = new WeakMap();
+function heldClick(ref, objectId, index) {
+    const action = Object.freeze({ type: 'web-click', ref });
+    receivers.set(action, { objectId, index });
+    return action;
+}
 function validate(raw) {
+    if (raw && typeof raw === 'object' && receivers.has(raw))
+        return raw;
     const action = raw;
     const invalid = (message, code, actionField) => Object.assign(new Error(message), { code, actionField });
     if (!action || typeof action !== 'object' || Array.isArray(action) || !own(action, 'type') || typeof action.type !== 'string' || !own(fields, action.type) ||
@@ -49,6 +57,8 @@ function validate(raw) {
 function summary(raw) {
     const action = validate(raw);
     const result = { type: action.type };
+    if ('ref' in action)
+        result.ref = action.ref;
     if (action.selector !== undefined)
         result.selectorHash = createHash('sha256').update(action.selector).digest('hex');
     if (action.value !== undefined)
@@ -93,9 +103,12 @@ async function pointerClick(client, selector, mark, foreground, progress) {
         throw Object.assign(Error('Pointer action not confirmed'), { code: 'WEB_ACTION_REJECTED',
             actionReason: typeof reason === 'string' && known.includes(reason) ? reason : 'pointer-unconfirmed' });
     }
-    const raw = await client.send('Runtime.evaluate', {
+    const raw = (typeof selector === 'string' ? await client.send('Runtime.evaluate', {
         expression: '(' + prepare.toString() + ')(' + JSON.stringify(selector) + ')', returnByValue: false
-    });
+    }) : await client.send('Runtime.callFunctionOn', {
+        objectId: selector.objectId, functionDeclaration: 'function(i){return (' + prepare.toString() + ')(this.get(i))}',
+        arguments: [{ value: selector.index }], returnByValue: false
+    }));
     const objectId = raw.result?.objectId;
     if (raw.exceptionDetails || !objectId)
         reject(raw.result?.value);
@@ -162,7 +175,7 @@ async function executeWeb(ctx, raw, assertForeground = ctx.assertForeground) {
     await assertForeground();
     if (action.type === 'web-click') {
         try {
-            await pointerClick(client, action.selector, () => ctx.markSideEffect?.(), assertForeground, ctx.onPointer);
+            await pointerClick(client, action.selector ?? receivers.get(action), () => ctx.markSideEffect?.(), assertForeground, ctx.onPointer);
         }
         catch (e) {
             if (e?.code === 'WEB_ACTION_REJECTED')
@@ -364,5 +377,5 @@ async function execute(ctx, raw) {
     }
     return { status: 'completed', ...summary(action) };
 }
-const actionAPI = { validate, summary, execute, executeWeb };
+const actionAPI = { heldClick, validate, summary, execute, executeWeb };
 module.exports = actionAPI;

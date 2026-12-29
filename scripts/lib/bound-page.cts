@@ -45,6 +45,7 @@ async function use<T>(raw:pages.Options,run:(page:pages.Page)=>Promise<T>,settin
     const client=await ctx.ensureWebview();
     const page:pages.Page={
       context:ctx,host:chrome?'chrome':'android',documentHash:documentHash(ctx),
+      interrupted:()=>client.interrupted?.()??false,
       assertBound:()=>client.assertBound(),send:(m,p,s)=>client.send(m,p,s),evaluate:e=>client.evaluate(e)
     };
     return await run(page);

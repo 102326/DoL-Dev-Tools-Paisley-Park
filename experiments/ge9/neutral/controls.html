@@ -1,0 +1,35 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><title>Weather station</title>
+<style>body {font:16px system-ui; margin:2rem} button {padding:12px;margin:4px}
+#under{position:relative;display:inline-block}#cover{position:absolute;inset:0;background:rgba(10,60,80,.65)}
+#clock{position:fixed;right:0;top:0;animation:tick 500ms infinite alternate}
+@keyframes tick{to{transform:translateX(-2rem)}}</style></head>
+<body><h1>Weather station</h1><div id="clock">◷</div>
+<button id="east">Open</button><button id="west">Open</button>
+<div id="tools"></div>
+<span id="under"><button id="hidden">Covered</button><span id="cover"></span></span>
+<button id="redraw">Redraw</button><button id="drift">Replace</button>
+<button id="normal">Read</button><button id="late">Alert</button>
+<input type="password" value="PRIVATE_VALUE" aria-label="PRIVATE_LABEL">
+<output id="out"></output>
+<script>
+const log=[];
+const outer = document.getElementById('tools').attachShadow({mode:'open'});
+outer.innerHTML='<div id="inside"></div>';
+const inner = outer.firstElementChild.attachShadow({mode:'open'});
+inner.innerHTML='<button id="nested" style="padding:10px">Inside</button>';
+function replace(id){
+ const current=document.getElementById(id);
+ const other=current.cloneNode(true);
+ other.dataset.new='yes';
+ current.replaceWith(other);
+}
+document.getElementById('drift').addEventListener('pointerenter',()=>replace('drift'));
+window.addEventListener('click',e=>{
+ const actual=e.composedPath()[0];
+ log.push([actual.id,actual.dataset.new==='yes',e.isTrusted]);
+ document.getElementById('out').textContent=actual.id;
+ if(actual.id==='late')setTimeout(()=>alert('LOCAL TEST'),400);
+ if(actual.id==='normal')setTimeout(()=>console.error('LOCAL DELAY'),120);
+});
+</script></body></html>

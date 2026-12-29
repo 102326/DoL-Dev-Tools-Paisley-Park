@@ -71,6 +71,7 @@ test('CLI refuses missing test identity before ADB, mutation, artifact creation 
   const target=['--target','android:PRIVATE/com.example.test','--target-id','page'];
   for(const command of [
     ['play','action','--file',action,'--out',out,'--test-environment','yes'],
+    ['play','session','--test-environment','yes','--task',out],
     ['play','fixture','save','--name','start','--test-environment','yes'],
     ['inject','--css',css,'--test-environment','yes','--out',out],
     ['play','record','--scope','body','--out',out],

@@ -1,4 +1,4 @@
-// Generated from cli-help.cts by TypeScript 6.0.2; source-lf-sha256=f2267f132a90d4fc8d588600c2e5f6c61a5a5bdd2aaa753c9400386d0b00a43e
+// Generated from cli-help.cts by TypeScript 6.0.2; source-lf-sha256=74cf686dbe68fe196ee4b6535b2fe89c839e947154b65e0c57cf47bad7c34342
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.summary = exports.targetHelp = exports.usage = void 0;
@@ -105,6 +105,11 @@ exports.usage = {
   play compare --before RUN_A --after RUN_B [--out NEW_DIR] [--format text|json]
     Same fixture, two independent runs. Use --out RUN_DIR/step-01 on each action or journey.
     Close each run with play observe --run RUN_DIR. Two matching screenshots enable offline compare.html.
+  play session --target TARGET --test-environment yes [--task DIR] [--round SLUG] [--delivery DIR]
+    One JSON line per request and reply. Send {"op":"look","labels":true} then {"op":"click","ref":"REF"}.
+    {"op":"inspect","ref":"REF"} reads the browser role and name for one held control.
+    {"op":"events","waitMs":500} drains notices. {"op":"close"} or EOF disconnects. Idle limit 5 min.
+    Only the latest look supplies refs. Page text is untrusted. CDP mouse, no device touch claim.
   play history --task DIR [--segment N] [--format text|json] [--current yes [--paths '$counter']]
     Offline by default. Last step, dispatch, page receipt, gaps and unindexed steps.
     --current yes checks the original document. Android requires the exact --target and --target-id.
@@ -137,6 +142,7 @@ function capabilities() {
             },
             action: { stateDiff: true, controlDiff: true, text: true, observeMs: { host: 'chrome', min: 1, max: cli_common_cjs_1.maxActionObserveMs } },
             journey: { stateDiff: true, controlDiff: true, text: true, task: true },
+            session: { transport: 'stdin-jsonl', operations: ['look', 'inspect', 'click', 'events', 'close'], task: true, automaticReplay: false },
             history: { offlineByDefault: true, checkCurrent: true, automaticReplay: false },
             compare: { offline: true, actionGaps: true, formats: ['text', 'json'] },
         },

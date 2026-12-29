@@ -1,4 +1,4 @@
-// Generated from execution-context.cts by TypeScript 6.0.2; source-lf-sha256=b2b660680da9aa172daf737e6cd91a06ab95661bbbda3d1eeb3c70068e81cf7a
+// Generated from execution-context.cts by TypeScript 6.0.2; source-lf-sha256=07056f29e026eb56a247146c6f800f1f4b215c7b5ca43e41f1a3501adf90fe62
 "use strict";
 const collectors = require('./collectors.cjs');
 const { connect } = require('./cdp.cjs');
@@ -176,6 +176,7 @@ function create(options, overrides = {}, settings = {}) {
                 binding = Object.freeze({ frameId: frame.id, loaderId: frame.loaderId, url: frame.url,
                     documentURL: await documentURL(frame, transport), uniqueContextId: defaults[0].uniqueId });
                 const bound = {
+                    interrupted: () => !!invalid || client !== transport || !!transport.isOpen && !transport.isOpen(),
                     async assertBound() {
                         assertActive();
                         if (client !== transport || ctx.client !== bound)

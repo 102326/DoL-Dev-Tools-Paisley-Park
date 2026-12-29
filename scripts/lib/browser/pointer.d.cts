@@ -1,5 +1,8 @@
-// Generated from pointer.cts by TypeScript 6.0.2; source-lf-sha256=5dd1885adf7f0ca7e3ebe47fbc14da09092e767b103d9120d2ffe65aea9984dd
-declare function pointer(selector: string): "missing" | "unavailable" | "selector" | "ambiguous" | "changed" | "outside" | "covered" | {
+// Generated from pointer.cts by TypeScript 6.0.2; source-lf-sha256=f112a62075f75b29600f45652d67fc246d75e91529ee590ab141988faaf7dcb6
+declare function pointer(selector: string | {
+    element: unknown;
+    valid(): boolean;
+}): "missing" | "unavailable" | "changed" | "selector" | "ambiguous" | "outside" | "covered" | {
     point: {
         x: number;
         y: number;

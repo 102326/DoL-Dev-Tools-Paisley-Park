@@ -7,9 +7,10 @@ declare namespace actionAPI {
  type Web=({type:'web-click'|'web-activate'|'web-focus';selector:string;value?:never}|{type:'web-input';selector:string;value:string});
  type Native={type:'tap';x:number;y:number}|{type:'input';value:string}|{type:'rotate';degrees:Degrees}|{type:'back'|'home'|'launch'|'restart'|'wake'|'lock'|'unlock'};
  type Closed<T> = T extends unknown ? T & Partial<Record<Exclude<'selector'|'value'|'x'|'y'|'degrees',keyof T>,never>> : never;
- type Action=Closed<Web|Native>;
+ type Held={type:'web-click';ref:string};
+ type Action=Closed<Web|Native|Held>;
  type Kind=Action['type'];
- interface Summary {type:Kind;selectorHash?:string;inputLength?:number;x?:number;y?:number;degrees?:Degrees}
+ interface Summary {type:Kind;ref?:string;selectorHash?:string;inputLength?:number;x?:number;y?:number;degrees?:Degrees}
  interface Options extends execution.Options {testBuild?:ReturnType<typeof import('./test-app.cjs').declaration>}
  interface Context {options?:Options;adb?:collectors.Adb;cleanupAdb?:(...args:string[])=>Promise<Buffer>;ensureWebview?:()=>Promise<Pick<cdp.Client,'send'|'evaluate'>|undefined>;client?:Pick<cdp.Client,'send'|'evaluate'>;assertForeground?:()=>Promise<void>;markSideEffect?:()=>void;onPointer?:(phase:PointerProgress)=>void;cleanup?:(()=>unknown)[];}
  interface Completed extends Summary {status:'completed';[key:string]:unknown}
@@ -40,7 +41,18 @@ function sanitized(raw:unknown, message:string) {
   return result;
 }
 
+// Only this process can mint a held click. Reference and CDP object IDs
+// supplied in a JSON action file are never accepted as handles.
+interface Receiver {objectId:string;index:number}
+const receivers = new WeakMap<object,Receiver>();
+function heldClick(ref:string, objectId:string, index:number):actionAPI.Held {
+  const action=Object.freeze({type:'web-click' as const,ref});
+  receivers.set(action,{objectId,index});
+  return action;
+}
+
 function validate(raw:unknown):actionAPI.Action {
+  if (raw && typeof raw==='object' && receivers.has(raw)) return raw as actionAPI.Held;
   const action=raw as Record<string,unknown>|null|undefined;
   const invalid = (message:string,code:string,actionField:string) => Object.assign(new Error(message),{code,actionField});
   if (!action || typeof action !== 'object' || Array.isArray(action) || !own(action, 'type') || typeof action.type!=='string' || !own(fields, action.type) ||
@@ -58,6 +70,7 @@ function validate(raw:unknown):actionAPI.Action {
 function summary(raw:unknown):actionAPI.Summary {
   const action=validate(raw);
   const result:actionAPI.Summary = { type: action.type };
+  if ('ref' in action) result.ref=action.ref;
   if (action.selector !== undefined) result.selectorHash = createHash('sha256').update(action.selector).digest('hex');
   if (action.value !== undefined) result.inputLength = action.value.length;
   if (action.type === 'tap') { result.x = action.x; result.y = action.y; }
@@ -91,7 +104,7 @@ function webExpression(action:actionAPI.Action) {
 
 // The public pointer path never falls back to DOM activation. The held receiver
 // survives the hover check, while the host continues to check the document.
-async function pointerClick(client:Pick<cdp.Client,'send'>, selector:string, mark:()=>void, foreground:()=>Promise<void>, progress?:actionAPI.Context['onPointer']) {
+async function pointerClick(client:Pick<cdp.Client,'send'>, selector:string|Receiver, mark:()=>void, foreground:()=>Promise<void>, progress?:actionAPI.Context['onPointer']) {
   const prepare = require('./browser/pointer.cjs') as typeof import('./browser/pointer.cjs');
   type Reply={exceptionDetails?:unknown;result?:{objectId?:string;value?:unknown}};
   function reject(reason: unknown): never {
@@ -99,9 +112,12 @@ async function pointerClick(client:Pick<cdp.Client,'send'>, selector:string, mar
     throw Object.assign(Error('Pointer action not confirmed'),{code:'WEB_ACTION_REJECTED',
       actionReason:typeof reason==='string'&&known.includes(reason)?reason:'pointer-unconfirmed'});
   }
-  const raw=await client.send('Runtime.evaluate',{
+  const raw = (typeof selector==='string' ? await client.send('Runtime.evaluate',{
     expression:'('+prepare.toString()+')('+JSON.stringify(selector)+')',returnByValue:false
-  }) as Reply;
+  }) : await client.send('Runtime.callFunctionOn',{
+    objectId:selector.objectId, functionDeclaration:'function(i){return ('+prepare.toString()+')(this.get(i))}',
+    arguments:[{value:selector.index}],returnByValue:false
+  })) as Reply;
   const objectId=raw.result?.objectId;
   if(raw.exceptionDetails||!objectId)reject(raw.result?.value);
   async function call(body:string){
@@ -150,7 +166,7 @@ async function executeWeb(ctx:actionAPI.Context, raw:unknown, assertForeground =
     if (!client || typeof client.evaluate !== 'function') throw new Error('WebView unavailable');
     await assertForeground();
     if(action.type==='web-click'){
-      try {await pointerClick(client,action.selector,()=>ctx.markSideEffect?.(),assertForeground,ctx.onPointer)}
+      try {await pointerClick(client,action.selector??receivers.get(action)!,()=>ctx.markSideEffect?.(),assertForeground,ctx.onPointer)}
       catch(e){
         if((e as actionAPI.Failure)?.code==='WEB_ACTION_REJECTED')throw e;
         throw sanitized(e,'Pointer input failed');
@@ -314,5 +330,5 @@ async function execute(ctx:actionAPI.Context, raw:unknown):Promise<actionAPI.Com
   return { status: 'completed', ...summary(action) };
 }
 
-const actionAPI={validate,summary,execute,executeWeb};
+const actionAPI={heldClick,validate,summary,execute,executeWeb};
 export = actionAPI;

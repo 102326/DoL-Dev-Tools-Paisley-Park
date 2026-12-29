@@ -50,6 +50,7 @@
     "../../scripts/android-inspect.cts",
     "../../scripts/lib/action.cts",
     "../../scripts/lib/play-task.cts",
+    "../../scripts/lib/play-session.cts",
     "../../scripts/lib/journey.cts",
     "../../scripts/lib/chrome-evidence.cts",
     "../../scripts/lib/evidence.cts",

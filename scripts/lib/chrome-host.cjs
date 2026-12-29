@@ -1,4 +1,4 @@
-// Generated from chrome-host.cts by TypeScript 6.0.2; source-lf-sha256=0734742e63b784fab76edfbbf3b49bb6b3c00a19862899e03ff4302b5a0f5044
+// Generated from chrome-host.cts by TypeScript 6.0.2; source-lf-sha256=cad720572db9b5800172fe005506cf5c2391c8987548c076d6b8dfe9d52af2ad
 "use strict";
 const object = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 function mainFrame(value) {
@@ -171,6 +171,7 @@ class ChromeHost {
             throw error;
         }
     }
+    interrupted() { return !!this.invalid || !this.client?.isOpen(); }
     async assertBound() {
         this.assertActive();
         if (!this.client?.isOpen())
@@ -217,7 +218,9 @@ class ChromeHost {
         const pointer = this.allowPointer && method === 'Input.dispatchMouseEvent' &&
             ['mouseMoved', 'mousePressed', 'mouseReleased'].includes(params.type) &&
             [params.x, params.y].every(n => Number.isSafeInteger(n) && n >= 0 && n < 65536);
-        if (!pointer && !(this.allowMetrics && ['Emulation.setDeviceMetricsOverride', 'Emulation.clearDeviceMetricsOverride'].includes(method)) &&
+        const singleName = method === 'Accessibility.getPartialAXTree' && params.fetchRelatives === false &&
+            this.objects.has(params.objectId) && Object.keys(params).length === 2;
+        if (!pointer && !singleName && !(this.allowMetrics && ['Emulation.setDeviceMetricsOverride', 'Emulation.clearDeviceMetricsOverride'].includes(method)) &&
             !['DOM.enable', 'DOM.getDetachedDomNodes', 'DOM.disable', 'Page.captureScreenshot', 'Runtime.evaluate', 'Runtime.callFunctionOn', 'Runtime.getProperties', 'DOM.scrollIntoViewIfNeeded', 'Runtime.releaseObjectGroup', 'Runtime.releaseObject', 'Performance.enable', 'Performance.getMetrics', 'Performance.disable', 'Memory.getDOMCounters', 'Browser.getVersion'].includes(method))
             throw Error('Unsupported bound Chrome operation');
         await this.assertBound();
@@ -264,6 +267,10 @@ class ChromeHost {
                     this.objects.delete(id);
                     this.releasedObjects.add(id);
                 }
+        // Bound memory for long lived sessions. An older duplicate release
+        // that falls outside this cache is rejected, never sent to another node.
+        while (this.releasedObjects.size > 256)
+            this.releasedObjects.delete(this.releasedObjects.values().next().value);
         return result;
     }
     expression(source) { return `(()=>{if(location.href!==${JSON.stringify(this.binding.url)})throw Error('Bound URL changed');return (${source});})()`; }

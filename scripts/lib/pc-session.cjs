@@ -1,4 +1,4 @@
-// Generated from pc-session.cts by TypeScript 6.0.2; source-lf-sha256=a8e9fc39eedb8f00d54505c2c6ba07951f9bf79bcd254ea2ce61d0a24cd9faf5
+// Generated from pc-session.cts by TypeScript 6.0.2; source-lf-sha256=0a682f6ba8cf47d710fb0850028b3e74e4fbaa0fe1d0b73930131593dd94c302
 "use strict";
 const cli_common_cjs_1 = require("./cli-common.cjs");
 const stepDiff = require("./step-diff.cjs");
@@ -164,7 +164,9 @@ async function capture(options, act = false, onFailure) {
                 markSideEffect() { report.status = 'dispatching-unknown'; checkpoint(); },
                 onPointer(phase) {
                     report.pointer = phase;
-                    if (phase === 'released' || phase === 'clicked')
+                    // Keep the single-action status uncertain until the intended click
+                    // was witnessed. pointer=released still records transport progress.
+                    if (phase === 'clicked')
                         report.status = 'dispatch-acknowledged';
                     if (phase === 'clicked')
                         report.page = 'click';

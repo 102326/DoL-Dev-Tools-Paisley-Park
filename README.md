@@ -23,7 +23,7 @@ node scripts/dol-dev.cjs --help
 | --- | --- |
 | 把创意做成作品 | [创作指南](docs/CREATOR.md) → [按需查源码](docs/GAME_SOURCE.md) → [构建和装载](docs/WORKSHOP.md) |
 | 给下一位开发者留源码和包 | [工程交付](docs/DEV_RECEIPT.md)的 `project pack` / `verify`。项目已有构建器就用它，分别核对输入、制品、实载与行为 |
-| 操作测试副本 | [独立 Chrome](docs/PC_RUNTIME.md) 或 [专用测试 APK](docs/GAMEPLAY.md)。查看 [Action 和 Journey](docs/ACTIONS.md) |
+| 操作测试副本 | [独立 Chrome](docs/PC_RUNTIME.md) 或 [专用测试 APK](docs/GAMEPLAY.md)。灵活探索用 [play session](docs/ACTIONS.md#连续探索)，已知路线用 [Action 和 Journey](docs/ACTIONS.md) |
 | 模拟两种选择，复验修复 | [同起点试玩](docs/REPLAY.md)、[变量差分](docs/STATE_DIFF.md)、[捕捉迟到异常](docs/STAR.md) |
 | 修界面 | [控件与遮挡](docs/INSPECTORS.md)、[样式预览与撤销](docs/PREVIEW.md)、[九种布局](docs/VIEWPORT.md) |
 | 定位故障 | [调试](docs/DIAGNOSTICS.md)、[补丁与画布](docs/MOD_AUDIT.md)、[性能](docs/PERFORMANCE.md)、[本地证据](docs/EVIDENCE_TOOLS.md) |

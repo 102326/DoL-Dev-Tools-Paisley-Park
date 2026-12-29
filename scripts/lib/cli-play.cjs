@@ -1,4 +1,4 @@
-// Generated from cli-play.cts by TypeScript 6.0.2; source-lf-sha256=e52bb2668d3b5a9e2ada41a2a273655d90df73446d0e6422e9db4b795a30f209
+// Generated from cli-play.cts by TypeScript 6.0.2; source-lf-sha256=71afd21b21b5f6cc9e0813efc6aeb7b0273485e6a43d4a956974ee7082cf2fdc
 "use strict";
 var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
     if (k2 === undefined) k2 = k;
@@ -43,6 +43,10 @@ const brief = __importStar(require("./play-summary.cjs"));
 const fs = require("node:fs");
 const path = require("node:path");
 async function run(sub, args) {
+    if (sub === 'session') {
+        const live = require('./play-session.cjs');
+        return live.run((0, cli_common_cjs_1.parse)(args, [...cli_common_cjs_1.targetFlags, '--test-environment', '--task', '--round', '--delivery']));
+    }
     if (sub === 'history') {
         const tasks = require('./play-task.cjs');
         return tasks.print((0, cli_common_cjs_1.parse)(args, ['--task', '--segment', '--format', '--current', '--paths', ...cli_common_cjs_1.targetFlags]));

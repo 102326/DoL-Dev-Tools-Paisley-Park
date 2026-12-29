@@ -13,7 +13,7 @@ declare namespace execution {
  interface CommandSettings {timeout?:number;signal?:AbortSignal;[key:string]:unknown}
  interface Settings {onDocumentEvent?:cdp.OnEvent;timeoutMs?:number;allowMetrics?:boolean;allowPointer?:boolean;started?:number;captureEvents?:boolean;connectTimeoutMs?:number}
  interface Adb {(...args:string[]):Promise<Buffer>;execute?:(args:string[],settings?:CommandSettings)=>Promise<Buffer>}
- interface BoundClient {assertBound():Promise<void>;evaluate(expression:string):Promise<unknown>;send(method:string,params?:Record<string,unknown>,settings?:unknown):Promise<unknown>}
+ interface BoundClient {interrupted?():boolean;assertBound():Promise<void>;evaluate(expression:string):Promise<unknown>;send(method:string,params?:Record<string,unknown>,settings?:unknown):Promise<unknown>}
  interface CleanupResult {status:'completed'|'failed';resource?:string;reason?:string}
  interface Context {options:Options;adb:Adb;cleanup:(()=>unknown)[];cleanupAdb(...args:string[]):Promise<Buffer>;assertActive():void;markSideEffect():void;resetSideEffect():void;readonly actionDispatched:boolean;readonly timedOut:boolean;pause(ms:number):Promise<void>;closeTransport():Promise<void>;ensureWebview():Promise<BoundClient>;finish():Promise<CleanupResult[]>;client?:BoundClient;appPid?:string|null;endpoint?:string;capture?:Capture;cdpWindow?:collectionTypes.Context['cdpWindow'];cdpCaptureStart?:string;channels?:Record<string,'available'|'unsupported'>;assertForeground?:()=>Promise<void>;[key:string]:unknown}
  interface Overrides {adb?:Adb;connect?:collectionTypes.Connector;chromeHostFactory?:(target:targets.Chrome)=>ChromeReader;[key:string]:unknown}
@@ -153,6 +153,7 @@ function create(options:execution.Options, overrides:execution.Overrides = {}, s
         binding = Object.freeze({ frameId: frame.id, loaderId: frame.loaderId, url: frame.url,
           documentURL: await documentURL(frame,transport), uniqueContextId: defaults[0].uniqueId as string });
         const bound:execution.BoundClient = {
+          interrupted:()=>!!invalid || client!==transport || !!transport.isOpen&&!transport.isOpen(),
           async assertBound() {
             assertActive();
             if (client !== transport || ctx.client !== bound) throw Object.assign(Error('Android transport binding closed'), { code: 'ANDROID_BINDING_CLOSED' });

@@ -1,4 +1,4 @@
-// Generated from cli-errors.cts by TypeScript 6.0.2; source-lf-sha256=6b5f526d107f3f01d02684f697068bef6364fb2d8dff59822f6c7b47d98556af
+// Generated from cli-errors.cts by TypeScript 6.0.2; source-lf-sha256=e6608978302b99697b588e0fddd5b488494a037823531f2fce44f56a7ad929eb
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.snapshotHint = snapshotHint;
@@ -27,6 +27,8 @@ function errorMessage(value) {
     const known = {
         FIXTURE_TARGET: ['fixture.target', 'Use an authorized disposable copy. Loads and Android exports require --test-environment yes. Android needs an exact page and a verified dedicated APK.'],
         FIXTURE_NAME: ['fixture.path', 'Use one local name under artifacts/fixtures. Do not use paths, links or reserved device names.'],
+        PLAY_SESSION_INPUT: ['play.session', 'Use --test-environment yes and one JSON object per line. Try {"op":"look"}. Round and delivery require --task. See play session --help.'],
+        PLAY_OBSERVATION: ['play.look', 'Check the document or narrow the selector. Prior references are invalid.'],
         PLAY_TASK_BINDING: ['play.target', 'Inspect the original host.json and document. To start a separate segment, bind the intended test copy explicitly.'],
         PLAY_TASK_INVALID: ['play.history', 'Use the original GE task directory or a fresh directory. Keep history.sqlite, the step folders and any fixture start together.'],
         PLAY_TASK_OPTIONS: ['play.task', 'Use --task DIR instead of --out for executed Action or Journey. Optional --round SLUG and Chrome --delivery DIR. Use --out for plan, probe, scope or --observe-ms.'],

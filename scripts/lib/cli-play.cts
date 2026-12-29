@@ -7,6 +7,10 @@ import fs = require('node:fs');
 import path = require('node:path');
 
 export async function run(sub: string | undefined, args: string[]) {
+  if (sub === 'session') {
+    const live = require('./play-session.cjs') as typeof import('./play-session.cjs');
+    return live.run(parse(args,[...targetFlags,'--test-environment','--task','--round','--delivery']));
+  }
   if (sub === 'history') {
     const tasks = require('./play-task.cjs') as typeof import('./play-task.cjs');
     return tasks.print(parse(args,['--task','--segment','--format','--current','--paths',...targetFlags]));

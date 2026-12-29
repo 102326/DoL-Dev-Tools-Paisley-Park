@@ -1,7 +1,9 @@
 // Held by a CDP object handle in one bound document. No page-global state.
-function pointer(selector: string) {
-  const matches = () => document.querySelectorAll(selector);
-  let initial: NodeListOf<Element>;
+function pointer(selector: string | {element: unknown; valid(): boolean}) {
+  const matches = () => typeof selector==='string' ? document.querySelectorAll(selector)
+    : selector.valid() ? [selector.element] : [];
+  if (typeof selector!=='string' && !selector.valid()) return 'changed';
+  let initial: NodeListOf<Element> | unknown[];
   try { initial = matches(); } catch { return 'selector'; }
   if (initial.length !== 1) return initial.length ? 'ambiguous' : 'missing';
   const element = initial[0];
@@ -15,13 +17,20 @@ function pointer(selector: string) {
     const css = getComputedStyle(target);
     if (document.hidden || target.closest(':disabled,[inert],[aria-disabled="true" i]') || !target.getClientRects().length ||
         css.visibility !== 'visible' || css.pointerEvents === 'none') return 'unavailable';
-    for (let el: Element | null = target; el; el = el.parentElement) {
-      if (getComputedStyle(el).opacity === '0') return 'unavailable';
+    for (let el: Element | null = target; el;) {
+      if (getComputedStyle(el).opacity === '0' || el.matches('[inert],[aria-disabled="true" i]')) return 'unavailable';
+      const root:Node = el.getRootNode();
+      el = el.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
     }
     const box = target.getBoundingClientRect();
     const x = Math.floor(box.left + box.width / 2), y = Math.floor(box.top + box.height / 2);
     if (!box.width || !box.height || x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return 'outside';
-    const hit = document.elementFromPoint(x, y);
+    let hit = document.elementFromPoint(x, y);
+    for (let level=0;hit?.shadowRoot && level<20;level++) {
+      const deep = hit.shadowRoot.elementFromPoint(x,y);
+      if (deep===hit) break;
+      hit=deep;
+    }
     if (!hit || !target.contains(hit)) return 'covered';
     // Do not activate another independent control nested under the selected one.
     const control = hit.closest('button,a[href],input,select,textarea,[role=button],[role=link]');

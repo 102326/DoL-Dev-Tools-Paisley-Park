@@ -1,4 +1,4 @@
-// Generated from bound-page.cts by TypeScript 6.0.2; source-lf-sha256=c9a963c9ef873f60cf94309812b3b0be520d2f82f67282bf109d9273c26263b7
+// Generated from bound-page.cts by TypeScript 6.0.2; source-lf-sha256=a35979b4b8c3b3fa275ad74e1fe3ddf0a6a0f24becb2994813b4422a9ec102f2
 "use strict";
 const execution = require("./execution-context.cjs");
 const testApp = require("./test-app.cjs");
@@ -37,6 +37,7 @@ async function use(raw, run, settings = {}) {
         const client = await ctx.ensureWebview();
         const page = {
             context: ctx, host: chrome ? 'chrome' : 'android', documentHash: documentHash(ctx),
+            interrupted: () => client.interrupted?.() ?? false,
             assertBound: () => client.assertBound(), send: (m, p, s) => client.send(m, p, s), evaluate: e => client.evaluate(e)
         };
         return await run(page);

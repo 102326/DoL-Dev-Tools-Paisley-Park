@@ -1,8 +1,11 @@
-// Generated from pointer.cts by TypeScript 6.0.2; source-lf-sha256=5dd1885adf7f0ca7e3ebe47fbc14da09092e767b103d9120d2ffe65aea9984dd
+// Generated from pointer.cts by TypeScript 6.0.2; source-lf-sha256=f112a62075f75b29600f45652d67fc246d75e91529ee590ab141988faaf7dcb6
 "use strict";
 // Held by a CDP object handle in one bound document. No page-global state.
 function pointer(selector) {
-    const matches = () => document.querySelectorAll(selector);
+    const matches = () => typeof selector === 'string' ? document.querySelectorAll(selector)
+        : selector.valid() ? [selector.element] : [];
+    if (typeof selector !== 'string' && !selector.valid())
+        return 'changed';
     let initial;
     try {
         initial = matches();
@@ -26,15 +29,23 @@ function pointer(selector) {
         if (document.hidden || target.closest(':disabled,[inert],[aria-disabled="true" i]') || !target.getClientRects().length ||
             css.visibility !== 'visible' || css.pointerEvents === 'none')
             return 'unavailable';
-        for (let el = target; el; el = el.parentElement) {
-            if (getComputedStyle(el).opacity === '0')
+        for (let el = target; el;) {
+            if (getComputedStyle(el).opacity === '0' || el.matches('[inert],[aria-disabled="true" i]'))
                 return 'unavailable';
+            const root = el.getRootNode();
+            el = el.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
         }
         const box = target.getBoundingClientRect();
         const x = Math.floor(box.left + box.width / 2), y = Math.floor(box.top + box.height / 2);
         if (!box.width || !box.height || x < 0 || y < 0 || x >= innerWidth || y >= innerHeight)
             return 'outside';
-        const hit = document.elementFromPoint(x, y);
+        let hit = document.elementFromPoint(x, y);
+        for (let level = 0; hit?.shadowRoot && level < 20; level++) {
+            const deep = hit.shadowRoot.elementFromPoint(x, y);
+            if (deep === hit)
+                break;
+            hit = deep;
+        }
         if (!hit || !target.contains(hit))
             return 'covered';
         // Do not activate another independent control nested under the selected one.

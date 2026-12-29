@@ -101,7 +101,9 @@ async function capture(options:pcSession.Options,act=false,onFailure?:(report:pc
      markSideEffect(){report.status='dispatching-unknown';checkpoint()},
      onPointer(phase){
        report.pointer=phase;
-       if(phase==='released'||phase==='clicked')report.status='dispatch-acknowledged';
+       // Keep the single-action status uncertain until the intended click
+       // was witnessed. pointer=released still records transport progress.
+       if(phase==='clicked')report.status='dispatch-acknowledged';
        if(phase==='clicked')report.page='click';
        checkpoint();
      }

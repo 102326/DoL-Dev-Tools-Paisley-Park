@@ -23,7 +23,7 @@ declare namespace journeyAPI {
    pointer?:actionTypes.PointerProgress;receipt?:'hover'|'press'|'release'|'action';
    index?:number;type:string;status:'in-progress'|'failed'|'completed'|'planned';captureStart?:string;captureEnd?:string;durationMs?:number;artifacts?:Artifact[];outcome?:string;reason?:string;errorContent?:string;diagnostic?:ReturnType<typeof diagnostics.describe>;[key:string]:unknown}
  interface Report {schemaVersion:number;incidentId:string;toolVersion:unknown;source:string;planSha256:string;captureStart:string;captureEnd?:string;timeoutMs:number;status:'in-progress'|'failed'|'partial'|'planned'|'complete';steps:Entry[];cleanup:executionTypes.CleanupResult[];privacy:{inputContent:string;screenshotsRequireManualReview:true};remoteCancellationGuaranteed:false;device?:unknown;app?:unknown;[key:string]:unknown}
- interface Overrides extends executionTypes.Overrides {executeAction?:(ctx:executionTypes.Context,action:actionTypes.Action)=>Promise<unknown>}
+ interface Overrides extends executionTypes.Overrides {session?:executionTypes.Context;executeAction?:(ctx:executionTypes.Context,action:actionTypes.Action)=>Promise<unknown>}
 }
 interface RawStep {type?:unknown;milliseconds?:unknown;selector?:unknown;condition?:unknown;timeoutMs?:unknown;scope?:unknown;capture?:unknown;timelineMs?:unknown;observerInstrumentation?:unknown}
 interface ErrorView {code?:unknown;killed?:unknown;notDispatched?:unknown}
@@ -80,12 +80,21 @@ function read(filename:string, oneAction = false):journeyAPI.Loaded {
 }
 async function run(options:journeyAPI.Options, loaded:journeyAPI.Loaded, overrides:journeyAPI.Overrides = {}):Promise<journeyAPI.Report> {
   const plan = validate(loaded.plan);
+  // A live client can submit one in-memory held click only. It uses the
+  // very same dispatch, receipt and failure logic as a file action.
+  const live=overrides.session;
+  if(live && (options.plan || options.stateSelection || options.observeWebSteps || plan.steps.length!==1 ||
+      plan.steps[0].type!=='web-click' || !('ref' in plan.steps[0]) ||
+      options.chromeRecord!==live.options.chromeRecord || options.host!==live.options.host ||
+      options.serial!==live.options.serial || options.package!==live.options.package ||
+      options.targetId!==live.options.targetId || !!options.out!==!!options.taskLog))
+    throw local.fail('PLAY_SESSION_INPUT');
   if (options.host === 'chrome') {
     options = {...options,chromeRecord:(require('./host-options.cjs') as typeof import('./host-options.cjs')).chrome(options)};
     if (plan.steps.some(s => !['wait','checkpoint'].includes(s.type) && !s.type.startsWith('web-'))) throw Object.assign(Error('Unsupported Chrome action'),{code:'PC_ACTION_UNSUPPORTED'});
-    if (!options.out) throw Error('Explicit valid target/output required');
+    if (!options.out && !live) throw Error('Explicit valid target/output required');
   } else if (options.host !== undefined || !/^[\w.:-]{1,128}$/.test(options.serial || '') || !/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/.test(options.package || '')
-    || !options.out || options.targetId !== undefined && !/^[A-Za-z0-9._:-]{1,128}$/.test(options.targetId as string)
+    || !options.out && !live || options.targetId !== undefined && !/^[A-Za-z0-9._:-]{1,128}$/.test(options.targetId as string)
     || options.webviewSocket !== undefined && !/^(?:browser_)?webview_devtools_remote_[0-9]+$/.test(options.webviewSocket as string)) throw Error('Explicit valid target/output required');
   if(options.stateSelection&&(
       options.host!=='chrome'&&!options.targetId||!plan.steps.some(s=>s.type.startsWith('web-'))||
@@ -98,7 +107,8 @@ async function run(options:journeyAPI.Options, loaded:journeyAPI.Loaded, overrid
     const app = (require('./test-app.cjs') as typeof import('./test-app.cjs')).declaration(options);
     options = {...options,expectedUserId:app.userId,testBuild:app};
   }
-  const output = path.resolve(options.out!); fs.mkdirSync(output,{mode:0o700});
+  const output = options.out ? path.resolve(options.out) : '';
+  if (output) fs.mkdirSync(output,{mode:0o700});
   const journal=options.taskLog;
   if(journal && options.host==='chrome')local.save(path.join(output,'host.json'),options.chromeRecord);
   const incidentId = randomUUID(), started = Date.now();
@@ -113,6 +123,7 @@ async function run(options:journeyAPI.Options, loaded:journeyAPI.Loaded, overrid
     return { filename: name+'.json', sha256: hash(body) };
   }
   function checkpoint() {
+    if(!output)return;
     const bytes=JSON.stringify(report,null,2);
     fs.writeFileSync(path.join(output,'manifest.pending'),bytes,{flag:'wx',mode:0o600});
     fs.renameSync(path.join(output,'manifest.pending'),path.join(output,'manifest.json'));
@@ -126,7 +137,9 @@ async function run(options:journeyAPI.Options, loaded:journeyAPI.Loaded, overrid
     if(options.stateSelection)report.stateDiff='web steps; selected state before dispatch and after acknowledgement';
     report.status = 'planned'; report.captureEnd = new Date().toISOString(); checkpoint(); return report;
   }
-  const ctx = execution.create(options, overrides, { started, timeoutMs: plan.timeoutMs, captureEvents: true, allowPointer: plan.steps.some(step=>step.type==='web-click') });
+  // Use a short-lived view for this step's callbacks. Holding the connection
+  // must not retain marks/closures from previous fragments or reset identity.
+  const ctx:executionTypes.Context = live ? Object.assign(Object.create(live),{options}) : execution.create(options, overrides, { started, timeoutMs: plan.timeoutMs, captureEvents: true, allowPointer: plan.steps.some(step=>step.type==='web-click') });
   const { assertActive } = ctx;
   const mark=ctx.markSideEffect.bind(ctx);
   ctx.markSideEffect=()=>{
@@ -283,7 +296,7 @@ async function run(options:journeyAPI.Options, loaded:journeyAPI.Loaded, overrid
     if(typeof code==='string' && ['PLAY_RUN_CHANGED','PLAY_TASK_WRITE','TEST_APP_CHANGED','TEST_APP_REQUIRED','TEST_APP_UNVERIFIED'].includes(code)) report.targetError=code;
     report.status=report.steps.some(s=>s.status==='completed'||s.artifacts?.length)?'partial':'failed';
   } finally {
-    report.cleanup.push(...await ctx.finish());
+    if(!live)report.cleanup.push(...await ctx.finish());
     if(report.cleanup.some(c=>c.status==='failed')&&report.status==='complete')report.status='partial';
     report.captureEnd=new Date().toISOString();checkpoint();
   }
