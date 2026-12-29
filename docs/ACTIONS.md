@@ -15,10 +15,17 @@ node scripts/dol-dev.cjs play session --target chrome:HOST_JSON --test-environme
 ```jsonl
 {"op":"look","labels":true}
 {"op":"inspect","ref":"REF"}
-{"op":"click","ref":"REF"}
+{"op":"click","ref":"REF","read":"#result"}
 {"op":"events","waitMs":650}
+{"op":"read","scope":"#result","limit":1024}
 {"op":"close"}
 ```
+
+`read` 读取当前主文档里唯一匹配的 HTML 区域。选择结果文字所在的容器，避开表单、可编辑内容和私人信息。`text` 是这次读取的渲染文字，`focused`、`focusWithin` 分别表示节点本身、节点或后代获得焦点。`viewport` 是当时的 CSS 宽高。`document` 可与会话首行和 `project verify --host` 对照。文字仅在本地响应返回，默认不写进任务历史。不读取表单值，不接受任意表达式。固定动作需要自定义数据时仍可用经审阅的 `--probe`。
+
+仅当 `ok` 和 `complete` 都为真才用作完整文本。上限按 UTF-16 单元计，默认 1024，可设 1–4096。`truncated` 表示前缀，范围不唯一、隐藏、含编辑区域或不存在会给原因。需要时缩小范围重新读取。文字存在不证明无遮挡。
+
+点击中的 `read` 可省一次往返。外层 `ok` 只说明点击，`after` 是立即取得的独立读数。检查 `after.complete` 和预期结果。数据未出现时按需要等一段时间再单独 `read`，不要补发点击。后续事件、丢失计数和实载结果分别核对。
 
 - **找目标**。每次最多 24 个，`more` 给出下一页 `offset`。`bounded` 表示已达 3000 个元素，未看到的控件不能判为不存在。可用 `{"op":"look","scope":"#menu"}` 从唯一根节点查。遍历开放 Shadow DOM，不能进入关闭根或子帧。`inspect` 仅取该节点的浏览器角色和无障碍名称，可识别外部标签。返回的文字可能涉及个人信息。
 - **点击**。每次 `look` 淘汰之前的引用。节点失效、遮挡或悬停移位时核对新现场。`receipt=hover` 仅说明移动指针，可能已触发悬停效果。`release` 是释放回执，另看 `page=click`。这里发 CDP 鼠标事件。Android 的真实系统触控请另验。引用无法保存到动作文件。

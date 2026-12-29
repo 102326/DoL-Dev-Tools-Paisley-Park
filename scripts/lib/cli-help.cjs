@@ -1,4 +1,4 @@
-// Generated from cli-help.cts by TypeScript 6.0.2; source-lf-sha256=ccaeeb97034061b59369ab74fc7297d6df4f12c19bd6b55ec50e7ef77a798918
+// Generated from cli-help.cts by TypeScript 6.0.2; source-lf-sha256=1708c24282b8e941e7e78c89acd90eec4389552de8ef79463b86db6bfe2b4ebf
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.summary = exports.targetHelp = exports.usage = void 0;
@@ -107,6 +107,8 @@ exports.usage = {
     Close each run with play observe --run RUN_DIR. Two matching screenshots enable offline compare.html.
   play session --target TARGET --test-environment yes [--task DIR [--round SLUG] [--delivery DIR]]
     One JSON line per request and reply. Send {"op":"look","labels":true} then {"op":"click","ref":"REF"}.
+    {"op":"read","scope":"#result","limit":1024} reads one non-editable region (1..4096). Check complete.
+    Add "read":"#result" to a click for an immediate after sample. Check after.ok separately; never resend for a missing sample.
     Optional "reveal":true on click scrolls an outside control once before checking it again.
     {"op":"inspect","ref":"REF"} reads the browser role and name for one held control.
     {"op":"events","waitMs":500} drains notices. {"op":"close"} or EOF disconnects. Idle limit 5 min.
@@ -148,7 +150,8 @@ function capabilities() {
             },
             action: { stateDiff: true, controlDiff: true, text: true, observeMs: { host: 'chrome', min: 1, max: cli_common_cjs_1.maxActionObserveMs } },
             journey: { stateDiff: true, controlDiff: true, text: true, task: true },
-            session: { transport: 'stdin-jsonl', operations: ['look', 'inspect', 'click', 'events', 'close'], task: true, automaticReplay: false },
+            session: { transport: 'stdin-jsonl', operations: ['look', 'inspect', 'click', 'read', 'events', 'close'],
+                read: { scope: 'unique CSS', limit: [1, 4096], onClick: 'after' }, task: true, delivery: '--task DIR --delivery DIR', automaticReplay: false },
             history: { offlineByDefault: true, checkCurrent: true, automaticReplay: false },
             compare: { offline: true, actionGaps: true, formats: ['text', 'json'] },
         },

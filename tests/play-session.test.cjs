@@ -11,6 +11,8 @@ test('session discovery and invalid inputs are offline; no public action accepts
   const help=run(['play','session','--help']);
   assert.match(help.stdout,/one JSON|One JSON/);
   assert.equal(JSON.parse(run(['--help','json']).stdout).play.session.automaticReplay,false);
+  assert.deepEqual(JSON.parse(run(['--help','json']).stdout).play.session.read.limit,[1,4096]);
+  assert.match(help.stdout,/"op":"read"/);
   const missing=run(['play','session','--target','chrome:PRIVATE'],1);
   assert.match(missing.stderr,/PLAY_SESSION_INPUT/);
   assert.doesNotMatch(missing.stderr,/PRIVATE/);
@@ -89,6 +91,60 @@ test('session holds unique controls in open roots, rejects stale and covered nod
   assert.deepEqual(final.recentGaps,[6,5,4,3]);
 });
 
+test('session reads a bounded scoped result without replacing refs, leaking fields or equating a click to an outcome',options,async t=>{
+  const f=await browser(t,'<!doctype html><button id="go">Next</button><div id="result" tabindex="-1">Ready</div>'+
+    '<i hidden>PRIVATE_HIDDEN</i><div id="editor"><textarea>PRIVATE_FORM</textarea></div>'+
+    '<div id="long">abc😀def</div><script>window.total=0;go.onclick=()=>{result.textContent="净变化 "+(++total);result.focus()}</script>');
+  const a=await open(f,fn=>t.after(fn),[...f.isolated,'--task',f.file('history')]);
+  assert(a.hello.ops.includes('read'));
+  const view=await a.request({op:'look',scope:'#go'});
+  const click={op:'click',ref:view.controls[0].ref};
+  const read=(scope,options={})=>a.request({op:'read',scope,...options});
+  const before=await read('#result');
+  assert.equal(before.document,a.hello.document);
+  assert(before.ok&&before.complete&&!before.truncated&&before.text==='Ready');
+  assert.deepEqual(before.viewport,await f.evaluate('[innerWidth,innerHeight]'));
+  for(const [scope,reason] of [['div','ambiguous'],['#lost','missing'],['[','selector'],['i','hidden'],['#editor','editable'],['textarea','editable']]){
+    const x=await read(scope);
+    assert(!x.ok&&!x.complete);
+    assert.equal(x.reason,reason);
+    assert.doesNotMatch(JSON.stringify(x),/PRIVATE/);
+  }
+  const prefix=await read('#long',{limit:4});
+  assert(!prefix.ok&&prefix.truncated&&!prefix.complete&&prefix.text==='abc');
+  for(const q of [{op:'read'}, {op:'read',scope:'#go',limit:4097},{...click,limit:3},
+      {...click,read:'  '},{...click,read:'#result',limit:0},{...click,read:'x',eval:'PRIVATE'}]){
+    const x=await a.request(q);
+    assert.equal(x.ok,false);
+    assert.doesNotMatch(JSON.stringify(x),/PRIVATE/);
+  }
+  assert.equal(await f.evaluate('total'),0);
+  assert(!fs.existsSync(f.file('history')));
+  const first=await a.request({...click,read:'#result'});
+  assert(first.ok&&first.after.ok&&first.after.focused&&first.after.focusWithin);
+  assert.equal(first.after.text,'净变化 1');
+  assert.equal(first.after.document,a.hello.document);
+  const second=await a.request({...click,read:'#no-such-result'});
+  assert(second.ok&&!second.after.ok&&second.after.reason==='missing'&&second.automaticReplay===false);
+  const third=await a.request({...click,read:'#result',limit:1});
+  assert(third.ok&&!third.after.ok&&third.after.truncated);
+  assert.equal((await read('#result')).text,'净变化 3');
+  assert.equal(await f.evaluate('total'),3);
+  assert.doesNotMatch(fs.readFileSync(f.file('history','step-000001','manifest.json'),'utf8'),/净变化|PRIVATE/);
+  await a.request({op:'close'});
+  assert.equal((await a.done)[0],0);
+});
+
+test('a read cannot cross a document change or turn a lost sample into a retry',options,async t=>{
+  const f=await browser(t,'<!doctype html><div id="out">PRIVATE_RESULT</div>');
+  const a=await open(f,fn=>t.after(fn));
+  await assert.rejects(f.evaluate('(location.hash="changed",true)'),{code:'PC_DOCUMENT_CHANGED'});
+  const r=await a.request({op:'read',scope:'#out'});
+  assert(!r.ok&&r.closing&&r.automaticReplay===false);
+  assert.doesNotMatch(JSON.stringify(r),/PRIVATE_RESULT/);
+  assert.equal((await a.done)[0],1);
+});
+
 test('session emits bounded scoped alarms, no automatic replay or new document adoption',options,async t=>{
   const f=await browser(t,html);
   const a=await open(f,fn=>t.after(fn));
@@ -111,18 +167,23 @@ test('session emits bounded scoped alarms, no automatic replay or new document a
   const click=await a.request({op:'click',ref:view.controls[0].ref});
   assert(click.ok);
   await f.evaluate("setTimeout(()=>{throw Error('PRIVATE')},100),1");
-  const notices=await a.request({op:'events',waitMs:350});
-  const kinds=click.events.concat(notices.events).map(e=>e.kind);
-  assert(kinds.includes('console.error')&&kinds.includes('exception'));
-  assert.doesNotMatch(JSON.stringify(notices),/PRIVATE|LOCAL DELAY/);
+  // Wait for the two scheduled notifications, never replay the action.
+  const kinds=click.events.map(e=>e.kind);
+  for(let i=0;i<12&&(!kinds.includes('console.error')||!kinds.includes('exception'));i++){
+    const notices=await a.request({op:'events',waitMs:200});
+    assert(notices.ok&&!notices.dropped);
+    assert.doesNotMatch(JSON.stringify(notices),/PRIVATE|LOCAL DELAY/);
+    kinds.push(...notices.events.map(e=>e.kind));
+  }
+  assert(kinds.includes('console.error')&&kinds.includes('exception'),JSON.stringify(kinds));
   await f.evaluate("document.body.insertAdjacentHTML('beforeend','<button>more</button>'.repeat(30))");
   const chunk=await a.request({op:'look'});
   assert.equal(chunk.controls.length,24);
   const more=await a.request({op:'look',offset:chunk.more});
   assert.equal(more.controls.length,15);
   assert.equal(more.more,null);
-  await f.evaluate("setTimeout(()=>location.hash='peer',10),1");
-  const gap=await a.request({op:'events',waitMs:180});
+  await assert.rejects(f.evaluate('(location.hash="peer",true)'),{code:'PC_DOCUMENT_CHANGED'});
+  const gap=await a.request({op:'events'});
   assert.equal(gap.gap,'binding-lost');
   assert.equal(gap.closing,true);
   assert.equal((await a.done)[0],1);

@@ -6,6 +6,7 @@ import action = require('./action.cjs');
 import journey = require('./journey.cjs');
 import tasks = require('./play-task.cjs');
 import controls = require('./browser/live-controls.cjs');
+import region = require('./browser/live-region.cjs');
 import {sha, fail} from './local-evidence.cjs';
 import type cdp from './cdp.cjs';
 
@@ -15,6 +16,8 @@ type Alarm={kind:'console.error'|'exception'|'dialog';receivedAt:number};
 const input=()=>invalid('PLAY_SESSION_INPUT');
 const own=(v:unknown):v is Record<string,unknown>=>!!v && typeof v==='object' && !Array.isArray(v);
 const integer=(n:unknown,max:number):n is number=>typeof n==='number' && Number.isSafeInteger(n) && n>=0 && n<=max;
+const scopeName=(v:unknown):v is string=>typeof v==='string' && !!v.trim() && v.length<=256;
+const validLimit=(n:unknown):n is number|undefined=>n===undefined||integer(n,4096)&&n>0;
 
 // The CDP binding forwards only runtime events in the selected main world.
 // Record time of receipt, not cause. Do not retain message text or input.
@@ -54,6 +57,19 @@ function project(summary:List,labels:boolean,prefix:string) {
 function operator(page:pages.Page,o:Options) {
   let held:string|undefined;
   let refs:string[]=[];
+  async function read(scope:string,limit=1024) {
+    const document=page.documentHash;
+    const value:unknown=await page.evaluate('('+region.toString()+')('+JSON.stringify(scope)+','+limit+')');
+    if(typeof value==='string'&&['selector','missing','ambiguous','hidden','editable','unsupported','unavailable'].includes(value))
+      return {ok:false,complete:false,document,reason:value,field:'scope'};
+    if(!own(value)||typeof value.text!=='string'||value.text.length>limit||typeof value.truncated!=='boolean'||
+       typeof value.focused!=='boolean'||typeof value.focusWithin!=='boolean'||
+       !integer(value.width,100000)||!integer(value.height,100000))throw fail('PLAY_OBSERVATION');
+    return {ok:!value.truncated,complete:!value.truncated,document,
+      ...(value.truncated?{reason:'truncated',field:'limit'}:{}),truncated:value.truncated,
+      text:value.text.replace(/[\p{Cc}\u2028-\u202e\u2066-\u2069]/gu,c=>c==='\n'||c==='\t'?c:' '),
+      focused:value.focused,focusWithin:value.focusWithin,viewport:[value.width,value.height]};
+  }
   async function look(scope:string|null,offset:number,labels:boolean) {
     refs=[];
     if(held) {
@@ -136,12 +152,21 @@ function operator(page:pages.Page,o:Options) {
       return {ok:true,observation:'received-only'};
     }
     if(q.op==='look'&&keys('scope','offset','labels') &&
-       (q.scope===undefined||typeof q.scope==='string'&&q.scope.trim()&&q.scope.length<=256) &&
+       (q.scope===undefined||scopeName(q.scope)) &&
        (q.offset===undefined||integer(q.offset,2999)) &&
        (q.labels===undefined||typeof q.labels==='boolean'))return look(q.scope??null,q.offset??0,!!q.labels);
     if(q.op==='inspect'&&keys('ref')&&typeof q.ref==='string')return inspect(q.ref);
-    if(q.op==='click'&&keys('ref','reveal')&&typeof q.ref==='string' &&
-       (q.reveal===undefined||typeof q.reveal==='boolean'))return click(q.ref,q.reveal===true);
+    if(q.op==='read'&&keys('scope','limit')&&scopeName(q.scope)&&validLimit(q.limit))
+      return read(q.scope,q.limit);
+    if(q.op==='click'&&keys('ref','reveal','read','limit')&&typeof q.ref==='string' &&
+       (q.reveal===undefined||typeof q.reveal==='boolean')&&
+       validLimit(q.limit)&&(q.read===undefined ? q.limit===undefined : scopeName(q.read))) {
+      const result=await click(q.ref,q.reveal===true);
+      if(!result.ok || typeof q.read!=='string')return result;
+      // A failed observation cannot erase the already witnessed dispatch.
+      try {return {...result,after:await read(q.read,q.limit),automaticReplay:false}}
+      catch {return {...result,after:{ok:false,complete:false,reason:'unavailable'},automaticReplay:false}}
+    }
     throw input();
   }
   return request;
@@ -165,7 +190,7 @@ export async function run(options:Options){
     process.once('SIGTERM',stop);
     const timeout=()=>{send({ok:false,reason:'idle',closing:true});stop()};
     const idle=setTimeout(timeout,300000);
-    send({ok:true,ready:true,host:page.host,document:page.documentHash,recording:!!o.task,ops:['look','inspect','click','events','close']});
+    send({ok:true,ready:true,host:page.host,document:page.documentHash,recording:!!o.task,ops:['look','inspect','click','read','events','close']});
     try {
       for await(const line of lines){
         idle.refresh();
