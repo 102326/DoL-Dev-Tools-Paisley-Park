@@ -56,3 +56,24 @@ node experiments/ge9/round2/recheck.cjs create V1_ZIP ENTRY_JS 1100x820 ANOTHER_
 ```
 
 设置 `GE_TEST_CHROME` 和 `DOL_PYTHON`，从固定独立包取 `GE_ARCHIVE_CLI`。首个参数也可选 `update`、`station-old`、`station-partial`、`photo-old` 或 `photo-new`。校准用原版抽屉、只修焦点的版本和同时修复外部按钮的版本。第二个版本两个视口都能关上抽屉，但只命中 6/7 个目标。第三个版本各命中 7/7。首轮照相馆原版的未选对白两路各一种，修订版各三种。
+
+## 从创作题发现的启动问题
+
+[对照固定后的一次修正](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/commit/84c9a88b6d3cf9a6f6c74e55190e943b2667d44d)来自这轮首作。三个会话都遇过回环监听限制。两个工具组都先看了没有扩展的原始页面。9.0 组把脚本放到 HTML 旁边，没给资源清单，服务器只开放了 HTML。它核对实载时发现 404，改写了 HTTP 服务，随后又遇到导航前读空 URL。它还猜了不存在的 `host stop`。这些时间留在原成绩中。
+
+- [隔离宿主](../../../docs/PC_RUNTIME.md#资源清单)新增 `--asset ABS_FILE`，用一个明确选择的文件名映射根路径。只给 HTML 时仍不提供相邻文件。相同映射下与多文件清单的 `resourceDigest` 一致。首行返回 `resourceFiles`，就绪前发现脚本、样式 GET 404 时给出数量和处理建议。不会列出请求路径，也无法覆盖延迟加载。
+- 回环拒绝与端口占用分别报 `PC_LOOPBACK_DENIED`、`PC_LOOPBACK_BUSY`。错误限定在开启本地服务阶段。本机真实拒绝、获准启动、已占用端口上的原服务继续可用都已核对。额外注入两类权限码、端口占用与意外错误，后者不猜原因。猜错 `host stop` 会说明如何关闭自己的实例。
+- 另取 9.0 首作的原始 ZIP，用 `--asset` 启动，再用浏览器核对文档和执行脚本。Chrome 未必能返回 `no-store` 页面的缓存正文。把 HTML 快照核对与代表脚本实载分开后，原始作品六晚通过。保留首次失败。
+- 随后用 [check-session.cjs](../../../examples/workshop/check-session.cjs)替换手写的服务和协议接线。只改顶部业务函数，把脚本列入 `checks`，从新交付目录安装。ZIP 与原工具构建的不同，唯一成员逐字节相等。390×844 六晚 18 次点击、18 次完整读取、18 段交付核对，次晨回信与两项累计值通过。没有另开观察连接。该复验由熟悉工具的人完成，不计入会话用时。仍需观察陌生接手者会不会主动选用。
+
+
+### 让新包运行原作和维护版
+
+使用修正后的独立 ZIP，再从两位作者交付的 `entry.js` 制作 `v1`、`v2`。它们与创作、换人维护两份原始 ZIP 的脚本成员分别一致。保持两个版本的作品代码原样，不把作者第一次试跑或新会话计时替换掉。
+
+1. 只把第一份交付移到新目录，先跑原检查。修改可编辑副本，保留原检查里的夜次、回信、收入和故事数断言，增加未选对白和“昨晚未选”的断言。`project pack --previous v1` 后再用 `project verify --from v2 --previous v1`，回退副本核对通过。
+2. 让新检查跑原版，正确声明原版交付。实载吻合，但第一晚次晨的新增断言失败。再把原版作为新版运行，`PLAY_DELIVERY_MISMATCH` 在点击前阻断，未建操作历史。两次都没有写出通过记录。
+3. 新版用两个独立 Profile，分别以 390×844、1100×820 启动。两次各 18 次输入、18 次完整读数、18 段实载核对。`play history --summary yes --also` 对照得出不同 Profile、不同文档、同一交付。再换首版和维护版比较，`sameDelivery` 为 `false`。
+4. **实际失败**。第一次新开窄屏时 `Page.getFrameTree` 超时。启动记录中项目首页 GET 为 0，无就绪绑定、操作目录或成功证据。确认该实例进程已退出，保留失败目录，另启新实例才完成上面的窄屏检查。没有自动重放输入。单次超时不足以断言设备故障或推导全局延时设置。
+
+`84c9a88` 的[分支检查](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/actions/runs/52489754653)通过。Mac 重点回归使用 `node --test --test-concurrency=1` 跑 `pc-http`、`pc-session`、`pc-startup-diagnostics`、`host-viewport`、`cli-errors`、`workshop-check` 六个 `tests/*.test.cjs` 文件，58 通过。独立归档和逐项复核通过，203 个文件、316 处本地链接，SHA-256 为 `75c90c3baaffeda8d77f855f5ba01ecc9b3058b55337ced4fd06692810550f9a`。含空格的独立解压目录中 CLI 正常，没有 `node_modules`。用隔离配置重跑 Codex 宿主发现，0 → 1 个启用的用户 Skill，15 个链接有效，拒绝覆盖，5 个文件及原配置保留。

@@ -5,11 +5,13 @@
 | 取哪一份 | 位置 |
 | --- | --- |
 | 研发分支 | [dev/9.0](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/dev/9.0) |
-| Mac 工具包源码 | [570483bdacfbdbd30c564e35dcde452ed7aa0199](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/570483bdacfbdbd30c564e35dcde452ed7aa0199) |
-| 与正式 8.5.0 比较 | [ce22083fa382947ffc675b858ea46affeb77f255 到 570483b](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/compare/ce22083fa382947ffc675b858ea46affeb77f255...570483bdacfbdbd30c564e35dcde452ed7aa0199) |
+| Mac 工具包源码 | [84c9a88b6d3cf9a6f6c74e55190e943b2667d44d](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/84c9a88b6d3cf9a6f6c74e55190e943b2667d44d) |
+| 与正式 8.5.0 比较 | [ce22083fa382947ffc675b858ea46affeb77f255 到 84c9a88](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/compare/ce22083fa382947ffc675b858ea46affeb77f255...84c9a88b6d3cf9a6f6c74e55190e943b2667d44d) |
 | 已有证据 | [Mac 第二轮](round2/OPTIMIZATIONS.md) · [Mac 首轮交付检查](MAC.md) · [三组首轮](COMPARISON.md) · [工具与研究取舍](RESEARCH.md) |
 
-本文和宿主发现试验在工具包固定后随研发分支提交，位于 `experiments/ge9`，不随 ZIP 分发。按下面的方法检查新增差异。若后续已有产品改动，先区分固定版复验和新候选验收，给新的每轮记录完整 SHA。
+第二轮对照固定在 [570483b](https://github.com/102326/DoL-Dev-Tools-Paisley-Park/tree/570483bdacfbdbd30c564e35dcde452ed7aa0199)。Windows 请核对上方包含单文件加载和启动诊断修复的工具包。Mac 归档 SHA-256 为 `75c90c3baaffeda8d77f855f5ba01ecc9b3058b55337ced4fd06692810550f9a`。
+
+本文和宿主发现试验位于 `experiments/ge9`，不随 ZIP 分发。按下面的方法检查新增差异。若后续已有产品改动，先区分固定版复验和新候选验收，给新的每轮记录完整 SHA。
 
 ## 1. 取回固定版本，不覆盖已有工作区
 
@@ -23,11 +25,11 @@ function Invoke-GeCheckedNative {
     $nativeCode = $LASTEXITCODE
     if ($nativeCode -ne 0) { throw "$Program exited with $nativeCode" }
 }
-$Source = '570483bdacfbdbd30c564e35dcde452ed7aa0199'
+$Source = '84c9a88b6d3cf9a6f6c74e55190e943b2667d44d'
 $Control = 'ce22083fa382947ffc675b858ea46affeb77f255'
 $Ref = 'refs/remotes/origin/dev/9.0'
 $Repo = (Get-Location).Path
-$Work = Join-Path (Split-Path -Parent $Repo) 'ge9-check-570483b'
+$Work = Join-Path (Split-Path -Parent $Repo) 'ge9-check-84c9a88'
 if (Test-Path -LiteralPath $Work) { throw 'Choose a fresh worktree directory' }
 Invoke-GeCheckedNative 'git' @('status','--short','--branch')
 Invoke-GeCheckedNative 'git' @('fetch','--no-tags','origin',"refs/heads/dev/9.0:$Ref")
@@ -140,8 +142,9 @@ foreach ($Item in $Pair.tasks) {
 ```
 
 - 分别检查两个新目录的 `check.json` 和示例顶部的断言。脚本会核对读数先为 0，增加一次后为 1，换站后仍为 1。文件只在断言和进程退出都通过后写入，保留文档和数量，不包含读数原文。确认关闭父管道只释放自有服务和浏览器。Windows 还需核对路径含空格、文件占用、管道中断和原标签重新绑定。
+- 选一个中性外部脚本，从安装包解压到带空格的目录。在 [host start](../../docs/PC_RUNTIME.md#资源清单) 对照不指定资源、`--asset` 单独授权和 `--resources` 显式映射。未指定时要能发现启动脚本 404。后两种方式在同一路径和字节下摘要相同，仍要核对文档实载与行为。旧端口被占用时不终止其他进程，不把恢复任务换到新 Origin。
 - 实际项目由原构建器重建。可将复跑入口列入 `ge.json` 的 `checks`。换目录只给交付副本，审阅脚本、复现原版、改版后用 `--previous` 核对回退身份。用旧脚本和同尺寸新脚本做反例。给 `play session` 的 `--delivery` 必须配 `--task`。抽样实载与行为分开核对，缺读数不要重发输入。
-- [第二轮判据](round2/PROTOCOL.md)及复核脚本在研发分支的 `experiments/ge9/round2`，晚于工具包固定提交。需要复用时从研发分支运行驱动，将 `GE_ARCHIVE_CLI` 指向固定版解压包。首轮生成的工作目录不用跨机分发。
+- [第二轮判据](round2/PROTOCOL.md)及复核脚本在研发分支的 `experiments/ge9/round2`。需要复用时从研发分支运行驱动，将 `GE_ARCHIVE_CLI` 指向固定版解压包。首轮生成的工作目录不用跨机分发。
 
 ## 4. 真实作品从空目录到改版
 
